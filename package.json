@@ -13,10 +13,10 @@
         "format:check": "bun run --parallel --filter '*' --filter '!@proval/config' format:check",
         "tunnel": "cloudflared tunnel run proval-dev",
         "tunnel:tmp": "cloudflared tunnel --url http://localhost:7901",
-        "studio": "bun run --filter 'api' studio",
+        "studio": "bun run --filter @proval/db studio",
         "load:model": "bun run --filter api load:model",
-        "generate": "bun run --filter 'api' generate",
-        "migrate": "bun run --filter 'api' migrate",
+        "generate": "bun run --filter @proval/db generate",
+        "migrate": "bun run --filter @proval/db migrate",
         "agent:review": "bun run --filter 'api' agent:review",
         "benchmark": "bun run --filter api benchmark"
     },

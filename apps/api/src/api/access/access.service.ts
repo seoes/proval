@@ -1,7 +1,5 @@
-import { gitProviderAccessTable, repositoryTable } from "@proval/db";
-import type { Access, AccessInsert, AccessProvider, AccessResponse, AccessUpdateInput } from "@proval/types";
-import db from "../../db";
-import { count, eq, getTableColumns } from "drizzle-orm";
+import db, { gitProviderAccessTable, repositoryTable, count, eq, getTableColumns, type Access } from "@proval/db";
+import type { AccessProvider, AccessResponse, AccessUpdateInput } from "@proval/types";
 import { decrypt, encrypt } from "../../util/encrypt.js";
 import {
     normalizeWebhookSecret,
@@ -119,7 +117,7 @@ export class GitLabAccessService {
     }
 
     public async create(
-        provider: AccessInsert["provider"],
+        provider: AccessProvider,
         name: string,
         baseUrl: string,
         accessToken: string,

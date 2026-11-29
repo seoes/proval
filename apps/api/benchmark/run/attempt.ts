@@ -109,8 +109,7 @@ type RunRecord = {
 
 async function migrateDatabase(): Promise<void> {
     await mkdir(join(dbFile, ".."), { recursive: true });
-    const { migrate } = await import("drizzle-orm/bun-sqlite/migrator");
-    const db = (await import("../../src/db/index.js")).default;
+    const { default: db, migrate } = await import("@proval/db");
     db.$client.run("PRAGMA foreign_keys = OFF");
     try {
         migrate(db, {
@@ -127,8 +126,7 @@ async function migrateDatabase(): Promise<void> {
  * table. A real row keeps those effects intact inside the benchmark database.
  */
 async function createActivityRow(entry: ManifestCase, modelName: string): Promise<number> {
-    const db = (await import("../../src/db/index.js")).default;
-    const { activityTable } = await import("@proval/db");
+    const { default: db, activityTable } = await import("@proval/db");
     const [row] = await db
         .insert(activityTable)
         .values({
@@ -310,7 +308,7 @@ async function runAttempt(
               baseURL: llm.baseURL,
               model: llm.model,
               timeoutSecond: profile.setting.timeoutSecond,
-              reasoningEffort: (profile.setting.reasoningEffort ?? undefined) as never,
+              reasoningEffort: profile.setting.reasoningEffort ?? undefined,
               concurrency: profile.setting.llmConcurrency,
           });
     const measured = measureSender(rawSender);

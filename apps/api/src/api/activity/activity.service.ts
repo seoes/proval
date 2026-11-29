@@ -1,21 +1,34 @@
-import { activityTable, repositoryTable, type ActivityLogEntryJson } from "@proval/db";
+import db, {
+    activityTable,
+    repositoryTable,
+    type ActivityLogEntryJson,
+    and,
+    count,
+    desc,
+    eq,
+    getTableColumns,
+    gte,
+    inArray,
+    isNotNull,
+    lt,
+    ne,
+    sql,
+    type SQL,
+    type Activity,
+} from "@proval/db";
 import type {
-    Activity,
     ActivityLogEntry,
     ActivityLogResponse,
     ActivityStatusResponse,
     CommonLogEntry,
     ActivityResponse,
     ActivityStats,
-    ActivityTokenUsage,
     DashboardRange,
     Pagination,
     TokenBreakdownItem,
     TokenSeriesPoint,
 } from "@proval/types";
-import db from "../../db/index.js";
-import { and, count, desc, eq, getTableColumns, gte, inArray, isNotNull, lt, ne, sql, type SQL } from "drizzle-orm";
-import { JobCanceledError } from "../../agent/llm/loop.js";
+import { JobCanceledError, type ActivityTokenUsage } from "../../agent/llm/loop.js";
 import { createModelProviderSender } from "../model/model.service.js";
 import { runPullRequestReply, runPullRequestReview } from "../../agent/pull-request/index.js";
 import { runIssueReply, runIssueReplyOnOpen } from "../../agent/issue/index.js";

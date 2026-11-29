@@ -1,6 +1,6 @@
 import type { Handler } from "hono";
 import { RepositoryService } from "./repository.service.js";
-import type { RepositoryInsert, RepositoryUpdateInput, SecretInput } from "@proval/types";
+import type { RepositoryCreateInput, RepositoryUpdateInput, SecretInput } from "@proval/types";
 import { validateAllowedBranchList } from "../../util/allowed-target-branch.js";
 import { normalizeWebhookSecret, WebhookCredentialError } from "../../util/webhook-secret.js";
 
@@ -22,7 +22,7 @@ export const findById: Handler = async (c) => {
 
 export const createRepository: Handler = async (c) => {
     const repositoryService = new RepositoryService();
-    const body = await c.req.json<RepositoryInsert>();
+    const body = await c.req.json<RepositoryCreateInput>();
 
     if (Object.hasOwn(body, "prAllowedTargetBranchList")) {
         try {

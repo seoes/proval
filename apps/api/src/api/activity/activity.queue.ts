@@ -1,8 +1,6 @@
-import { and, asc, eq } from "drizzle-orm";
-import { activityTable, modelProviderTable } from "@proval/db";
+import db, { activityTable, modelProviderTable, and, asc, eq } from "@proval/db";
 import type { ActivityStartInput } from "./activity.service.js";
 import { ActivityService } from "./activity.service.js";
-import db from "../../db/index.js";
 import { decrypt } from "../../util/encrypt.js";
 import { logError } from "../../util/log.js";
 import { ModelProviderService } from "../model/model.service.js";

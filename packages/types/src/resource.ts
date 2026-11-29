@@ -1,50 +1,15 @@
-import { reasoningEffortValueList } from "@proval/db";
 import type {
-    activityTable,
-    repositoryTable,
-    modelProviderTable,
-    gitProviderAccessTable,
-    githubAppTable,
-    githubInstallationTable,
-    instanceSettingTable,
-    userTable,
-    sessionTable,
-    apiTokenTable,
-} from "@proval/db";
-import type { InferSelectModel, InferInsertModel } from "drizzle-orm";
-
-export { reasoningEffortValueList };
-
-// Select types (for reading from DB)
-
-export type Repository = InferSelectModel<typeof repositoryTable>; // Omit gitlabAccess, webhookSecret
-
-export type ModelProvider = InferSelectModel<typeof modelProviderTable>;
-
-export type Access = InferSelectModel<typeof gitProviderAccessTable>;
-
-export type GitHubApp = InferSelectModel<typeof githubAppTable>;
-
-export type GitHubInstallation = InferSelectModel<typeof githubInstallationTable>;
-
-export type Activity = InferSelectModel<typeof activityTable>;
-
-export type InstanceSetting = InferSelectModel<typeof instanceSettingTable>;
-
-export type User = InferSelectModel<typeof userTable>;
-
-export type Session = InferSelectModel<typeof sessionTable>;
-
-// Insert types (for creating new records)
-export type RepositoryInsert = InferInsertModel<typeof repositoryTable>;
-export type ModelProviderInsert = InferInsertModel<typeof modelProviderTable>;
-export type AccessInsert = InferInsertModel<typeof gitProviderAccessTable>;
-export type GitHubAppInsert = InferInsertModel<typeof githubAppTable>;
-export type GitHubInstallationInsert = InferInsertModel<typeof githubInstallationTable>;
-export type ActivityInsert = InferInsertModel<typeof activityTable>;
-export type InstanceSettingInsert = InferInsertModel<typeof instanceSettingTable>;
-export type UserInsert = InferInsertModel<typeof userTable>;
-export type SessionInsert = InferInsertModel<typeof sessionTable>;
+    Access,
+    AccessInsert,
+    ApiToken,
+    GitHubApp,
+    GitHubAppInsert,
+    GitHubInstallation,
+    ModelProvider,
+    Repository,
+    RepositoryInsert,
+    User,
+} from "@proval/db/schema";
 
 // API response types (sensitive fields omitted)
 export type RepositoryResponse = Omit<
@@ -137,12 +102,10 @@ export type ModelProviderUpdateInput = Partial<
     >
 >;
 export type AccessUpdateInput = Partial<Omit<AccessInsert, "accessToken" | "createdAt" | "updatedAt">>;
-export type GitHubAppUpdateInput = Partial<
-    Omit<GitHubAppInsert, "privateKey" | "webhookSecret" | "createdAt" | "updatedAt">
->;
-export type GitHubInstallationUpdateInput = Partial<Omit<GitHubInstallationInsert, "createdAt" | "updatedAt">>;
 
 // Create input types (sensitive fields included)
+export type RepositoryCreateInput = Omit<RepositoryInsert, "id" | "createdAt" | "updatedAt">;
+export type AccessCreateInput = Pick<AccessInsert, "provider" | "name" | "baseUrl" | "accessToken">;
 export type GitHubAppCreateInput = Pick<GitHubAppInsert, "appId" | "slug" | "privateKey" | "webhookSecret">;
 
 // Secret input types (for PATCH - sensitive fields only)
@@ -187,18 +150,10 @@ export type AccessOption = {
 
 export type ProviderOption = GitHubInstallationOption | AccessOption;
 
-export type ActivityTokenUsage = {
-    inputToken: number;
-    outputToken: number;
-    cachedInputToken: number;
-};
-
 export type ModelProviderModelListResponse = {
     models: { id: string }[];
     source: "openai_compatible" | "unavailable";
 };
-
-export type UserRole = User["role"];
 
 export type UserResponse = Omit<User, "passwordHash">;
 
@@ -228,8 +183,6 @@ export type AuthCredentialInput = {
     password: string;
 };
 
-export type ApiToken = InferSelectModel<typeof apiTokenTable>;
-
 export const apiScopeValueList = [
     "repository:read",
     "repository:write",
@@ -248,12 +201,6 @@ export type ApiScope = (typeof apiScopeValueList)[number];
 /** An api token without the hash, which never leaves the server. */
 export type ApiTokenResponse = Omit<ApiToken, "tokenHash" | "scopeList"> & {
     scopeList: ApiScope[];
-};
-
-/** Returned once, by the create call only. */
-export type ApiTokenCreateResponse = {
-    token: ApiTokenResponse;
-    secret: string;
 };
 
 export type ApiTokenCreateInput = {

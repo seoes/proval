@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { ForgejoProvider } from "../../git-provider/forgejo.js";
-import type { Access, ModelProvider, Repository } from "@proval/types";
+import type { Access, ModelProvider, Repository } from "@proval/db";
 import { log, logError } from "../../util/log.js";
 import { isBotMentioned, shouldSkipReplyWithoutMention } from "../../util/mention.js";
 import { isAllowedTargetBranch } from "../../util/allowed-target-branch.js";

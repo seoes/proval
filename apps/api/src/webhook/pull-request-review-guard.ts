@@ -1,5 +1,6 @@
-import type { PrReviewOnPush, Repository } from "@proval/types";
+import type { PrReviewOnPush } from "@proval/types";
 import type { ActivityService } from "../api/activity/activity.service.js";
+import type { Repository } from "@proval/db";
 
 export function isPullRequestReopenAction(action: string, provider: Repository["provider"]): boolean {
     if (provider === "gitlab") {

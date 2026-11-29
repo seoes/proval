@@ -9,9 +9,6 @@ export type ActivityStats = {
     replies: number;
 };
 
-/** @deprecated Use ActivityStats */
-export type ActivityLast24HoursStats = ActivityStats;
-
 export type TokenSeriesPoint = {
     bucketStart: string;
     tokens: number;

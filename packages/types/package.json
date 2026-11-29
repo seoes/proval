@@ -18,15 +18,11 @@
         "format:check": "prettier --check .",
         "format": "prettier --write ."
     },
-    "peerDependencies": {
-        "drizzle-orm": "^0.45.1"
-    },
     "dependencies": {
         "@proval/db": "workspace:*"
     },
     "devDependencies": {
         "@proval/config": "workspace:*",
-        "drizzle-orm": "^0.45.1",
         "eslint": "^9.39.2",
         "prettier": "^3.8.1",
         "typescript": "^5.8.3"

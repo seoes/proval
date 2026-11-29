@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { Activity, RepositoryResponse } from "@proval/types";
+    import type { ActivityResponse, RepositoryResponse } from "@proval/types";
     import { twMerge } from "tailwind-merge";
     import Button from "$lib/components/atom/Button.svelte";
     import Select from "$lib/components/atom/Select.svelte";
@@ -62,14 +62,14 @@
     function onStatusValueChange(value: string) {
         updateFilter({
             ...filter,
-            statusList: value ? [value as Activity["status"]] : [],
+            statusList: value ? [value as ActivityResponse["status"]] : [],
         });
     }
 
     function onTypeValueChange(value: string) {
         updateFilter({
             ...filter,
-            typeList: value ? [value as Activity["type"]] : [],
+            typeList: value ? [value as ActivityResponse["type"]] : [],
         });
     }
 

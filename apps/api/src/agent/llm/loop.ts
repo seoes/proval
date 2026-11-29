@@ -2,7 +2,7 @@ import { ActivityService } from "../../api/activity/activity.service.js";
 import { ModelProviderService } from "../../api/model/model.service.js";
 import { decrypt } from "../../util/encrypt.js";
 import { logAgent, logAgentError, logAgentResult, logAgentTool } from "../../util/log.js";
-import type { ActivityTokenUsage, ReasoningEffort } from "@proval/types";
+import type { ReasoningEffort } from "@proval/types";
 import {
     UNTRUSTED_WARNING_SYSTEM_PROMPT,
     wrapUntrustedToolContent,
@@ -33,6 +33,12 @@ export interface Message {
     toolCallId?: string;
     responseOutputList?: unknown[];
 }
+
+export type ActivityTokenUsage = {
+    inputToken: number;
+    outputToken: number;
+    cachedInputToken: number;
+};
 
 export interface LlmResponse {
     message: Message;

@@ -1,7 +1,6 @@
-import type { ActivityTokenUsage } from "@proval/types";
 import type { GitProvider } from "../../../git-provider/types.js";
 import { logError } from "../../../util/log.js";
-import type { LlmSender } from "../../llm/loop.js";
+import type { ActivityTokenUsage, LlmSender } from "../../llm/loop.js";
 import { CommentService } from "../../../api/comment/comment.service.js";
 
 type DebugCommentInput = {

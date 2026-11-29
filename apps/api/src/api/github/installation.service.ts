@@ -1,8 +1,6 @@
 import { App } from "@octokit/app";
 import { Octokit } from "@octokit/rest";
-import { eq, isNotNull } from "drizzle-orm";
-import db from "../../db/index.js";
-import { githubAppTable, githubInstallationTable, repositoryTable } from "@proval/db";
+import db, { githubAppTable, githubInstallationTable, repositoryTable, eq, isNotNull } from "@proval/db";
 import type { GitHubInstallationResponse, GitHubRepositoryResponse } from "@proval/types";
 import { decrypt } from "../../util/encrypt.js";
 

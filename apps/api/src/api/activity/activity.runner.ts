@@ -1,5 +1,4 @@
-import type { ActivityTokenUsage } from "@proval/types";
-import { JobCanceledError, ProviderRateLimitError } from "../../agent/llm/loop.js";
+import { JobCanceledError, ProviderRateLimitError, type ActivityTokenUsage } from "../../agent/llm/loop.js";
 import { ActivityService } from "./activity.service.js";
 import { logError } from "../../util/log.js";
 

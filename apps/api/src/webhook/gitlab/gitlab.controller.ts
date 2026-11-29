@@ -8,7 +8,6 @@ import type {
 } from "@gitbeaker/rest";
 import type { Context } from "hono";
 import { GitLabProvider } from "../../git-provider/gitlab.js";
-import type { Access, ModelProvider, Repository } from "@proval/types";
 import { log, logError } from "../../util/log.js";
 import { isBotMentioned, shouldSkipReplyWithoutMention } from "../../util/mention.js";
 import { isAllowedTargetBranch } from "../../util/allowed-target-branch.js";
@@ -21,6 +20,7 @@ import {
     isPullRequestReopenAction,
     skipPullRequestReviewBeforeQueue,
 } from "../pull-request-review-guard.js";
+import type { Access, ModelProvider, Repository } from "@proval/db";
 
 export const handleGitLabWebhook = async (c: Context) => {
     const event = c.req.header("X-Gitlab-Event");

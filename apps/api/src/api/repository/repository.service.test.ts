@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { USER_PROMPT_MAX_LENGTH, type Repository } from "@proval/types";
+import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
+import type { Repository } from "@proval/db";
 
 const isChild = process.env.PROVAL_REPOSITORY_TEST_CHILD === "1";
 
@@ -70,7 +71,9 @@ async function runRepositoryServiceTests() {
         where: deleteWhereMock,
     }));
 
-    mock.module("../../db/index.js", () => ({
+    const schema = await import("@proval/db/schema");
+    mock.module("@proval/db", () => ({
+        ...schema,
         default: {
             insert: insertMock,
             select: selectMock,
@@ -333,12 +336,6 @@ async function runRepositoryServiceTests() {
         it("rejects userPrompt when it is not a string", async () => {
             await expect(repositoryService.update(1, { userPrompt: 42 as unknown as string })).rejects.toThrow(
                 "Custom instructions must be a string",
-            );
-        });
-
-        it("rejects invalid reasoning effort", async () => {
-            await expect(repositoryService.update(1, { reasoningEffort: "bogus" as "medium" })).rejects.toThrow(
-                "Invalid reasoning effort",
             );
         });
     });

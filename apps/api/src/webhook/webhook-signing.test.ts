@@ -3,7 +3,8 @@ import { createHmac } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AccessUpdateInput, RepositoryInsert } from "@proval/types";
+import type { AccessUpdateInput } from "@proval/types";
+import type { RepositoryInsert } from "@proval/db";
 
 // Keep real database integration isolated from the module mocks used by other API tests
 if (process.env.PROVAL_WEBHOOK_TEST_CHILD !== "1") {
@@ -22,11 +23,16 @@ if (process.env.PROVAL_WEBHOOK_TEST_CHILD !== "1") {
     process.env.DB_FILE_NAME = ":memory:";
     process.env.ENCRYPTION_KEY = Buffer.alloc(32, 19).toString("base64");
     const { Hono } = await import("hono");
-    const { migrate } = await import("drizzle-orm/bun-sqlite/migrator");
-    const { eq } = await import("drizzle-orm");
-    const { default: db } = await import("../db/index.js");
-    const { repositoryTable, gitProviderAccessTable, modelProviderTable, githubAppTable, githubInstallationTable } =
-        await import("@proval/db");
+    const {
+        default: db,
+        migrate,
+        eq,
+        repositoryTable,
+        gitProviderAccessTable,
+        modelProviderTable,
+        githubAppTable,
+        githubInstallationTable,
+    } = await import("@proval/db");
     const { encrypt, decrypt } = await import("../util/encrypt.js");
     const { GitLabProvider } = await import("../git-provider/gitlab.js");
     const { GitLabAccessService } = await import("../api/access/access.service.js");

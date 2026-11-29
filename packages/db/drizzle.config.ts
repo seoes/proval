@@ -5,4 +5,7 @@ export default defineConfig({
     out: "./src/migration",
     dialect: "sqlite",
     casing: "snake_case",
+    dbCredentials: {
+        url: process.env.DB_FILE_NAME ?? "../../apps/api/local.db",
+    },
 });

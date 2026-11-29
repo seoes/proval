@@ -1,4 +1,4 @@
-import type { Activity } from "@proval/types";
+import type { ActivityResponse } from "@proval/types";
 import { formatDateOnlyLabel, parseDateOnlyQuery } from "$lib/utils/date.js";
 
 export const REVIEW_LIST_LIMIT = 10;
@@ -8,8 +8,8 @@ const ACTIVITY_TYPE_LIST = ["pr_review", "pr_reply", "issue_open", "issue_reply"
 
 export type ReviewFilter = {
     page: number;
-    statusList: Activity["status"][];
-    typeList: Activity["type"][];
+    statusList: ActivityResponse["status"][];
+    typeList: ActivityResponse["type"][];
     repositoryIdList: number[];
     from: string;
     to: string;
@@ -136,7 +136,7 @@ export function toggleRepositoryId(list: number[], id: number): number[] {
     return [...list, id];
 }
 
-export const REVIEW_STATUS_OPTION_LIST: { value: Activity["status"]; label: string }[] = [
+export const REVIEW_STATUS_OPTION_LIST: { value: ActivityResponse["status"]; label: string }[] = [
     { value: "queued", label: "Queued" },
     { value: "started", label: "In progress" },
     { value: "completed", label: "Completed" },
@@ -144,7 +144,7 @@ export const REVIEW_STATUS_OPTION_LIST: { value: Activity["status"]; label: stri
     { value: "canceled", label: "Canceled" },
 ];
 
-export const REVIEW_TYPE_OPTION_LIST: { value: Activity["type"]; label: string }[] = [
+export const REVIEW_TYPE_OPTION_LIST: { value: ActivityResponse["type"]; label: string }[] = [
     { value: "pr_review", label: "PR Review" },
     { value: "pr_reply", label: "PR Reply" },
     { value: "issue_open", label: "Issue Open" },

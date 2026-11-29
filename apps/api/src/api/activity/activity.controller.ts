@@ -1,5 +1,5 @@
 import type { Handler } from "hono";
-import type { Activity } from "@proval/types";
+import type { Activity } from "@proval/db";
 import { parseDateOnlyEndExclusive, parseDateOnlyStart } from "../../util/date.js";
 import { ActivityService, parseDashboardRange, resolveRange } from "./activity.service.js";
 

@@ -4,7 +4,7 @@ import { GitLabProvider } from "../../git-provider/gitlab";
 import { ForgejoProvider } from "../../git-provider/forgejo";
 import { WebhookCredentialError } from "../../util/webhook-secret.js";
 import type {
-    AccessInsert,
+    AccessCreateInput,
     AccessProvider,
     AccessUpdateInput,
     GitProviderRepositoryListResponse,
@@ -34,7 +34,7 @@ export const getAccessById = async (c: Context) => {
 };
 
 export const createAccess = async (c: Context) => {
-    const body = await c.req.json<AccessInsert>();
+    const body = await c.req.json<AccessCreateInput>();
     const { provider, name, baseUrl, accessToken } = body;
     if (!provider) {
         return c.json({ error: "Provider is required" }, 400);

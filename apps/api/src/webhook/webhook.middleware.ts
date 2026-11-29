@@ -1,10 +1,11 @@
-import type { ModelProvider, PrReviewOnClose, Repository } from "@proval/types";
+import type { PrReviewOnClose } from "@proval/types";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import pc from "picocolors";
 import { ActivityService } from "../api/activity/activity.service.js";
 import { log } from "../util/log.js";
 import { resolveForgejoWebhookEvent } from "../util/webhook-controller.js";
+import type { ModelProvider, Repository } from "@proval/db";
 
 const CANCELED_MERGED_REASON = "Canceled because the pull request was merged";
 const CANCELED_CLOSED_REASON = "Canceled because the pull request was closed";

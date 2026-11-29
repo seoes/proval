@@ -1,6 +1,4 @@
-import { activityTable, commentTable } from "@proval/db";
-import db from "../../db/index.js";
-import { and, eq } from "drizzle-orm";
+import db, { activityTable, commentTable, and, eq } from "@proval/db";
 
 export type CommentType = (typeof commentTable.$inferSelect)["type"];
 

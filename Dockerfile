@@ -19,7 +19,7 @@ RUN bun install --frozen-lockfile
 COPY packages ./packages
 COPY apps/api ./apps/api
 
-RUN bun run --filter api generate
+RUN bun run --filter @proval/db generate
 RUN bun run --filter api load:model
 RUN bun run --filter @proval/db build
 RUN bun run --filter @proval/types build

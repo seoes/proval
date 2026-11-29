@@ -1,6 +1,17 @@
-import db from "../../db/index.js";
-import { activityTable, githubAppTable, githubInstallationTable, repositoryTable } from "@proval/db";
-import { and, count, desc, eq, getTableColumns, inArray, max } from "drizzle-orm";
+import db, {
+    activityTable,
+    githubAppTable,
+    githubInstallationTable,
+    repositoryTable,
+    and,
+    count,
+    desc,
+    eq,
+    getTableColumns,
+    inArray,
+    max,
+    type Repository,
+} from "@proval/db";
 import { App } from "@octokit/app";
 import { Octokit } from "@octokit/rest";
 import {
@@ -15,14 +26,8 @@ import { GitLabProvider } from "../../git-provider/gitlab.js";
 import type { GitProvider } from "../../git-provider/types.js";
 import { logError } from "../../util/log.js";
 import { decrypt, encrypt } from "../../util/encrypt.js";
-import { reasoningEffortValueList, USER_PROMPT_MAX_LENGTH } from "@proval/types";
-import type {
-    ReasoningEffort,
-    Repository,
-    RepositoryResponse,
-    RepositoryInsert,
-    RepositoryUpdateInput,
-} from "@proval/types";
+import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
+import type { ReasoningEffort, RepositoryCreateInput, RepositoryResponse, RepositoryUpdateInput } from "@proval/types";
 
 const accessService = new GitLabAccessService();
 
@@ -75,7 +80,7 @@ export class RepositoryService {
         return encrypt(webhookSecret.trim());
     }
 
-    public async create(data: RepositoryInsert): Promise<RepositoryResponse> {
+    public async create(data: RepositoryCreateInput): Promise<RepositoryResponse> {
         if (Object.hasOwn(data, "userPrompt")) {
             data.userPrompt = this.normalizeUserPrompt(data.userPrompt);
         }
@@ -450,10 +455,7 @@ export class RepositoryService {
         if (!trimmed) {
             return null;
         }
-        if (!(reasoningEffortValueList as readonly string[]).includes(trimmed)) {
-            throw new Error("Invalid reasoning effort");
-        }
-        return trimmed as NonNullable<ReasoningEffort>;
+        return trimmed;
     }
 
     private normalizeUserPrompt(userPrompt: unknown): string | null {

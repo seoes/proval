@@ -1,5 +1,4 @@
-import type { ActivityTokenUsage } from "@proval/types";
-import type { LlmSender } from "../../llm/loop.js";
+import type { LlmSender, ActivityTokenUsage } from "../../llm/loop.js";
 import type { GitProvider } from "../../../git-provider/types.js";
 import type { Workspace } from "../../../git-provider/workspace.js";
 
