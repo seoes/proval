@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { App } from "@octokit/app";
 import { Octokit } from "@octokit/rest";
 import { GitHubProvider } from "../../git-provider/github.js";
-import type { GitHubApp, ModelProvider, Repository } from "@proval/types";
+import type { GitHubApp, ModelProvider, Repository } from "@proval/db";
 import { log, logError } from "../../util/log.js";
 import { skipIfInsufficientAccess } from "../../util/webhook-controller.js";
 import { ActivityService } from "../../api/activity/activity.service.js";

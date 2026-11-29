@@ -1,6 +1,6 @@
-import db, { apiTokenTable, userTable, and, eq, gt, isNull, or } from "@proval/db";
+import db, { apiTokenTable, userTable, and, eq, gt, isNull, or, type ApiToken } from "@proval/db";
 import { apiScopeValueList } from "@proval/types";
-import type { ApiScope, ApiToken, ApiTokenCreateInput, ApiTokenResponse, UserResponse } from "@proval/types";
+import type { ApiScope, ApiTokenCreateInput, ApiTokenResponse, UserResponse } from "@proval/types";
 
 const TOKEN_PREFIX = "prv_";
 const PREFIX_DISPLAY_LENGTH = TOKEN_PREFIX.length + 6;

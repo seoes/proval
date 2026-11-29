@@ -1,4 +1,4 @@
-export * from "./database.js";
+export * from "./resource.js";
 export * from "./user-prompt.js";
 export * from "./pagination.js";
 export * from "./activity-summary.js";

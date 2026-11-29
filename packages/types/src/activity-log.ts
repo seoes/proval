@@ -1,4 +1,4 @@
-import type { Activity } from "./database.js";
+import type { Activity } from "@proval/db/schema";
 
 export type ActivityLogLevel = "info" | "warn" | "error" | "debug";
 

@@ -3,7 +3,8 @@ import { createHmac } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AccessUpdateInput, RepositoryInsert } from "@proval/types";
+import type { AccessUpdateInput } from "@proval/types";
+import type { RepositoryInsert } from "@proval/db";
 
 // Keep real database integration isolated from the module mocks used by other API tests
 if (process.env.PROVAL_WEBHOOK_TEST_CHILD !== "1") {

@@ -129,6 +129,16 @@ bun run build
 
 When adding a new alternatives page, add a matching `render-og.ts` card entry and the `ogImagePath` field together. Do not commit the PNG.
 
+#### Package
+
+##### db
+
+packages/db owns tables, the database connection, migrations and drizzle. It exports row types next to each table (`typeof repositoryTable.$inferSelect`). Only api uses this package. api imports drizzle through `@proval/db` and never depends on drizzle directly. `@proval/db/schema` is the side effect free entry for tables and types.
+
+##### types
+
+packages/types holds the API contract shared by api and client. It contains `*Response` and `*Input` types, domain enum types and client safe constants. It builds them from db row types with `import type` and never exports row types. client imports only this package. api uses `*Response` and `*Input` only at the communication boundary (request body, response, `toResponse`).
+
 ### Rules
 
 - Do not use emdash, semicolon, colon or hyphen while writing something. especially in English.

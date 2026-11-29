@@ -1,38 +1,15 @@
 import type {
-    activityTable,
-    repositoryTable,
-    modelProviderTable,
-    gitProviderAccessTable,
-    githubAppTable,
-    githubInstallationTable,
-    userTable,
-    sessionTable,
-    apiTokenTable,
+    Access,
+    AccessInsert,
+    ApiToken,
+    GitHubApp,
+    GitHubAppInsert,
+    GitHubInstallation,
+    ModelProvider,
+    Repository,
+    RepositoryInsert,
+    User,
 } from "@proval/db/schema";
-import type { InferSelectModel, InferInsertModel } from "drizzle-orm";
-
-// Select types (for reading from DB)
-
-export type Repository = InferSelectModel<typeof repositoryTable>; // Omit gitlabAccess, webhookSecret
-
-export type ModelProvider = InferSelectModel<typeof modelProviderTable>;
-
-export type Access = InferSelectModel<typeof gitProviderAccessTable>;
-
-export type GitHubApp = InferSelectModel<typeof githubAppTable>;
-
-export type GitHubInstallation = InferSelectModel<typeof githubInstallationTable>;
-
-export type Activity = InferSelectModel<typeof activityTable>;
-
-export type User = InferSelectModel<typeof userTable>;
-
-export type Session = InferSelectModel<typeof sessionTable>;
-
-// Insert types (for creating new records)
-export type RepositoryInsert = InferInsertModel<typeof repositoryTable>;
-export type AccessInsert = InferInsertModel<typeof gitProviderAccessTable>;
-export type GitHubAppInsert = InferInsertModel<typeof githubAppTable>;
 
 // API response types (sensitive fields omitted)
 export type RepositoryResponse = Omit<
@@ -127,6 +104,8 @@ export type ModelProviderUpdateInput = Partial<
 export type AccessUpdateInput = Partial<Omit<AccessInsert, "accessToken" | "createdAt" | "updatedAt">>;
 
 // Create input types (sensitive fields included)
+export type RepositoryCreateInput = Omit<RepositoryInsert, "id" | "createdAt" | "updatedAt">;
+export type AccessCreateInput = Pick<AccessInsert, "provider" | "name" | "baseUrl" | "accessToken">;
 export type GitHubAppCreateInput = Pick<GitHubAppInsert, "appId" | "slug" | "privateKey" | "webhookSecret">;
 
 // Secret input types (for PATCH - sensitive fields only)
@@ -171,12 +150,6 @@ export type AccessOption = {
 
 export type ProviderOption = GitHubInstallationOption | AccessOption;
 
-export type ActivityTokenUsage = {
-    inputToken: number;
-    outputToken: number;
-    cachedInputToken: number;
-};
-
 export type ModelProviderModelListResponse = {
     models: { id: string }[];
     source: "openai_compatible" | "unavailable";
@@ -209,8 +182,6 @@ export type AuthCredentialInput = {
     email: string;
     password: string;
 };
-
-export type ApiToken = InferSelectModel<typeof apiTokenTable>;
 
 export const apiScopeValueList = [
     "repository:read",

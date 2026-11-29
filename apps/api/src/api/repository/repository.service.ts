@@ -10,6 +10,7 @@ import db, {
     getTableColumns,
     inArray,
     max,
+    type Repository,
 } from "@proval/db";
 import { App } from "@octokit/app";
 import { Octokit } from "@octokit/rest";
@@ -26,13 +27,7 @@ import type { GitProvider } from "../../git-provider/types.js";
 import { logError } from "../../util/log.js";
 import { decrypt, encrypt } from "../../util/encrypt.js";
 import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
-import type {
-    ReasoningEffort,
-    Repository,
-    RepositoryResponse,
-    RepositoryInsert,
-    RepositoryUpdateInput,
-} from "@proval/types";
+import type { ReasoningEffort, RepositoryCreateInput, RepositoryResponse, RepositoryUpdateInput } from "@proval/types";
 
 const accessService = new GitLabAccessService();
 
@@ -85,7 +80,7 @@ export class RepositoryService {
         return encrypt(webhookSecret.trim());
     }
 
-    public async create(data: RepositoryInsert): Promise<RepositoryResponse> {
+    public async create(data: RepositoryCreateInput): Promise<RepositoryResponse> {
         if (Object.hasOwn(data, "userPrompt")) {
             data.userPrompt = this.normalizeUserPrompt(data.userPrompt);
         }

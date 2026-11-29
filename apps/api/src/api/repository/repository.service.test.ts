@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { USER_PROMPT_MAX_LENGTH, type Repository } from "@proval/types";
+import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
+import type { Repository } from "@proval/db";
 
 const isChild = process.env.PROVAL_REPOSITORY_TEST_CHILD === "1";
 

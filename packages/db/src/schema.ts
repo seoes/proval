@@ -31,6 +31,7 @@ export const userTable = sqliteTable("user", {
     lastActiveAt: integer({ mode: "timestamp" }),
     ...timeStamp,
 });
+export type User = typeof userTable.$inferSelect;
 
 export const sessionTable = sqliteTable(
     "session",
@@ -66,6 +67,7 @@ export const apiTokenTable = sqliteTable(
     },
     (table) => [index("api_token_user_id_idx").on(table.userId)],
 );
+export type ApiToken = typeof apiTokenTable.$inferSelect;
 
 export const modelProviderTable = sqliteTable("model_provider", {
     id: integer().primaryKey({ autoIncrement: true }),
@@ -89,6 +91,7 @@ export const modelProviderTable = sqliteTable("model_provider", {
 
     ...timeStamp,
 });
+export type ModelProvider = typeof modelProviderTable.$inferSelect;
 
 export const githubAppTable = sqliteTable("github_app", {
     id: integer().primaryKey({ autoIncrement: true }),
@@ -98,6 +101,8 @@ export const githubAppTable = sqliteTable("github_app", {
     webhookSecret: text().notNull().default(""),
     ...timeStamp,
 });
+export type GitHubApp = typeof githubAppTable.$inferSelect;
+export type GitHubAppInsert = typeof githubAppTable.$inferInsert;
 
 export const githubInstallationTable = sqliteTable("github_installation", {
     id: integer().primaryKey({ autoIncrement: true }),
@@ -105,6 +110,7 @@ export const githubInstallationTable = sqliteTable("github_installation", {
     appId: integer().references(() => githubAppTable.id, { onDelete: "cascade" }),
     ...timeStamp,
 });
+export type GitHubInstallation = typeof githubInstallationTable.$inferSelect;
 
 export const gitProviderAccessTable = sqliteTable(
     "git_provider_access",
@@ -139,6 +145,8 @@ export const gitProviderAccessTable = sqliteTable(
     },
     (table) => [unique().on(table.provider, table.baseUrl)],
 );
+export type Access = typeof gitProviderAccessTable.$inferSelect;
+export type AccessInsert = typeof gitProviderAccessTable.$inferInsert;
 
 export const repositoryTable = sqliteTable(
     "repository",
@@ -213,6 +221,8 @@ export const repositoryTable = sqliteTable(
     },
     (table) => [unique().on(table.gitProviderRepositoryId, table.gitProviderAccessId)],
 );
+export type Repository = typeof repositoryTable.$inferSelect;
+export type RepositoryInsert = typeof repositoryTable.$inferInsert;
 
 export type ActivityLogEntryJson = {
     type?: "common" | "tool-call" | "tool-result" | "tool-error";
@@ -265,6 +275,7 @@ export const activityTable = sqliteTable(
             .where(sql`${table.type} = 'pr_review' AND ${table.status} = 'started'`),
     ],
 );
+export type Activity = typeof activityTable.$inferSelect;
 
 export const commentTable = sqliteTable(
     "comment",

@@ -11,7 +11,7 @@
         PrReviewOnClose,
         PrReviewOnPush,
         ReasoningEffort,
-        RepositoryInsert,
+        RepositoryCreateInput,
         RepositorySelectItem,
         RepositoryUpdateInput,
     } from "@proval/types";
@@ -371,7 +371,7 @@
             }
         }
 
-        const body: RepositoryUpdateInput | RepositoryInsert = {
+        const body: RepositoryUpdateInput | RepositoryCreateInput = {
             path,
             description: description.trim() || null,
             provider: provider.type,
@@ -406,9 +406,9 @@
             if (!editRepositoryId) {
                 // new repository
                 if (provider.type === "gitlab" && webhookTokenType === "signing") {
-                    (body as RepositoryInsert).webhookSigningToken = webhookSigningToken.trim();
+                    (body as RepositoryCreateInput).webhookSigningToken = webhookSigningToken.trim();
                 } else {
-                    (body as RepositoryInsert).webhookSecret = webhookSecret?.trim();
+                    (body as RepositoryCreateInput).webhookSecret = webhookSecret?.trim();
                 }
                 body.gitProviderRepositoryId = Number(selectedRepositoryId);
             } else if (config.repositoryId !== Number(selectedRepositoryId)) {

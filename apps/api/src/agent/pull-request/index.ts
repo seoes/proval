@@ -1,7 +1,6 @@
-import type { AgentLoopEvent, LlmSender } from "../llm/loop.js";
+import type { AgentLoopEvent, LlmSender, ActivityTokenUsage } from "../llm/loop.js";
 import type { GitProvider } from "../../git-provider/types.js";
 import type { Workspace } from "../../git-provider/workspace.js";
-import type { ActivityTokenUsage } from "@proval/types";
 import type { ReviewHandoff } from "./review/handoff.schema.js";
 import type { ReviewUnit, SkippedFile } from "./review/plan.schema.js";
 

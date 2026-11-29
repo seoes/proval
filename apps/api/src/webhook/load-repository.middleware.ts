@@ -1,5 +1,15 @@
-import db, { gitProviderAccessTable, modelProviderTable, repositoryTable, and, eq, getTableColumns } from "@proval/db";
-import type { Access, ModelProvider, Repository, RepositoryInsert } from "@proval/types";
+import db, {
+    gitProviderAccessTable,
+    modelProviderTable,
+    repositoryTable,
+    and,
+    eq,
+    getTableColumns,
+    type Access,
+    type ModelProvider,
+    type Repository,
+    type RepositoryInsert,
+} from "@proval/db";
 import { createMiddleware } from "hono/factory";
 import { RepositoryService } from "../api/repository/repository.service.js";
 import { decrypt } from "../util/encrypt.js";

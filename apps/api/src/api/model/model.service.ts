@@ -1,6 +1,15 @@
-import db, { activityTable, modelProviderTable, repositoryTable, and, count, eq, inArray, isNotNull } from "@proval/db";
+import db, {
+    activityTable,
+    modelProviderTable,
+    repositoryTable,
+    and,
+    count,
+    eq,
+    inArray,
+    isNotNull,
+    type ModelProvider,
+} from "@proval/db";
 import type {
-    ModelProvider,
     ModelProviderResponse,
     ModelProviderCreateInput,
     ModelProviderUpdateInput,

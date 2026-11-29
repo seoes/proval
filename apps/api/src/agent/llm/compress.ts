@@ -1,6 +1,5 @@
-import type { ActivityTokenUsage } from "@proval/types";
 import { UNTRUSTED_WARNING_SYSTEM_PROMPT } from "../shared/prompt/untrusted-warning.prompt.js";
-import type { LlmSender, Message } from "./loop.js";
+import type { LlmSender, Message, ActivityTokenUsage } from "./loop.js";
 
 const contextLengthExceededKeywordList = [
     "context length",
