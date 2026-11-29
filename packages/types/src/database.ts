@@ -6,7 +6,6 @@ import type {
     gitProviderAccessTable,
     githubAppTable,
     githubInstallationTable,
-    instanceSettingTable,
     userTable,
     sessionTable,
     apiTokenTable,
@@ -29,22 +28,14 @@ export type GitHubInstallation = InferSelectModel<typeof githubInstallationTable
 
 export type Activity = InferSelectModel<typeof activityTable>;
 
-export type InstanceSetting = InferSelectModel<typeof instanceSettingTable>;
-
 export type User = InferSelectModel<typeof userTable>;
 
 export type Session = InferSelectModel<typeof sessionTable>;
 
 // Insert types (for creating new records)
 export type RepositoryInsert = InferInsertModel<typeof repositoryTable>;
-export type ModelProviderInsert = InferInsertModel<typeof modelProviderTable>;
 export type AccessInsert = InferInsertModel<typeof gitProviderAccessTable>;
 export type GitHubAppInsert = InferInsertModel<typeof githubAppTable>;
-export type GitHubInstallationInsert = InferInsertModel<typeof githubInstallationTable>;
-export type ActivityInsert = InferInsertModel<typeof activityTable>;
-export type InstanceSettingInsert = InferInsertModel<typeof instanceSettingTable>;
-export type UserInsert = InferInsertModel<typeof userTable>;
-export type SessionInsert = InferInsertModel<typeof sessionTable>;
 
 // API response types (sensitive fields omitted)
 export type RepositoryResponse = Omit<
@@ -137,10 +128,6 @@ export type ModelProviderUpdateInput = Partial<
     >
 >;
 export type AccessUpdateInput = Partial<Omit<AccessInsert, "accessToken" | "createdAt" | "updatedAt">>;
-export type GitHubAppUpdateInput = Partial<
-    Omit<GitHubAppInsert, "privateKey" | "webhookSecret" | "createdAt" | "updatedAt">
->;
-export type GitHubInstallationUpdateInput = Partial<Omit<GitHubInstallationInsert, "createdAt" | "updatedAt">>;
 
 // Create input types (sensitive fields included)
 export type GitHubAppCreateInput = Pick<GitHubAppInsert, "appId" | "slug" | "privateKey" | "webhookSecret">;
@@ -198,8 +185,6 @@ export type ModelProviderModelListResponse = {
     source: "openai_compatible" | "unavailable";
 };
 
-export type UserRole = User["role"];
-
 export type UserResponse = Omit<User, "passwordHash">;
 
 export type AuthMeResponse = {
@@ -248,12 +233,6 @@ export type ApiScope = (typeof apiScopeValueList)[number];
 /** An api token without the hash, which never leaves the server. */
 export type ApiTokenResponse = Omit<ApiToken, "tokenHash" | "scopeList"> & {
     scopeList: ApiScope[];
-};
-
-/** Returned once, by the create call only. */
-export type ApiTokenCreateResponse = {
-    token: ApiTokenResponse;
-    secret: string;
 };
 
 export type ApiTokenCreateInput = {
