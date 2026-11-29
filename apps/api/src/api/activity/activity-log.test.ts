@@ -19,10 +19,7 @@ if (process.env.PROVAL_ACTIVITY_LOG_TEST_CHILD !== "1") {
 } else {
     process.env.DB_FILE_NAME = ":memory:";
     const { Hono } = await import("hono");
-    const { migrate } = await import("drizzle-orm/bun-sqlite/migrator");
-    const { eq } = await import("drizzle-orm");
-    const { activityTable, repositoryTable, modelProviderTable } = await import("@proval/db");
-    const { default: db } = await import("../../db/index.js");
+    const { default: db, migrate, eq, activityTable, repositoryTable, modelProviderTable } = await import("@proval/db");
     const { logAgent, logAgentError } = await import("../../util/log.js");
     const { ActivityService } = await import("./activity.service.js");
     const { findActivityLogById, findActivityStatusById } = await import("./activity.controller.js");

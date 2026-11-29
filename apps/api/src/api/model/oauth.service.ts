@@ -1,8 +1,6 @@
-import { modelProviderTable } from "@proval/db";
+import db, { modelProviderTable, and, eq } from "@proval/db";
 import type { OAuthAttemptInput, OAuthAttemptResponse } from "@proval/types";
-import { and, eq } from "drizzle-orm";
 import { setTimeout as delay } from "node:timers/promises";
-import db from "../../db/index.js";
 import { decrypt, encrypt } from "../../util/encrypt.js";
 import { getChatGptAccountId, oauthProviderMap } from "../../agent/llm/oauth.js";
 import { z } from "zod";

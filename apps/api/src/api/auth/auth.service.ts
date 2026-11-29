@@ -1,5 +1,4 @@
-import { eq, count, and, gt, asc } from "drizzle-orm";
-import { instanceSettingTable, sessionTable, userTable } from "@proval/db";
+import db, { instanceSettingTable, sessionTable, userTable, eq, count, and, gt, asc } from "@proval/db";
 import type {
     AuthCredentialInput,
     AuthMeResponse,
@@ -7,7 +6,6 @@ import type {
     InstanceSettingUpdateInput,
     UserResponse,
 } from "@proval/types";
-import db from "../../db/index.js";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const SESSION_COOKIE_NAME = "proval_session";

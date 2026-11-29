@@ -17,11 +17,8 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
 } else {
     process.env.DB_FILE_NAME = ":memory:";
     process.env.ENCRYPTION_KEY = Buffer.alloc(32, 11).toString("base64");
-    const { migrate } = await import("drizzle-orm/bun-sqlite/migrator");
-    const { eq } = await import("drizzle-orm");
+    const { default: db, migrate, eq, modelProviderTable, repositoryTable } = await import("@proval/db");
     const { Hono } = await import("hono");
-    const { default: db } = await import("../../db/index.js");
-    const { modelProviderTable, repositoryTable } = await import("@proval/db");
     const { encrypt, decrypt } = await import("../../util/encrypt.js");
     const { OAuthError, OAuthService, oauthService } = await import("./oauth.service.js");
     const { createOAuthFetch, getOAuthModelList, oauthProviderMap } = await import("../../agent/llm/oauth.js");

@@ -1,4 +1,4 @@
-import { activityTable, modelProviderTable, repositoryTable } from "@proval/db";
+import db, { activityTable, modelProviderTable, repositoryTable, and, count, eq, inArray, isNotNull } from "@proval/db";
 import type {
     ModelProvider,
     ModelProviderResponse,
@@ -7,8 +7,6 @@ import type {
     ModelProviderModelListResponse,
     ReasoningEffort,
 } from "@proval/types";
-import db from "../../db/index.js";
-import { and, count, eq, inArray, isNotNull } from "drizzle-orm";
 import OpenAI from "openai";
 import { log, logError } from "../../util/log.js";
 import { decrypt, encrypt } from "../../util/encrypt.js";

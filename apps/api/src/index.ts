@@ -1,11 +1,8 @@
 import { apiApp, webhookApp } from "./app.js";
-import { migrate } from "drizzle-orm/bun-sqlite/migrator";
-import db from "./db/index.js";
 import { serveStatic } from "hono/bun";
 import { log, logError } from "./util/log.js";
 import pc from "picocolors";
-import { activityTable } from "@proval/db";
-import { eq } from "drizzle-orm";
+import db, { activityTable, eq, migrate } from "@proval/db";
 import { loadEncryptionKey } from "./util/encrypt.js";
 import { clearWorkspaceRoot } from "./git-provider/workspace.js";
 import { ActivityService, recoverLegacyReplyTargetComment } from "./api/activity/activity.service.js";

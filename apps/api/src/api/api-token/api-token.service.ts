@@ -1,8 +1,6 @@
-import { and, eq, gt, isNull, or } from "drizzle-orm";
-import { apiTokenTable, userTable } from "@proval/db";
+import db, { apiTokenTable, userTable, and, eq, gt, isNull, or } from "@proval/db";
 import { apiScopeValueList } from "@proval/types";
 import type { ApiScope, ApiToken, ApiTokenCreateInput, ApiTokenResponse, UserResponse } from "@proval/types";
-import db from "../../db/index.js";
 
 const TOKEN_PREFIX = "prv_";
 const PREFIX_DISPLAY_LENGTH = TOKEN_PREFIX.length + 6;

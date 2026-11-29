@@ -18,8 +18,7 @@ if (process.env.PROVAL_MODEL_TEST_CHILD !== "1") {
     process.env.DB_FILE_NAME = ":memory:";
     process.env.ENCRYPTION_KEY = Buffer.alloc(32, 1).toString("base64");
     const { Hono } = await import("hono");
-    const { migrate } = await import("drizzle-orm/bun-sqlite/migrator");
-    const { default: db } = await import("../../db/index.js");
+    const { default: db, migrate } = await import("@proval/db");
     const { Sender } = await import("../../agent/llm/sender.js");
     const { ModelProviderService, createModelProviderSender } = await import("./model.service.js");
     const {

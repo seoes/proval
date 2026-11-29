@@ -18,10 +18,15 @@ if (process.env.PROVAL_CLOSED_PR_REVIEW_TEST_CHILD !== "1") {
     process.env.ENCRYPTION_KEY = Buffer.alloc(32, 23).toString("base64");
 
     const { Hono } = await import("hono");
-    const { migrate } = await import("drizzle-orm/bun-sqlite/migrator");
-    const { eq } = await import("drizzle-orm");
-    const { default: db } = await import("../db/index.js");
-    const { activityTable, gitProviderAccessTable, modelProviderTable, repositoryTable } = await import("@proval/db");
+    const {
+        default: db,
+        migrate,
+        eq,
+        activityTable,
+        gitProviderAccessTable,
+        modelProviderTable,
+        repositoryTable,
+    } = await import("@proval/db");
     const { encrypt } = await import("../util/encrypt.js");
     const { handleClosedPullRequestReview } = await import("./webhook.middleware.js");
     const { ActivityService } = await import("../api/activity/activity.service.js");

@@ -1,7 +1,5 @@
-import { gitProviderAccessTable, repositoryTable } from "@proval/db";
+import db, { gitProviderAccessTable, repositoryTable, count, eq, getTableColumns } from "@proval/db";
 import type { Access, AccessInsert, AccessProvider, AccessResponse, AccessUpdateInput } from "@proval/types";
-import db from "../../db";
-import { count, eq, getTableColumns } from "drizzle-orm";
 import { decrypt, encrypt } from "../../util/encrypt.js";
 import {
     normalizeWebhookSecret,

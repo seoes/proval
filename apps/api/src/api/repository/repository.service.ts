@@ -1,6 +1,16 @@
-import db from "../../db/index.js";
-import { activityTable, githubAppTable, githubInstallationTable, repositoryTable } from "@proval/db";
-import { and, count, desc, eq, getTableColumns, inArray, max } from "drizzle-orm";
+import db, {
+    activityTable,
+    githubAppTable,
+    githubInstallationTable,
+    repositoryTable,
+    and,
+    count,
+    desc,
+    eq,
+    getTableColumns,
+    inArray,
+    max,
+} from "@proval/db";
 import { App } from "@octokit/app";
 import { Octokit } from "@octokit/rest";
 import {

@@ -1,7 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { githubAppTable, githubInstallationTable, modelProviderTable, repositoryTable } from "@proval/db";
-import db from "../../db/index.js";
-import { and, eq } from "drizzle-orm";
+import db, { githubAppTable, githubInstallationTable, modelProviderTable, repositoryTable, and, eq } from "@proval/db";
 import { createMiddleware } from "hono/factory";
 import { decrypt } from "../../util/encrypt.js";
 

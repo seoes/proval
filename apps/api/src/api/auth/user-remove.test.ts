@@ -23,7 +23,9 @@ const deleteMock = mock(() => ({
     where: deleteWhereMock,
 }));
 
-mock.module("../../db/index.js", () => ({
+const schema = await import("@proval/db/schema");
+mock.module("@proval/db", () => ({
+    ...schema,
     default: {
         select: selectMock,
         delete: deleteMock,

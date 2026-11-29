@@ -8,7 +8,7 @@ import type {
     userTable,
     sessionTable,
     apiTokenTable,
-} from "@proval/db";
+} from "@proval/db/schema";
 import type { InferSelectModel, InferInsertModel } from "drizzle-orm";
 
 // Select types (for reading from DB)

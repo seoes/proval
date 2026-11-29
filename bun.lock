@@ -14,7 +14,6 @@
         "@octokit/rest": "^22.0.1",
         "@proval/db": "workspace:*",
         "@proval/types": "workspace:*",
-        "drizzle-orm": "^0.45.1",
         "hono": "^4.12.7",
         "openai": "^4.100.0",
         "picocolors": "^1.1.1",
@@ -24,7 +23,6 @@
       "devDependencies": {
         "@proval/config": "workspace:*",
         "@types/bun": "^1.3.11",
-        "drizzle-kit": "^0.31.9",
         "eslint": "^9.39.2",
         "prettier": "^3.8.1",
         "typescript": "^5.8.3",
@@ -139,6 +137,7 @@
       },
       "devDependencies": {
         "@proval/config": "workspace:*",
+        "@types/bun": "^1.3.11",
         "drizzle-kit": "^0.31.9",
         "eslint": "^9.39.2",
         "prettier": "^3.8.1",

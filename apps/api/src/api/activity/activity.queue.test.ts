@@ -38,10 +38,16 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
         runIssueReply: runIssueReplyMock,
     }));
 
-    const { and, eq } = await import("drizzle-orm");
-    const { migrate } = await import("drizzle-orm/bun-sqlite/migrator");
-    const { default: db } = await import("../../db/index.js");
-    const { activityTable, gitProviderAccessTable, modelProviderTable, repositoryTable } = await import("@proval/db");
+    const {
+        default: db,
+        and,
+        eq,
+        migrate,
+        activityTable,
+        gitProviderAccessTable,
+        modelProviderTable,
+        repositoryTable,
+    } = await import("@proval/db");
     const { encrypt } = await import("../../util/encrypt.js");
     const { ActivityService } = await import("./activity.service.js");
     const { ModelProviderService } = await import("../model/model.service.js");

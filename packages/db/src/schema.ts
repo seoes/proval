@@ -1,5 +1,6 @@
 import { index, integer, sqliteTable, text, unique, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
+export * from "drizzle-orm";
 
 const timeStamp = {
     createdAt: integer({ mode: "timestamp" })
