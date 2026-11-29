@@ -139,8 +139,6 @@ export const gitProviderAccessTable = sqliteTable(
     (table) => [unique().on(table.provider, table.baseUrl)],
 );
 
-export const reasoningEffortValueList = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
-
 export const repositoryTable = sqliteTable(
     "repository",
     {
@@ -208,7 +206,7 @@ export const repositoryTable = sqliteTable(
 
         modelProviderId: integer().references(() => modelProviderTable.id),
         modelName: text().notNull().default(""),
-        reasoningEffort: text({ enum: reasoningEffortValueList }),
+        reasoningEffort: text(),
 
         ...timeStamp,
     },
@@ -235,7 +233,7 @@ export const activityTable = sqliteTable(
         provider: text({ enum: ["gitlab", "github", "forgejo"] }).notNull(),
         modelProviderId: integer().references(() => modelProviderTable.id, { onDelete: "set null" }),
         modelName: text().notNull(),
-        reasoningEffort: text({ enum: reasoningEffortValueList }),
+        reasoningEffort: text(),
         type: text({ enum: ["pr_review", "pr_reply", "issue_open", "issue_reply"] }).notNull(),
         status: text({ enum: ["queued", "started", "completed", "failed", "canceled"] }).notNull(),
         targetIid: integer().notNull(),

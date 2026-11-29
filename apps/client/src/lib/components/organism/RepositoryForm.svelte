@@ -3,7 +3,7 @@
     import InputCombobox from "../atom/InputCombobox.svelte";
     import { repositoryLanguageList } from "$lib/repositoryLanguageList";
     import fetchApi from "$lib/utils";
-    import { reasoningEffortValueList, USER_PROMPT_MAX_LENGTH } from "@proval/types";
+    import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
     import type {
         ModelProviderModelListResponse,
         ModelProviderResponse,
@@ -117,13 +117,15 @@
               ? ["minimal", "low", "medium", "high", "xhigh"]
               : null,
     );
-    let catalogReasoningEffortList = $state<(typeof reasoningEffortValueList)[number][] | null>(null);
+    // Shown only when the catalog has no effort list for the model.
+    const fallbackReasoningEffortList = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+    let catalogReasoningEffortList = $state<string[] | null>(null);
     const reasoningEffortSelectOptionList = $derived([
         {
             value: "",
             label: "Default",
         },
-        ...(catalogReasoningEffortList ?? reasoningEffortValueList)
+        ...(catalogReasoningEffortList ?? fallbackReasoningEffortList)
             .filter((value) => !oauthReasoningEffortList || oauthReasoningEffortList.includes(value))
             .map((value) => ({
                 value,
@@ -232,10 +234,7 @@
             if (id !== modelName.trim() || !res.ok) return;
             const body = (await res.json()) as { reasoningEffort?: unknown };
             if (id !== modelName.trim() || !Array.isArray(body.reasoningEffort)) return;
-            const effortList = body.reasoningEffort.filter(
-                (value): value is (typeof reasoningEffortValueList)[number] =>
-                    typeof value === "string" && (reasoningEffortValueList as readonly string[]).includes(value),
-            );
+            const effortList = body.reasoningEffort.filter((value): value is string => typeof value === "string");
             if (effortList.length > 0) catalogReasoningEffortList = effortList;
         } catch {
             return;
@@ -379,7 +378,7 @@
             language,
             modelProviderId: Number(selectedModelProviderId),
             modelName: modelName.trim(),
-            reasoningEffort: reasoningEffort === "" ? null : (reasoningEffort as NonNullable<ReasoningEffort>),
+            reasoningEffort: reasoningEffort === "" ? null : reasoningEffort,
             prEnabled,
             prMinAccessLevel: Number(prMinAccessLevel),
             prReviewEnabled,

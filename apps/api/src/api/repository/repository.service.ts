@@ -15,7 +15,7 @@ import { GitLabProvider } from "../../git-provider/gitlab.js";
 import type { GitProvider } from "../../git-provider/types.js";
 import { logError } from "../../util/log.js";
 import { decrypt, encrypt } from "../../util/encrypt.js";
-import { reasoningEffortValueList, USER_PROMPT_MAX_LENGTH } from "@proval/types";
+import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
 import type {
     ReasoningEffort,
     Repository,
@@ -450,10 +450,7 @@ export class RepositoryService {
         if (!trimmed) {
             return null;
         }
-        if (!(reasoningEffortValueList as readonly string[]).includes(trimmed)) {
-            throw new Error("Invalid reasoning effort");
-        }
-        return trimmed as NonNullable<ReasoningEffort>;
+        return trimmed;
     }
 
     private normalizeUserPrompt(userPrompt: unknown): string | null {

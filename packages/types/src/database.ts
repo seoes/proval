@@ -1,4 +1,3 @@
-import { reasoningEffortValueList } from "@proval/db";
 import type {
     activityTable,
     repositoryTable,
@@ -11,8 +10,6 @@ import type {
     apiTokenTable,
 } from "@proval/db";
 import type { InferSelectModel, InferInsertModel } from "drizzle-orm";
-
-export { reasoningEffortValueList };
 
 // Select types (for reading from DB)
 
