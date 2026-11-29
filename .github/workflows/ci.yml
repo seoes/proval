@@ -31,9 +31,6 @@ jobs:
 
             - run: bun install --frozen-lockfile
 
-            - run: bun run --filter @proval/db build
-            - run: bun run --filter @proval/types build
-
             - run: bun run lint
 
     typecheck:
@@ -46,9 +43,6 @@ jobs:
                   bun-version: 1.3.11
 
             - run: bun install --frozen-lockfile
-
-            - run: bun run --filter @proval/db build
-            - run: bun run --filter @proval/types build
 
             - run: bun run typecheck
 
@@ -63,9 +57,6 @@ jobs:
 
             - run: bun install --frozen-lockfile
 
-            - run: bun run --filter @proval/db build
-            - run: bun run --filter @proval/types build
-
             - run: bun run test
 
     build:
@@ -78,9 +69,6 @@ jobs:
                   bun-version: 1.3.11
 
             - run: bun install --frozen-lockfile
-
-            - run: bun run --filter @proval/db build
-            - run: bun run --filter @proval/types build
 
             - run: bun run build
 

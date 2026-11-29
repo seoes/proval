@@ -21,8 +21,6 @@ COPY apps/api ./apps/api
 
 RUN bun run --filter @proval/db generate
 RUN bun run --filter api load:model
-RUN bun run --filter @proval/db build
-RUN bun run --filter @proval/types build
 RUN bun run --filter @proval/brand generate
 
 COPY apps/client ./apps/client

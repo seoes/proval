@@ -2,18 +2,11 @@
     "name": "@proval/types",
     "version": "0.0.1",
     "type": "module",
-    "main": "./dist/index.js",
-    "types": "./dist/index.d.ts",
     "exports": {
-        ".": {
-            "types": "./dist/index.d.ts",
-            "import": "./dist/index.js"
-        }
+        ".": "./src/index.ts"
     },
     "scripts": {
-        "build": "tsc",
         "typecheck": "tsc --noEmit",
-        "dev": "tsc --watch",
         "lint": "eslint .",
         "format:check": "prettier --check .",
         "format": "prettier --write ."

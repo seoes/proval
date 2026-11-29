@@ -2,22 +2,12 @@
     "name": "@proval/db",
     "version": "0.0.1",
     "type": "module",
-    "main": "./dist/index.js",
-    "types": "./dist/index.d.ts",
     "exports": {
-        ".": {
-            "types": "./dist/index.d.ts",
-            "import": "./dist/index.js"
-        },
-        "./schema": {
-            "types": "./dist/schema.d.ts",
-            "import": "./dist/schema.js"
-        }
+        ".": "./src/index.ts",
+        "./schema": "./src/schema.ts"
     },
     "scripts": {
-        "build": "tsc",
         "typecheck": "tsc --noEmit",
-        "dev": "tsc --watch",
         "generate": "drizzle-kit generate",
         "migrate": "drizzle-kit migrate",
         "studio": "drizzle-kit studio",
