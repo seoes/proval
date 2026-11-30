@@ -10,7 +10,6 @@
         "./plugin": "./plugin.ts"
     },
     "scripts": {
-        "generate": "bun scripts/generate.ts",
         "format:check": "prettier --check .",
         "format": "prettier --write ."
     },

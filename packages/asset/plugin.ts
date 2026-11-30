@@ -1,10 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { cpSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const assetRoot = resolve(fileURLToPath(new URL(".", import.meta.url)));
-const iconDir = resolve(assetRoot, "icon");
 const generateScript = resolve(assetRoot, "scripts/generate.ts");
 
 export function assetPlugin() {
@@ -20,14 +18,13 @@ export function assetPlugin() {
         },
         buildStart() {
             // Always regenerate so icons never go stale after mark.svg changes
-            const result = spawnSync("bun", [generateScript], {
+            const result = spawnSync("bun", [generateScript, staticDir], {
                 cwd: assetRoot,
                 stdio: "inherit",
             });
             if (result.status !== 0) {
                 throw new Error("Failed to generate icons from mark.svg");
             }
-            cpSync(iconDir, staticDir, { recursive: true });
         },
     };
 }

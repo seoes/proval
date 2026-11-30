@@ -5,7 +5,11 @@ import { Resvg } from "@resvg/resvg-js";
 
 const assetRoot = resolve(import.meta.dir, "..");
 const markSvgPath = resolve(assetRoot, "mark.svg");
-const iconDir = resolve(assetRoot, "icon");
+// Each app passes its own static dir, so parallel builds never write the same files
+const outDir = process.argv[2];
+if (!outDir) {
+    throw new Error("Usage: bun scripts/generate.ts <output dir>");
+}
 
 const markSvg = await Bun.file(markSvgPath).text();
 if (!markSvg.trim()) {
@@ -58,14 +62,11 @@ function pngToIco(pngList: Uint8Array[]): Uint8Array {
     return out;
 }
 
-mkdirSync(iconDir, { recursive: true });
+mkdirSync(outDir, { recursive: true });
 
-await Bun.write(resolve(iconDir, "favicon.svg"), markSvg);
-await Bun.write(resolve(iconDir, "apple-touch-icon.png"), rasterize(markSvg, 180));
-await Bun.write(resolve(iconDir, "icon-512.png"), rasterize(markSvg, 512));
-await Bun.write(resolve(iconDir, "favicon.ico"), pngToIco([rasterize(markSvg, 16), rasterize(markSvg, 32)]));
+await Bun.write(resolve(outDir, "favicon.svg"), markSvg);
+await Bun.write(resolve(outDir, "apple-touch-icon.png"), rasterize(markSvg, 180));
+await Bun.write(resolve(outDir, "icon-512.png"), rasterize(markSvg, 512));
+await Bun.write(resolve(outDir, "favicon.ico"), pngToIco([rasterize(markSvg, 16), rasterize(markSvg, 32)]));
 
-console.log("ok packages/asset/icon/favicon.svg");
-console.log("ok packages/asset/icon/favicon.ico");
-console.log("ok packages/asset/icon/apple-touch-icon.png");
-console.log("ok packages/asset/icon/icon-512.png");
+console.log(`ok icons in ${outDir}`);
