@@ -48,7 +48,7 @@
             </div>
 
             <div
-                class="mt-10 flex flex-col font-display gap-2 border-t border-neutral-200/80 pt-6 text-xs text-neutral-400 sm:flex-row sm:items-center sm:justify-between">
+                class="mt-10 flex flex-col gap-2 border-t border-neutral-200/80 pt-6 font-display text-xs text-neutral-400 sm:flex-row sm:items-center sm:justify-between">
                 <p>© {year} Proval</p>
                 <p>
                     Contact: <a href="mailto:me@dowonseo.com">me@dowonseo.com</a>
