@@ -218,8 +218,7 @@
 <section class="overflow-hidden">
     <Container wide class="pt-20 pb-20 text-center md:pt-24 md:pb-28">
         <Eyebrow>Your Code, Your Model</Eyebrow>
-        <h1
-            class="mx-auto mt-5 text-4xl leading-none font-semibold tracking-[-0.045em] text-neutral-950 md:text-6xl lg:text-7xl">
+        <h1 class="mx-auto mt-5 text-4xl/11 font-semibold tracking-[-0.075em] text-neutral-950 md:text-6xl lg:text-6xl">
             Self-hosted Code Review Agent <span class="text-primary">on your infrastructure</span>
         </h1>
         <div
@@ -889,7 +888,7 @@ Repository      -> review and reply policy</code></pre>
                 {#each faqs as faq (faq.question)}
                     <div class="px-5 py-6 md:px-6">
                         <h3 class="font-semibold tracking-tight text-neutral-950">{faq.question}</h3>
-                        <p class="mt-2 text-sm leading-6 text-neutral-600">{faq.answer}</p>
+                        <p class="mt-2 text-sm leading-6 font-medium text-neutral-500">{faq.answer}</p>
                     </div>
                 {/each}
             </div>

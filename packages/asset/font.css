@@ -1,0 +1,79 @@
+/* Web fonts for every app. Vite bundles these files with hashed names at build time. */
+
+@font-face {
+    font-family: "Google Sans Code";
+    font-style: normal;
+    font-weight: 300;
+    font-display: swap;
+    src: url("./font/GoogleSansCode-Light.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Google Sans Code";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("./font/GoogleSansCode-Regular.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Google Sans Code";
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url("./font/GoogleSansCode-Medium.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Google Sans Code";
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url("./font/GoogleSansCode-SemiBold.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Google Sans Code";
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url("./font/GoogleSansCode-Bold.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Google Sans Code";
+    font-style: normal;
+    font-weight: 800;
+    font-display: swap;
+    src: url("./font/GoogleSansCode-ExtraBold.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Wanted Sans Std";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src:
+        local("Wanted Sans Std Regular"),
+        url("./font/WantedSansStd-Regular.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Wanted Sans Std";
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src:
+        local("Wanted Sans Std Medium"),
+        url("./font/WantedSansStd-Medium.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Wanted Sans Std";
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src:
+        local("Wanted Sans Std SemiBold"),
+        url("./font/WantedSansStd-SemiBold.woff2") format("woff2");
+}

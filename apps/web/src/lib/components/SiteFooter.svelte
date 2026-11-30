@@ -20,7 +20,7 @@
             </div>
             <div class="grid gap-10 md:grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,0.7fr))] md:gap-12">
                 <div>
-                    <a href="/" class="text-lg font-semibold tracking-tight text-neutral-950">Proval</a>
+                    <a href="/" class="font-display text-lg font-semibold tracking-tight text-neutral-950">Proval</a>
                     <p class="mt-3 max-w-sm text-sm leading-6 text-neutral-500">
                         Self-hosted AI code review for GitLab, Forgejo, and GitHub. Bring your own model.
                     </p>
@@ -48,7 +48,7 @@
             </div>
 
             <div
-                class="mt-10 flex flex-col gap-2 border-t border-neutral-200/80 pt-6 text-xs text-neutral-400 sm:flex-row sm:items-center sm:justify-between">
+                class="mt-10 flex flex-col font-display gap-2 border-t border-neutral-200/80 pt-6 text-xs text-neutral-400 sm:flex-row sm:items-center sm:justify-between">
                 <p>© {year} Proval</p>
                 <p>
                     Contact: <a href="mailto:me@dowonseo.com">me@dowonseo.com</a>

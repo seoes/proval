@@ -6,6 +6,7 @@
     "exports": {
         "./mark.svg": "./mark.svg",
         "./token.css": "./token.css",
+        "./font.css": "./font.css",
         "./plugin": "./plugin.ts"
     },
     "scripts": {

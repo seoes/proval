@@ -11,6 +11,10 @@ export function brandIconPlugin() {
     let staticDir = resolve(process.cwd(), "static");
     return {
         name: "proval-brand-icon",
+        // SvelteKit limits dev server file access, so allow font files served from this package
+        config() {
+            return { server: { fs: { allow: [brandRoot] } } };
+        },
         configResolved(config: { root: string }) {
             staticDir = resolve(config.root, "static");
         },

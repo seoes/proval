@@ -10,6 +10,10 @@
     --primary-muted: #dbeafe;
     --chart-2: #8263f0;
     --chart-3: #e8edf3;
+    --diff-add: #e6ffec;
+    --diff-add-foreground: #1a7f37;
+    --diff-remove: #ffebe9;
+    --diff-remove-foreground: #cf222e;
 }
 
 .dark {
@@ -22,6 +26,10 @@
     --primary-muted: #172554;
     --chart-2: #a684ff;
     --chart-3: #737373;
+    --diff-add: #12261e;
+    --diff-add-foreground: #3fb950;
+    --diff-remove: #25171c;
+    --diff-remove-foreground: #f85149;
 }
 
 @theme inline {
