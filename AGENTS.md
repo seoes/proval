@@ -68,6 +68,7 @@ This project is Monorepo architecture using Bun workspace.
    ├── client/
    ├── web/
 ├── packages/
+   ├── asset/
    ├── config/
    ├── db/
    ├── types/
@@ -100,18 +101,17 @@ Open Graph images for the landing site are generated into `apps/web/static/` (`o
 
 **Design direction**
 
-- Palette is primary (`#3b82f6`, from site `--primary`), white, and black only.
-- Layout should feel like a clean HTML/CSS landing hero, not a generic Magick poster.
-- Keep large bold headlines with primary accent on the key phrase.
-- Keep the Proval mark (`P` on a primary rounded square) plus brand name, an optional monospace eyebrow, and a short supporting sentence.
-- Bottom primary bar is allowed as a thin brand accent.
-- Do not add chip/pill buttons, `proval.app` URL text, glassmorphism, frosted cards, inset rounded rectangles, diagonal slash panels, or grid textures.
-- Background must be a simple soft gradient (white into a light primary tint). No decorative noise.
+- Colors come only from `packages/asset/token.css`. `render-og.ts` reads that file, so never hardcode a color.
+- Primary background (`--primary` into `--primary-text`) with one soft white glow at the top left. White text.
+- Left column holds the brand lockup (the white lighthouse from `mark.svg` without its square, plus the Proval name), a two line Wanted Sans title and a short subtitle.
+- Right side shows one white product window bleeding off the bottom edge. It holds a git style diff (`--diff-*` tokens for red and green) and a Proval inline comment shaped like `formatReviewFindingCommentBody` output (severity label, title, prose body, code suggestion).
+- Do not add eyebrows, chip/pill buttons, `proval.app` URL text, glassmorphism, diagonal slash panels, or grid textures.
+- satori and resvg crash on large `boxShadow` blur values on big elements. Keep blur around 48px or less.
 
 **Workflow**
 
 1. Edit card copy and layout in `apps/web/scripts/render-og.ts`.
-2. Fonts live in `apps/web/scripts/og-font/` (Inter + JetBrains Mono TTF).
+2. Fonts live in `packages/asset/font/` (Wanted Sans OTF + JetBrains Mono TTF).
 3. Generate PNGs only (debug / preview) from `apps/web`:
 
 ```bash
@@ -130,6 +130,16 @@ bun run build
 When adding a new alternatives page, add a matching `render-og.ts` card entry and the `ogImagePath` field together. Do not commit the PNG.
 
 #### Package
+
+##### asset
+
+packages/asset is the source of truth for Proval design. Design rules live here and every app or build script references these files instead of copying values.
+
+- `token.css` defines colors (light and dark), font roles (`--font-display`, `--font-code`) and the radius scale. client and web import it in their `layout.css`.
+- `font.css` declares web fonts from `font/`. client and web import it in their `layout.css`, and Vite bundles the files at build time. TTF files in `font/` are for OG rendering.
+- `mark.svg` is the logo. Its background hex must equal `--primary`, and icon generation fails otherwise. Favicons and app icons are generated from it on every Vite build start by `plugin.ts` and are never committed.
+
+When a brand color, radius, font or logo changes, edit only these files.
 
 ##### db
 

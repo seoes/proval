@@ -101,7 +101,7 @@
         {:else if repositoryList.length === 0}
             <Description>No repositories were returned by this connection.</Description>
         {:else}
-            <div class="h-80 overflow-y-auto rounded-xl border border-border p-1">
+            <div class="h-80 overflow-y-auto rounded-lg border border-border p-1">
                 {#if filteredRepositoryList.length === 0}
                     <div class="flex h-full items-center justify-center px-3">
                         <Description class="text-center">No matching repositories.</Description>

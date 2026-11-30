@@ -1,23 +1,18 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@proval/asset/token.css";
+@import "@proval/asset/font.css";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-    --radius: 0.625rem;
-    --background: var(--color-neutral-50);
-    --foreground: var(--color-neutral-900);
     --card: var(--color-white);
     --card-foreground: var(--foreground);
     --popover: var(--color-white);
     --popover-foreground: var(--foreground);
-    --primary: oklch(62.31% 0.188 259.81);
-    --primary-foreground: oklch(0.98 0 0);
-    --primary-text: var(--color-blue-600);
     --secondary: var(--color-neutral-100);
     --secondary-foreground: var(--color-neutral-600);
     --muted: var(--color-neutral-100);
-    --muted-foreground: var(--color-neutral-500);
     --accent: var(--color-neutral-100);
     --accent-foreground: var(--foreground);
     --success: var(--color-emerald-700);
@@ -35,10 +30,8 @@
     --switch-thumb: var(--color-white);
     --switch-track: var(--color-neutral-200);
     --calendar-sunday: var(--color-red-600);
-    --calendar-saturday: var(--color-blue-600);
+    --calendar-saturday: var(--primary-text);
     --chart-1: var(--primary);
-    --chart-2: #8263f0;
-    --chart-3: #e8edf3;
     --chart-4: var(--warning);
     --chart-5: var(--success);
     --sidebar: var(--color-neutral-100);
@@ -52,19 +45,13 @@
 }
 
 .dark {
-    --background: var(--color-neutral-900);
-    --foreground: var(--color-neutral-50);
     --card: var(--color-neutral-800);
     --card-foreground: var(--foreground);
     --popover: var(--color-neutral-800);
     --popover-foreground: var(--foreground);
-    --primary: oklch(0.55 0.2 255);
-    --primary-foreground: var(--foreground);
-    --primary-text: var(--color-blue-400);
     --secondary: var(--color-neutral-700);
     --secondary-foreground: var(--color-neutral-300);
     --muted: var(--color-neutral-700);
-    --muted-foreground: var(--color-neutral-400);
     --accent: var(--color-neutral-700);
     --accent-foreground: var(--foreground);
     --success: var(--color-emerald-400);
@@ -82,10 +69,8 @@
     --switch-thumb: var(--color-white);
     --switch-track: var(--color-neutral-600);
     --calendar-sunday: var(--color-red-400);
-    --calendar-saturday: var(--color-blue-400);
+    --calendar-saturday: var(--primary-text);
     --chart-1: var(--primary);
-    --chart-2: var(--color-violet-400);
-    --chart-3: var(--color-neutral-500);
     --chart-4: var(--warning);
     --chart-5: var(--success);
     --sidebar: var(--color-neutral-800);
@@ -99,13 +84,6 @@
 }
 
 @theme inline {
-    --font-code:
-        "Google Sans Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
-        monospace;
-    --radius-sm: calc(var(--radius) - 4px);
-    --radius-md: calc(var(--radius) - 2px);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) + 4px);
     --color-background: var(--background);
     --color-foreground: var(--foreground);
     --color-card: var(--card);
@@ -156,7 +134,7 @@
     * {
         @apply border-border outline-ring/50;
         box-sizing: border-box;
-        font-family: "Wanted Sans Std", Helvetica, Arial, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-family: var(--font-display);
         touch-action: manipulation;
     }
 
@@ -179,82 +157,4 @@
     main {
         min-height: calc(100vh - 54px);
     }
-}
-
-@font-face {
-    font-family: "Google Sans Code";
-    font-style: normal;
-    font-weight: 300;
-    font-display: swap;
-    src: url(/font/GoogleSansCode-Light.woff2) format("woff2");
-}
-
-@font-face {
-    font-family: "Google Sans Code";
-    font-style: normal;
-    font-weight: 400;
-    font-display: swap;
-    src: url(/font/GoogleSansCode-Regular.woff2) format("woff2");
-}
-
-@font-face {
-    font-family: "Google Sans Code";
-    font-style: normal;
-    font-weight: 500;
-    font-display: swap;
-    src: url(/font/GoogleSansCode-Medium.woff2) format("woff2");
-}
-
-@font-face {
-    font-family: "Google Sans Code";
-    font-style: normal;
-    font-weight: 600;
-    font-display: swap;
-    src: url(/font/GoogleSansCode-SemiBold.woff2) format("woff2");
-}
-
-@font-face {
-    font-family: "Google Sans Code";
-    font-style: normal;
-    font-weight: 700;
-    font-display: swap;
-    src: url(/font/GoogleSansCode-Bold.woff2) format("woff2");
-}
-
-@font-face {
-    font-family: "Google Sans Code";
-    font-style: normal;
-    font-weight: 800;
-    font-display: swap;
-    src: url(/font/GoogleSansCode-ExtraBold.woff2) format("woff2");
-}
-
-@font-face {
-    font-family: "Wanted Sans Std";
-    font-style: normal;
-    font-weight: 400;
-    font-display: swap;
-    src:
-        local("Wanted Sans Std Regular"),
-        url(/font/WantedSansStd-Regular.woff2) format("woff2");
-}
-
-@font-face {
-    font-family: "Wanted Sans Std";
-    font-style: normal;
-    font-weight: 500;
-    font-display: swap;
-    src:
-        local("Wanted Sans Std Medium"),
-        url(/font/WantedSansStd-Medium.woff2) format("woff2");
-}
-
-@font-face {
-    font-family: "Wanted Sans Std";
-    font-style: normal;
-    font-weight: 600;
-    font-display: swap;
-    src:
-        local("Wanted Sans Std SemiBold"),
-        url(/font/WantedSansStd-SemiBold.woff2) format("woff2");
 }

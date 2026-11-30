@@ -25,7 +25,7 @@
 <a
     {href}
     class={twMerge(
-        "inline-flex items-center gap-1 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+        "inline-flex items-center gap-1 font-display transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
         variantClass[variant],
         className,
     )}

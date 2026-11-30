@@ -14,7 +14,7 @@
 <button
     type="button"
     class={twMerge(
-        `flex w-full cursor-pointer items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors`,
+        `flex w-full cursor-pointer items-center gap-3 rounded-lg border px-4 py-3.5 text-left transition-colors`,
         selected ? "border-primary bg-primary/5" : "border-border bg-card hover:border-border-strong",
         className,
     )}

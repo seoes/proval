@@ -817,7 +817,7 @@
         {#if isLoadingModels}
             <Description>Loading models...</Description>
         {:else if availableModels.length > 0}
-            <div class="h-72 overflow-y-auto rounded-xl border border-border p-1">
+            <div class="h-72 overflow-y-auto rounded-lg border border-border p-1">
                 {#if filteredAvailableModels.length === 0}
                     <div class="flex h-full items-center justify-center px-3">
                         <Description class="text-center">

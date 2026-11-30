@@ -1,14 +1,15 @@
 {
-    "name": "@proval/brand",
+    "name": "@proval/asset",
     "version": "0.0.1",
     "private": true,
     "type": "module",
     "exports": {
         "./mark.svg": "./mark.svg",
+        "./token.css": "./token.css",
+        "./font.css": "./font.css",
         "./plugin": "./plugin.ts"
     },
     "scripts": {
-        "generate": "bun scripts/generate.ts",
         "format:check": "prettier --check .",
         "format": "prettier --write ."
     },

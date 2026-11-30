@@ -3,13 +3,22 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 
-const brandRoot = resolve(import.meta.dir, "..");
-const markSvgPath = resolve(brandRoot, "mark.svg");
-const iconDir = resolve(brandRoot, "icon");
+const assetRoot = resolve(import.meta.dir, "..");
+const markSvgPath = resolve(assetRoot, "mark.svg");
+// Each app passes its own static dir, so parallel builds never write the same files
+const outDir = process.argv[2];
+if (!outDir) {
+    throw new Error("Usage: bun scripts/generate.ts <output dir>");
+}
 
 const markSvg = await Bun.file(markSvgPath).text();
 if (!markSvg.trim()) {
-    throw new Error(`Missing brand mark at ${markSvgPath}`);
+    throw new Error(`Missing mark at ${markSvgPath}`);
+}
+// mark.svg keeps a literal hex so it stays a valid standalone file, so it must match --primary in token.css
+const primary = (await Bun.file(resolve(assetRoot, "token.css")).text()).match(/--primary:\s*([^;]+);/)?.[1].trim();
+if (!primary || !markSvg.toLowerCase().includes(`fill="${primary.toLowerCase()}"`)) {
+    throw new Error(`mark.svg background must use --primary (${primary}) from token.css`);
 }
 
 function rasterize(svg: string, size: number): Uint8Array {
@@ -53,14 +62,11 @@ function pngToIco(pngList: Uint8Array[]): Uint8Array {
     return out;
 }
 
-mkdirSync(iconDir, { recursive: true });
+mkdirSync(outDir, { recursive: true });
 
-await Bun.write(resolve(iconDir, "favicon.svg"), markSvg);
-await Bun.write(resolve(iconDir, "apple-touch-icon.png"), rasterize(markSvg, 180));
-await Bun.write(resolve(iconDir, "icon-512.png"), rasterize(markSvg, 512));
-await Bun.write(resolve(iconDir, "favicon.ico"), pngToIco([rasterize(markSvg, 16), rasterize(markSvg, 32)]));
+await Bun.write(resolve(outDir, "favicon.svg"), markSvg);
+await Bun.write(resolve(outDir, "apple-touch-icon.png"), rasterize(markSvg, 180));
+await Bun.write(resolve(outDir, "icon-512.png"), rasterize(markSvg, 512));
+await Bun.write(resolve(outDir, "favicon.ico"), pngToIco([rasterize(markSvg, 16), rasterize(markSvg, 32)]));
 
-console.log("ok packages/brand/icon/favicon.svg");
-console.log("ok packages/brand/icon/favicon.ico");
-console.log("ok packages/brand/icon/apple-touch-icon.png");
-console.log("ok packages/brand/icon/icon-512.png");
+console.log(`ok icons in ${outDir}`);

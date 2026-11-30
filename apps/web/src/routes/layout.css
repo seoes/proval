@@ -1,10 +1,6 @@
 @import "tailwindcss";
-
-:root {
-    --primary: #3b82f6;
-    --primary-foreground: oklch(0.98 0 0);
-    --radius: 0.625rem;
-}
+@import "@proval/asset/token.css";
+@import "@proval/asset/font.css";
 
 @theme inline {
     --color-primary: var(--primary);
@@ -14,6 +10,10 @@
 @layer base {
     * {
         box-sizing: border-box;
+    }
+
+    :is(h1, h2, h3, h4, h5, h6) {
+        font-family: var(--font-display);
     }
 
     html {
