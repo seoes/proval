@@ -9,6 +9,7 @@
     import Forgejo from "../lib/icons/Forgejo.svelte";
     import GitHub from "../lib/icons/GitHub.svelte";
     import GitLab from "../lib/icons/GitLab.svelte";
+    import OpenAI from "../lib/icons/OpenAI.svelte";
     import OpenRouter from "../lib/icons/OpenRouter.svelte";
     import Proval from "../lib/icons/Proval.svelte";
     import SeoHead from "../lib/components/SeoHead.svelte";
@@ -117,35 +118,56 @@
         },
     ];
 
-    const screenshots = [
+    const diffLineList = [
+        { n: 12, kind: " ", text: "export async function getSession(token: string) {" },
+        { n: 13, kind: " ", text: "    const row = await db.session.find(token);" },
+        { n: 14, kind: "-", text: "    return row;" },
+        { n: 14, kind: "+", text: "    if (row.expiresAt < Date.now()) return null;" },
+        { n: 15, kind: "+", text: "    return row;" },
+        { n: 16, kind: " ", text: "}" },
+        { n: 17, kind: " ", text: "" },
+        { n: 18, kind: " ", text: "export function clearSession(token: string) {" },
+        { n: 19, kind: " ", text: "    return db.session.delete(token);" },
+        { n: 20, kind: " ", text: "}" },
+    ] as const;
+
+    const inlineReviewPointList = [
+        {
+            title: "Severity first",
+            body: "Every finding starts with CRITICAL or PROBLEM, so you know what to fix before merging.",
+        },
+        { title: "Fixes, not opinions", body: "Small code suggestions you can copy straight into the branch." },
+        { title: "One summary on top", body: "A single summary comment ties every inline finding together." },
+    ] as const;
+
+    const beyondCardList = [
+        {
+            id: "reply",
+            title: "Pull Request Reply",
+            body: "Mention Proval in any thread. It reads the diff and the discussion before it answers.",
+        },
+        {
+            id: "issue",
+            title: "Issue Comment",
+            body: "New issues get a first comment pointing to related issues and pull requests, plus labels.",
+        },
         {
             id: "dashboard",
-            label: "Dashboard",
-            frame: "proval.local",
-            caption: "Every review run, model, and connected repository in one place.",
-            alt: "Proval dashboard showing review runs, models, and connected repositories",
+            title: "Dashboard",
+            body: "Every run, model and repository on one screen, with logs when something fails.",
         },
         {
             id: "setup",
-            label: "Setup",
-            frame: "proval.local/settings",
-            caption: "Connect a model and a repository with a simple form.",
-            alt: "Proval settings form for connecting a model and a repository",
+            title: "Repository Policy",
+            body: "Pick a model and choose how each repository is reviewed. No config files to maintain.",
         },
-        {
-            id: "comment",
-            label: "Review",
-            frame: "gitlab.com/acme/api-server/-/merge_requests/42",
-            caption: "Proval posts a summary to the merge request.",
-            alt: "Proval review summary posted on a GitLab merge request",
-        },
-        {
-            id: "inline-review",
-            label: "Inline Review",
-            frame: "gitlab.com/acme/api-server/-/merge_requests/42",
-            caption: "Proval posts a inline comments straight to the merge request.",
-            alt: "Proval inline review comments on a merge request diff",
-        },
+    ] as const;
+
+    const activityRowList = [
+        { target: "dowonseo/web-app !142", type: "PR Review", model: "anthropic/claude-opus-5.2", status: "Started" },
+        { target: "dowonseo/web-auth !87", type: "PR Review", model: "Qwen/Qwen3.8-27B", status: "Started" },
+        { target: "somedude/expense-tracker #12", type: "Issue Open", model: "Qwen/Qwen3.8-27B", status: "Completed" },
+        { target: "dowonseo/web-app !140", type: "PR Reply", model: "anthropic/claude-opus-5.2", status: "Completed" },
     ] as const;
 
     const faqs = [
@@ -185,27 +207,111 @@
             - ENCRYPTION_KEY=[Encryption Key]
 `;
 
-    let copyLabel = $state("Copy");
+    const featureList = [
+        {
+            title: "Pull Request Review",
+            icon: [
+                "M18 15a3 3 0 1 0 0 6 3 3 0 1 0 0-6",
+                "M6 3a3 3 0 1 0 0 6 3 3 0 1 0 0-6",
+                "M13 6h3a2 2 0 0 1 2 2v7",
+                "M6 9v12",
+            ],
+        },
+        {
+            title: "Inline Review",
+            icon: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M10 8l-2 2 2 2", "M14 8l2 2-2 2"],
+        },
+        {
+            title: "Pull Request Reply",
+            icon: ["M9 17l-5-5 5-5", "M20 18v-2a4 4 0 0 0-4-4H4"],
+        },
+        {
+            title: "Issue Reply",
+            icon: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20", "M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2"],
+        },
+        {
+            title: "Follow Up Review",
+            icon: [
+                "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8",
+                "M21 3v5h-5",
+                "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16",
+                "M8 16H3v5",
+            ],
+        },
+        {
+            title: "OAuth Subscription",
+            icon: [
+                "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
+                "M16.5 7a.5.5 0 1 0 0 1 .5.5 0 1 0 0-1",
+            ],
+        },
+        {
+            title: "Bring Your Own Model",
+            icon: [
+                "M6 6h12v12H6z",
+                "M9 9h6v6H9z",
+                "M9 2v4",
+                "M15 2v4",
+                "M9 18v4",
+                "M15 18v4",
+                "M2 9h4",
+                "M2 15h4",
+                "M18 9h4",
+                "M18 15h4",
+            ],
+        },
+        {
+            title: "Multi Git Provider",
+            icon: [
+                "M6 3v12",
+                "M18 3a3 3 0 1 0 0 6 3 3 0 1 0 0-6",
+                "M6 15a3 3 0 1 0 0 6 3 3 0 1 0 0-6",
+                "M18 9a9 9 0 0 1-9 9",
+            ],
+        },
+        {
+            title: "Review Policy",
+            icon: [
+                "M21 4h-7",
+                "M10 4H3",
+                "M21 12h-9",
+                "M8 12H3",
+                "M21 20h-5",
+                "M12 20H3",
+                "M14 2v4",
+                "M8 10v4",
+                "M16 18v4",
+            ],
+        },
+        { title: "Activity Log", icon: ["M22 12h-4l-3 9L9 3l-3 9H2"] },
+    ] as const;
 
-    let activeShot = $state<(typeof screenshots)[number]["id"]>(screenshots[0].id);
-    const currentShot = $derived(screenshots.find((shot) => shot.id === activeShot) ?? screenshots[0]);
+    let featureStep = $state(0);
+    let featurePaused = $state(false);
+
+    $effect(() => {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const timer = setInterval(() => {
+            if (!featurePaused) featureStep += 1;
+        }, 2600);
+        return () => clearInterval(timer);
+    });
+
+    const keyCommand = "openssl rand -base64 32";
+
+    let copyStatus = $state<{ text: string; label: "Copied" | "Failed" } | null>(null);
 
     let activeMode = $state("review");
     const currentMode = $derived(reviewModeList.find((mode) => mode.id === activeMode) ?? reviewModeList[0]);
 
-    async function copyDockerCompose() {
+    async function copy(text: string) {
         try {
-            await navigator.clipboard.writeText(dockerCompose);
-            copyLabel = "Copied";
-            setTimeout(() => {
-                copyLabel = "Copy";
-            }, 2000);
+            await navigator.clipboard.writeText(text);
+            copyStatus = { text, label: "Copied" };
         } catch {
-            copyLabel = "Failed";
-            setTimeout(() => {
-                copyLabel = "Copy";
-            }, 2000);
+            copyStatus = { text, label: "Failed" };
         }
+        setTimeout(() => (copyStatus = null), 2000);
     }
 </script>
 
@@ -215,150 +321,458 @@
     path="/"
     jsonLd={homeJsonLd} />
 
-<section class="overflow-hidden">
-    <Container wide class="pt-20 pb-20 text-center md:pt-24 md:pb-28">
-        <Eyebrow>Your Code, Your Model</Eyebrow>
-        <h1 class="mx-auto mt-5 text-4xl/11 font-semibold tracking-[-0.075em] text-neutral-950 md:text-6xl lg:text-6xl">
-            Self-hosted Code Review Agent <span class="text-primary">on your infrastructure</span>
-        </h1>
-        <div
-            class="mx-auto mt-4 max-w-2xl text-center text-sm leading-6 tracking-tight text-neutral-600 md:mt-16 md:text-lg md:leading-8">
-            <p>Use any local model or API you want.</p>
-            <p>
-                Supports
-                <span class="ml-1.5 inline-flex items-center gap-1 font-bold text-orange-500">
-                    <GitLab class="size-[0.85em] shrink-0 translate-y-[1px]" />GitLab
-                </span>
-                ,
-                <span class="inline-flex items-center gap-0.5 font-semibold text-orange-700">
-                    <Forgejo class="size-[0.85em] shrink-0 translate-y-[1px]" />Forgejo
-                </span>
-                , and
-                <span class="inline-flex items-center gap-1 font-medium text-black">
-                    <GitHub class="size-[0.85em] shrink-0" />GitHub
-                </span>
-                .
+<section
+    class="relative isolate -mt-15 overflow-hidden bg-linear-to-br from-(--primary) to-(--primary-text) text-white">
+    <div
+        class="pointer-events-none absolute -top-48 -right-40 -z-10 size-[44rem] rounded-full bg-white/25 blur-3xl"
+        aria-hidden="true">
+    </div>
+    <Container
+        wide
+        class="grid items-center gap-14 pt-32 pb-20 md:pt-40 md:pb-28 lg:min-h-[46rem] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-10">
+        <div>
+            <Eyebrow class="text-white/70">Your Code, Your Model</Eyebrow>
+            <h1 class="mt-5 text-4xl leading-[1.05] font-semibold tracking-[-0.05em] md:text-6xl">
+                Self-hosted Code Review Agent <span class="text-white/60">on your infrastructure</span>
+            </h1>
+            <p class="mt-6 max-w-xl text-base leading-7 text-white/80 md:text-lg md:leading-8">
+                Proval reviews pull requests, replies in threads and comments on issues. Bring any local model or API
+                and keep your code on your network.
             </p>
-        </div>
 
-        <div class="mt-12 flex flex-col items-center gap-4">
-            <ButtonLink href={DEMO_URL} variant="primary" external class="text-base md:text-lg">
-                Try the demo
-            </ButtonLink>
-            <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-                <ButtonLink href="/docs/quick-start" variant="secondary">Read the docs</ButtonLink>
-                <ButtonLink href={GITHUB_URL} variant="secondary" external>View on GitHub</ButtonLink>
+            <div class="mt-10 flex flex-wrap items-center gap-3">
+                <a
+                    href={DEMO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 font-display text-[15px] font-semibold text-(--primary-text) shadow-lg shadow-black/10 transition-colors hover:bg-(--primary-muted)">
+                    Try the demo
+                    <span aria-hidden="true">→</span>
+                    <span class="sr-only">(opens in new tab)</span>
+                </a>
+                <a
+                    href="/docs/quick-start"
+                    class="inline-flex h-12 items-center rounded-full border border-white/30 px-6 font-display text-[15px] font-medium text-white transition-colors hover:bg-white/10">
+                    Read the docs
+                </a>
+                <a
+                    href={GITHUB_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex h-12 items-center gap-2 px-3 font-display text-[15px] font-medium text-white/80 transition-colors hover:text-white">
+                    <GitHub class="size-4" />
+                    GitHub
+                    <span class="sr-only">(opens in new tab)</span>
+                </a>
+            </div>
+
+            <div class="mt-14 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-white/15 pt-6 text-sm">
+                <span class="text-white/60">Works with</span>
+                <span class="inline-flex items-center gap-2 font-medium"><GitHub class="size-4" />GitHub</span>
+                <span class="inline-flex items-center gap-2 font-medium"><GitLab class="size-4" />GitLab</span>
+                <span class="inline-flex items-center gap-2 font-medium"><Forgejo class="size-4" />Forgejo</span>
             </div>
         </div>
 
-        <div class="mx-auto mt-12 w-full md:mt-20">
-            <div class="overflow-hidden rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.06),0_16px_40px_rgba(0,0,0,0.12)]">
-                <video
-                    src="/demo.mp4"
-                    poster="/inline-review.png"
-                    autoplay
-                    muted
-                    loop
-                    playsinline
-                    preload="metadata"
-                    class="aspect-video w-full object-cover"
-                    aria-label="Proval product demo: reviewing a merge request end to end">
-                </video>
-            </div>
-            <p class="mx-auto mt-4 max-w-2xl text-sm leading-6 text-neutral-500 md:text-base">
-                A short walkthrough of Proval reviewing a merge request end to end on your Git host.
-            </p>
-        </div>
-    </Container>
-</section>
-
-<section class="py-20 md:py-28">
-    <Container wide>
-        <Eyebrow>Features</Eyebrow>
-        <div class="mt-3 grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-12">
-            <h2
-                class="bg-linear-to-r from-neutral-800 to-neutral-950 bg-clip-text pb-[0.15em] text-4xl leading-[1.15] font-semibold tracking-[-0.035em] text-transparent md:text-5xl">
-                Self-hosted code review from setup to output.
-            </h2>
-            <p
-                class="bg-linear-to-r from-neutral-500 to-neutral-800 bg-clip-text text-2xl leading-9 font-medium tracking-tight text-transparent lg:text-right">
-                Browse the dashboard and merge request review output on your Git host.
-            </p>
-        </div>
-
-        <div class="mt-12 w-full">
-            <Panel padded={false} class="bg-neutral-50 p-1.5 md:p-2">
-                <div class="overflow-hidden rounded-xl border border-neutral-200/80 bg-white">
-                    <div class="hidden h-10 items-center gap-2 border-b border-neutral-200/80 px-4 md:flex">
-                        <span class="size-2.5 rounded-full bg-red-300"></span>
-                        <span class="size-2.5 rounded-full bg-amber-300"></span>
-                        <span class="size-2.5 rounded-full bg-emerald-300"></span>
-                        <span class="ml-3 truncate font-mono text-xs text-neutral-500">{currentShot.frame}</span>
-                    </div>
-                    <div
-                        class="relative aspect-16/10"
-                        role="tabpanel"
-                        id="screenshot-panel"
-                        aria-labelledby={`shot-tab-${currentShot.id}`}>
-                        {#key currentShot.id}
-                            <picture class="absolute inset-0 block h-full w-full">
-                                <source srcset={`/${currentShot.id}.webp`} type="image/webp" />
-                                <img
-                                    src={`/${currentShot.id}.png`}
-                                    alt={currentShot.alt}
-                                    width="1600"
-                                    height="1000"
-                                    decoding="async"
-                                    loading={currentShot.id === screenshots[0].id ? "eager" : "lazy"}
-                                    class="h-full w-full object-cover"
-                                    in:fade={{ duration: 200 }} />
-                            </picture>
-                        {/key}
-                    </div>
-                </div>
-            </Panel>
-
-            <p class="mt-4 text-center text-sm text-neutral-500">{currentShot.caption}</p>
-
-            <div class="mt-4 flex justify-center">
-                <div
-                    class="inline-flex rounded-lg border border-neutral-200/70 bg-neutral-50/80 p-1"
-                    role="tablist"
-                    aria-label="Screenshot preview">
-                    {#each screenshots as shot (shot.id)}
-                        <Button
-                            variant="segment"
-                            role="tab"
-                            id={`shot-tab-${shot.id}`}
-                            aria-controls="screenshot-panel"
-                            aria-selected={activeShot === shot.id}
-                            tabindex={activeShot === shot.id ? 0 : -1}
-                            pressed={activeShot === shot.id}
-                            onclick={() => (activeShot = shot.id)}>
-                            {shot.label}
-                        </Button>
-                    {/each}
-                </div>
-            </div>
-        </div>
-    </Container>
-</section>
-
-<section class="py-20 md:py-28">
-    <Container wide>
-        <Eyebrow>Why Proval</Eyebrow>
-        <h2
-            class="mt-3 max-w-3xl bg-linear-to-r from-neutral-800 to-neutral-950 bg-clip-text pb-[0.15em] text-4xl leading-[1.15] font-semibold tracking-[-0.035em] text-transparent md:text-5xl">
-            Privacy-first AI code review your team controls.
-        </h2>
-        <ul class="mt-12 grid gap-6 sm:grid-cols-2">
-            {#each BENEFITS as benefit (benefit.title)}
-                <li class="rounded-2xl border border-neutral-200/80 bg-neutral-50/60 px-6 py-6">
-                    <h3 class="text-lg font-semibold tracking-tight text-neutral-950">{benefit.title}</h3>
-                    <p class="mt-2 text-sm leading-6 text-neutral-600">{benefit.body}</p>
+        <ul
+            class="relative mx-auto h-[23rem] w-full max-w-md [mask-image:linear-gradient(to_bottom,transparent,black_10%,black_90%,transparent)] md:h-[30rem]"
+            aria-label="Proval features"
+            onmouseenter={() => (featurePaused = true)}
+            onmouseleave={() => (featurePaused = false)}>
+            {#each featureList as feature, i (feature.title)}
+                {@const raw = (((i - featureStep) % featureList.length) + featureList.length) % featureList.length}
+                {@const rel = raw > featureList.length / 2 ? raw - featureList.length : raw}
+                {@const distance = Math.abs(rel)}
+                <li
+                    class={[
+                        "absolute inset-x-0 top-1/2 -mt-7 flex h-14 items-center gap-3.5 rounded-xl px-4 transition-[transform,opacity,background-color,color,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                        rel === 0
+                            ? "bg-white text-(--primary-text) shadow-2xl shadow-black/15"
+                            : "bg-white/10 text-white ring-1 ring-white/15",
+                    ]}
+                    style:transform={`translateY(${rel * 4}rem) scale(${1 - distance * 0.04})`}
+                    style:opacity={distance > 3 ? 0 : 1 - distance * 0.2}>
+                    <span
+                        class={[
+                            "flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-700",
+                            rel === 0 ? "bg-(--primary-muted) text-(--primary-text)" : "bg-white/15 text-white",
+                        ]}>
+                        <svg
+                            class="size-[1.125rem]"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true">
+                            {#each feature.icon as d (d)}
+                                <path {d} />
+                            {/each}
+                        </svg>
+                    </span>
+                    <span class="font-display text-lg font-semibold tracking-tight">{feature.title}</span>
                 </li>
             {/each}
         </ul>
+    </Container>
+</section>
+
+<section class="pt-16 pb-24 md:pt-20 md:pb-32">
+    <Container wide>
+        <p class="mx-auto max-w-2xl text-center text-base leading-7 text-neutral-600 md:text-lg md:leading-8">
+            One compose file and a single command. That is the whole install.
+        </p>
+
+        <div
+            class="mx-auto mt-8 max-w-3xl overflow-hidden rounded-2xl bg-neutral-950 text-left shadow-[0_1px_3px_rgba(0,0,0,0.08),0_24px_60px_rgba(0,0,0,0.18)] ring-1 ring-neutral-800">
+            <div class="flex items-center gap-2 border-b border-neutral-800 px-4 py-3">
+                <span class="size-2.5 rounded-full bg-neutral-700"></span>
+                <span class="size-2.5 rounded-full bg-neutral-700"></span>
+                <span class="size-2.5 rounded-full bg-neutral-700"></span>
+                <span class="ml-3 font-mono text-xs text-neutral-400">docker-compose.yml</span>
+                <Button
+                    variant="ghost"
+                    class="ml-auto h-auto px-2 py-1 font-mono text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+                    onclick={() => copy(dockerCompose)}>
+                    {copyStatus?.text === dockerCompose ? copyStatus.label : "Copy"}
+                </Button>
+            </div>
+            <pre
+                class="overflow-x-auto px-5 py-5 font-mono text-[13px] leading-6 text-neutral-100 md:text-sm"><code>{@html dockerCompose
+                        .trimEnd()
+                        .replace(/^(\s*)(\w+:)/gm, '$1<span class="text-sky-300">$2</span>')}</code></pre>
+            <div class="space-y-1.5 border-t border-neutral-800 bg-neutral-900/60 px-5 py-4 font-mono text-[13px]">
+                <p>
+                    <span class="text-neutral-500">$</span>
+                    <span class="text-neutral-100">docker compose up -d</span>
+                </p>
+                <p class="text-emerald-400">✓ Dashboard ready on http://localhost:7900</p>
+            </div>
+        </div>
+
+        <div class="mx-auto mt-6 max-w-3xl">
+            <p class="text-sm text-neutral-500">
+                Generate a value for <code class="font-mono text-neutral-800">ENCRYPTION_KEY</code>
+            </p>
+            <div
+                class="mt-2 flex h-12 items-center gap-3 rounded-xl bg-neutral-950 pr-2 pl-5 font-mono text-[13px] shadow-[0_1px_3px_rgba(0,0,0,0.08),0_12px_32px_rgba(0,0,0,0.14)] ring-1 ring-neutral-800 md:text-sm">
+                <span class="text-neutral-500" aria-hidden="true">$</span>
+                <code class="min-w-0 flex-1 truncate text-neutral-100">{keyCommand}</code>
+                <Button
+                    variant="ghost"
+                    class="h-auto px-2 py-1 font-mono text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+                    onclick={() => copy(keyCommand)}>
+                    {copyStatus?.text === keyCommand ? copyStatus.label : "Copy"}
+                </Button>
+            </div>
+        </div>
+
+        <div class="mt-10 flex justify-center">
+            <ButtonLink href="/docs/quick-start" variant="primary">Read the quick start guide</ButtonLink>
+        </div>
+    </Container>
+</section>
+
+<section class="border-t border-neutral-100 py-24 md:py-32">
+    <Container wide>
+        <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+            <div class="max-w-2xl">
+                <Eyebrow>Review</Eyebrow>
+                <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+                    Findings land on the exact line.
+                </h2>
+            </div>
+            <p class="max-w-sm text-base leading-7 text-neutral-600 md:text-right">
+                No wall of text. Each problem sits next to the code that causes it, with a fix you can apply.
+            </p>
+        </div>
+
+        <div class="mt-12 overflow-hidden rounded-3xl bg-neutral-50 ring-1 ring-neutral-200/80">
+            <div class="relative px-4 pt-8 md:px-12 md:pt-12">
+                <div
+                    class="pointer-events-none absolute -top-32 left-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-primary/15 blur-3xl"
+                    aria-hidden="true">
+                </div>
+                <div
+                    class="relative mx-auto max-w-4xl overflow-hidden rounded-t-xl bg-white font-mono text-[12px] leading-6 shadow-[0_1px_3px_rgba(0,0,0,0.06),0_24px_60px_rgba(0,0,0,0.10)] ring-1 ring-neutral-200/80 md:text-[13px]">
+                    <div class="flex items-center gap-3 border-b border-neutral-200/80 bg-neutral-50/80 px-4 py-2.5">
+                        <span class="truncate text-neutral-700">src/server/session.ts</span>
+                        <span class="ml-auto shrink-0 text-(--diff-add-foreground)">+2</span>
+                        <span class="shrink-0 text-(--diff-remove-foreground)">−1</span>
+                    </div>
+                    {#each diffLineList as line, i (i)}
+                        <div
+                            class={[
+                                "flex",
+                                line.kind === "+" && "bg-(--diff-add)",
+                                line.kind === "-" && "bg-(--diff-remove)",
+                            ]}>
+                            <span class="w-12 shrink-0 pr-3 text-right text-neutral-400 select-none">{line.n}</span>
+                            <span
+                                class={[
+                                    "w-5 shrink-0 select-none",
+                                    line.kind === "+" && "text-(--diff-add-foreground)",
+                                    line.kind === "-" && "text-(--diff-remove-foreground)",
+                                ]}>
+                                {line.kind}
+                            </span>
+                            <span class="min-w-0 truncate pr-4 whitespace-pre text-neutral-800">{line.text}</span>
+                        </div>
+                        {#if i === 3}
+                            <div class="border-y border-neutral-200/80 bg-neutral-50/60 px-3 py-4 font-sans md:pl-17">
+                                <div class="rounded-xl bg-white p-4 ring-1 ring-neutral-200/80 md:p-5">
+                                    <div class="flex items-center gap-2 text-sm">
+                                        <Proval class="size-6 rounded-md" />
+                                        <span class="font-semibold text-neutral-900">Proval</span>
+                                        <span
+                                            class="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">
+                                            bot
+                                        </span>
+                                        <span class="text-neutral-400">just now</span>
+                                    </div>
+                                    <p class="mt-3 text-[15px] font-semibold text-neutral-950">
+                                        ⚫️ [PROBLEM] Unknown tokens crash the request
+                                    </p>
+                                    <p class="mt-1.5 text-sm leading-6 text-neutral-600">
+                                        <code class="font-mono text-[13px] text-neutral-800">db.session.find</code>
+                                        returns
+                                        <code class="font-mono text-[13px] text-neutral-800">undefined</code>
+                                        for a stale cookie, so reading
+                                        <code class="font-mono text-[13px] text-neutral-800">row.expiresAt</code>
+                                        throws before the expiry check runs. Those requests now fail with 500 instead of 401.
+                                    </p>
+                                    <pre
+                                        class="mt-3 overflow-x-auto rounded-lg bg-neutral-950 px-4 py-3 font-mono text-[12px] leading-5 text-neutral-100 md:text-[13px]"><code>if (!row || row.expiresAt &lt; Date.now()) return null;</code></pre>
+                                </div>
+                            </div>
+                        {/if}
+                    {/each}
+                </div>
+            </div>
+            <div class="grid border-t border-neutral-200/80 md:grid-cols-3 md:divide-x md:divide-neutral-200/80">
+                {#each inlineReviewPointList as point (point.title)}
+                    <div class="border-b border-neutral-200/80 px-6 py-6 last:border-b-0 md:border-b-0 md:px-8 md:py-7">
+                        <p class="font-display text-[15px] font-semibold tracking-tight text-neutral-950">
+                            {point.title}
+                        </p>
+                        <p class="mt-1.5 text-sm leading-6 text-neutral-500">{point.body}</p>
+                    </div>
+                {/each}
+            </div>
+        </div>
+    </Container>
+</section>
+
+<section class="border-t border-neutral-100 py-24 md:py-32">
+    <Container wide class="grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-16">
+        <div>
+            <Eyebrow>See it in action</Eyebrow>
+            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-[2.75rem]">
+                From push to review, right on your Git host.
+            </h2>
+            <p class="mt-5 text-base leading-7 text-neutral-600">
+                Open a merge request and Proval does the rest. No new tab to check, no bot dashboard to babysit.
+            </p>
+            <ol class="mt-8 space-y-4">
+                {#each ["A plan agent groups the changed files", "Specialist agents review each group in parallel", "A writing agent posts one summary with inline comments"] as step, i (step)}
+                    <li class="flex gap-4">
+                        <span
+                            class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 font-mono text-xs font-semibold text-primary">
+                            {i + 1}
+                        </span>
+                        <span class="pt-0.5 text-sm leading-6 text-neutral-700">{step}</span>
+                    </li>
+                {/each}
+            </ol>
+        </div>
+        <div class="rounded-2xl bg-neutral-100/80 p-1.5 ring-1 ring-neutral-200/80 md:p-2">
+            <video
+                src="/demo.mp4"
+                poster="/inline-review.png"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="metadata"
+                class="aspect-video w-full rounded-xl object-cover shadow-sm"
+                aria-label="Proval product demo: reviewing a merge request end to end">
+            </video>
+        </div>
+    </Container>
+</section>
+
+<section class="border-t border-neutral-100 py-24 md:py-32">
+    <Container wide>
+        <div class="max-w-2xl">
+            <Eyebrow>Beyond Review</Eyebrow>
+            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+                Set it once. It keeps working.
+            </h2>
+            <p class="mt-5 text-base leading-7 text-neutral-600 md:text-lg md:leading-8">
+                Replies, issues and a small dashboard. All driven by repository webhooks.
+            </p>
+        </div>
+
+        <div class="mt-12 grid gap-4 md:grid-cols-2 md:gap-6">
+            {#each beyondCardList as card (card.id)}
+                <div class="flex flex-col overflow-hidden rounded-3xl bg-neutral-50 ring-1 ring-neutral-200/80">
+                    <div
+                        class="relative h-72 overflow-hidden [mask-image:linear-gradient(to_bottom,black_65%,transparent)] px-6 pt-8 md:px-10 md:pt-10">
+                        <div
+                            class="pointer-events-none absolute -top-24 left-1/2 size-80 -translate-x-1/2 rounded-full bg-primary/15 blur-3xl"
+                            aria-hidden="true">
+                        </div>
+                        <div
+                            class="relative rounded-xl bg-white text-sm shadow-[0_1px_3px_rgba(0,0,0,0.06),0_16px_40px_rgba(0,0,0,0.08)] ring-1 ring-neutral-200/80"
+                            aria-hidden="true">
+                            {#if card.id === "reply"}
+                                <div class="space-y-4 p-4">
+                                    <div class="flex gap-3">
+                                        <span
+                                            class="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-semibold text-amber-700">
+                                            M
+                                        </span>
+                                        <div class="min-w-0">
+                                            <p class="text-xs text-neutral-400">
+                                                <span class="font-semibold text-neutral-800">mina</span>
+                                                commented
+                                            </p>
+                                            <p class="mt-1 leading-6 text-neutral-700">
+                                                <span class="font-medium text-primary">@proval</span>
+                                                does this retry loop stop if the API keeps failing?
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="flex gap-3 border-t border-neutral-100 pt-4">
+                                        <Proval class="size-7 shrink-0 rounded-md" />
+                                        <div class="min-w-0">
+                                            <p class="text-xs text-neutral-400">
+                                                <span class="font-semibold text-neutral-800">Proval</span>
+                                                replied
+                                            </p>
+                                            <p class="mt-1 leading-6 text-neutral-700">
+                                                No.
+                                                <code class="font-mono text-[13px] text-neutral-900">attempt</code>
+                                                is reset inside the loop on line 42, so it never reaches the limit. Move the
+                                                reset above the loop.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="flex gap-3 border-t border-neutral-100 pt-4">
+                                        <span
+                                            class="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-semibold text-amber-700">
+                                            M
+                                        </span>
+                                        <p class="leading-6 text-neutral-700">Good catch, fixed in the next push.</p>
+                                    </div>
+                                </div>
+                            {:else if card.id === "issue"}
+                                <div class="p-4">
+                                    <p class="font-semibold text-neutral-900">
+                                        Login fails after password reset <span class="font-normal text-neutral-400">
+                                            #128
+                                        </span>
+                                    </p>
+                                    <div class="mt-2 flex items-center gap-1.5 text-xs">
+                                        <span
+                                            class="rounded-full bg-(--diff-remove) px-2 py-0.5 font-medium text-(--diff-remove-foreground)">
+                                            bug
+                                        </span>
+                                        <span
+                                            class="rounded-full bg-(--primary-muted) px-2 py-0.5 font-medium text-(--primary-text)">
+                                            auth
+                                        </span>
+                                        <span class="text-neutral-400">added by Proval</span>
+                                    </div>
+                                    <div class="mt-4 flex gap-3 border-t border-neutral-100 pt-4">
+                                        <Proval class="size-7 shrink-0 rounded-md" />
+                                        <p class="leading-6 text-neutral-700">
+                                            Pull request !96 changed how reset tokens are hashed, and the login check
+                                            still uses the old format.
+                                        </p>
+                                    </div>
+                                    <div class="mt-3 space-y-1.5 pl-10 text-xs">
+                                        <p class="truncate text-neutral-500">
+                                            <span class="font-medium text-primary">!96</span>
+                                            Hash reset tokens before saving
+                                        </p>
+                                        <p class="truncate text-neutral-500">
+                                            <span class="font-medium text-primary">#121</span>
+                                            Reset link works only once
+                                        </p>
+                                    </div>
+                                </div>
+                            {:else if card.id === "dashboard"}
+                                <div class="divide-y divide-neutral-100">
+                                    <p class="px-4 py-3 text-xs font-semibold text-neutral-500">Recent activity</p>
+                                    {#each activityRowList as row (row.target)}
+                                        <div class="flex items-center gap-3 px-4 py-3">
+                                            <div class="min-w-0 flex-1">
+                                                <p class="truncate font-medium text-neutral-900">{row.target}</p>
+                                                <p class="text-xs text-neutral-400">{row.type} · {row.model}</p>
+                                            </div>
+                                            <span
+                                                class={[
+                                                    "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+                                                    row.status === "Completed" &&
+                                                        "bg-(--diff-add) text-(--diff-add-foreground)",
+                                                    row.status === "Started" &&
+                                                        "bg-(--primary-muted) text-(--primary-text)",
+                                                ]}>
+                                                {row.status}
+                                            </span>
+                                        </div>
+                                    {/each}
+                                </div>
+                            {:else}
+                                <div class="space-y-4 p-4">
+                                    <div class="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <p class="text-xs text-neutral-400">Model provider</p>
+                                            <p
+                                                class="mt-1 rounded-lg px-3 py-2 font-medium text-neutral-800 ring-1 ring-neutral-200">
+                                                Local llama.cpp
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p class="text-xs text-neutral-400">Model</p>
+                                            <p
+                                                class="mt-1 truncate rounded-lg px-3 py-2 font-mono text-[13px] text-neutral-800 ring-1 ring-neutral-200">
+                                                Qwen/Qwen3.8-27B
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center justify-between gap-3">
+                                        <span class="text-neutral-700">Review on push</span>
+                                        <span class="flex rounded-lg bg-neutral-100 p-0.5 text-xs">
+                                            <span class="px-2.5 py-1 text-neutral-500">First push</span>
+                                            <span
+                                                class="rounded-md bg-white px-2.5 py-1 font-medium text-neutral-900 shadow-sm">
+                                                Every push
+                                            </span>
+                                        </span>
+                                    </div>
+                                    {#each ["Inline review", "Ignore draft pull requests", "Comment on new issues"] as label (label)}
+                                        <div class="flex items-center justify-between gap-3">
+                                            <span class="text-neutral-700">{label}</span>
+                                            <span
+                                                class="flex h-5 w-9 items-center justify-end rounded-full bg-primary p-0.5">
+                                                <span class="size-4 rounded-full bg-white shadow-sm"></span>
+                                            </span>
+                                        </div>
+                                    {/each}
+                                </div>
+                            {/if}
+                        </div>
+                    </div>
+                    <div class="px-6 pt-2 pb-7 md:px-10 md:pb-9">
+                        <h3 class="text-lg font-semibold tracking-tight text-neutral-950">{card.title}</h3>
+                        <p class="mt-1.5 text-sm leading-6 text-neutral-500">{card.body}</p>
+                    </div>
+                </div>
+            {/each}
+        </div>
     </Container>
 </section>
 
@@ -590,6 +1004,28 @@
                         <ul class="space-y-2">
                             <li>
                                 <a
+                                    href="/docs/llama-cpp"
+                                    class="flex items-center gap-3 rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2.5 transition-colors hover:border-violet-200 hover:bg-violet-50">
+                                    <span
+                                        class="flex size-8 shrink-0 items-center justify-center rounded-md bg-teal-600 text-white">
+                                        <svg
+                                            class="size-4"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            aria-hidden="true">
+                                            <path
+                                                d="M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" />
+                                        </svg>
+                                    </span>
+                                    <span class="text-sm font-medium text-neutral-900">Llama.cpp</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a
                                     href="/docs/openrouter"
                                     class="flex items-center gap-3 rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2.5 transition-colors hover:border-violet-200 hover:bg-violet-50">
                                     <span
@@ -612,24 +1048,13 @@
                             </li>
                             <li>
                                 <a
-                                    href="/docs/llama-cpp"
-                                    class="flex items-center gap-3 rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2.5 transition-colors hover:border-violet-200 hover:bg-violet-50">
-                                    <span
-                                        class="flex size-8 shrink-0 items-center justify-center rounded-md bg-violet-600 font-mono text-[11px] font-bold text-white">
-                                        Lc
-                                    </span>
-                                    <span class="text-sm font-medium text-neutral-900">Llama.cpp</span>
-                                </a>
-                            </li>
-                            <li>
-                                <a
                                     href="/docs/set-llm"
                                     class="flex items-center gap-3 rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2.5 transition-colors hover:border-violet-200 hover:bg-violet-50">
                                     <span
-                                        class="flex size-8 shrink-0 items-center justify-center rounded-md bg-neutral-900 font-mono text-[11px] font-bold text-white">
-                                        OA
+                                        class="flex size-8 shrink-0 items-center justify-center rounded-md bg-neutral-900 text-white">
+                                        <OpenAI class="size-4" />
                                     </span>
-                                    <span class="text-sm font-medium text-neutral-900">OpenAI-compatible</span>
+                                    <span class="text-sm font-medium text-neutral-900">OpenAI</span>
                                 </a>
                             </li>
                         </ul>
@@ -817,60 +1242,19 @@
 
 <section class="py-20 md:py-28">
     <Container wide>
-        <div class="grid gap-10 lg:grid-cols-[0.8fr_1fr] lg:items-center">
-            <div>
-                <Eyebrow>Deployment</Eyebrow>
-                <h2
-                    class="mt-3 bg-linear-to-r from-neutral-800 to-neutral-950 bg-clip-text pb-[0.15em] text-4xl leading-[1.15] font-semibold tracking-[-0.035em] text-transparent md:text-5xl">
-                    Deploy self-hosted code review with Docker Compose.
-                </h2>
-                <p
-                    class="mt-4 bg-linear-to-r from-neutral-500 to-neutral-800 bg-clip-text text-2xl leading-9 font-medium tracking-tight text-transparent">
-                    Run the service, connect your model, link repositories, and test a real merge request.
-                </p>
-                <ButtonLink href="/docs/quick-start" variant="primary" class="mt-6">Open the Docker guide</ButtonLink>
-            </div>
-
-            <div class="mx-auto w-full max-w-xl text-left lg:mt-0">
-                <Panel
-                    padded={false}
-                    class="border-neutral-800 bg-neutral-950 shadow-[0_1px_3px_rgba(0,0,0,0.08),0_12px_32px_rgba(0,0,0,0.18)]">
-                    <div class="flex items-center justify-between gap-3 border-b border-neutral-800 px-4 py-2.5">
-                        <span class="font-mono text-xs text-neutral-500">docker-compose.yml</span>
-                        <Button
-                            variant="ghost"
-                            class="h-auto px-2 py-1 font-mono text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
-                            onclick={copyDockerCompose}>
-                            {copyLabel}
-                        </Button>
-                    </div>
-                    <pre
-                        class="overflow-x-auto px-4 pt-4 pb-5 font-mono text-[13px] leading-6 text-neutral-100"><code>{dockerCompose}</code></pre>
-                </Panel>
-                <p class="mt-3 text-center text-sm text-neutral-500">
-                    Deploy in a minute with Docker Compose.
-                    <ButtonLink href="/docs/quick-start" variant="primary" class="inline">Full setup guide</ButtonLink>
-                </p>
-            </div>
-
-            <!-- <div class="rounded-2xl border border-neutral-200 bg-neutral-950 p-5 text-sm text-neutral-100">
-                <pre class="overflow-x-auto font-mono leading-7"><code
-                        >docker compose up -d
-
-# then connect
-Model endpoint  -> OpenAI-compatible API
-Git provider    -> GitLab / Forgejo / GitHub
-Repository      -> review and reply policy</code></pre>
-                <ol class="mt-6 grid gap-2 border-t border-neutral-800 pt-5 text-neutral-400">
-                    {#each deploySteps as step, index (step)}
-                        <li class="flex gap-3">
-                            <span class="font-mono text-neutral-600">0{index + 1}</span>
-                            <span>{step}</span>
-                        </li>
-                    {/each}
-                </ol>
-            </div> -->
-        </div>
+        <Eyebrow>Why Proval</Eyebrow>
+        <h2
+            class="mt-3 max-w-3xl bg-linear-to-r from-neutral-800 to-neutral-950 bg-clip-text pb-[0.15em] text-4xl leading-[1.15] font-semibold tracking-[-0.035em] text-transparent md:text-5xl">
+            Privacy-first AI code review your team controls.
+        </h2>
+        <ul class="mt-12 grid gap-6 sm:grid-cols-2">
+            {#each BENEFITS as benefit (benefit.title)}
+                <li class="rounded-2xl border border-neutral-200/80 bg-neutral-50/60 px-6 py-6">
+                    <h3 class="text-lg font-semibold tracking-tight text-neutral-950">{benefit.title}</h3>
+                    <p class="mt-2 text-sm leading-6 text-neutral-600">{benefit.body}</p>
+                </li>
+            {/each}
+        </ul>
     </Container>
 </section>
 
