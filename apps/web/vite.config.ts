@@ -1,4 +1,4 @@
-import { brandIconPlugin } from "../../packages/brand/plugin";
+import { brandIconPlugin } from "../../packages/asset/plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vite";

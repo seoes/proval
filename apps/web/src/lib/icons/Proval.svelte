@@ -1,5 +1,5 @@
 <script lang="ts">
-    import markUrl from "@proval/brand/mark.svg";
+    import markUrl from "@proval/asset/mark.svg";
     import { twMerge } from "tailwind-merge";
 
     let { class: className = "size-4" }: { class?: string } = $props();

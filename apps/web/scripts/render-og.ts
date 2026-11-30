@@ -8,7 +8,7 @@ import { Resvg } from "@resvg/resvg-js";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fontDir = resolve(root, "scripts/og-font");
 const outDir = resolve(root, "static");
-const markSvgPath = resolve(root, "../../packages/brand/mark.svg");
+const markSvgPath = resolve(root, "../../packages/asset/mark.svg");
 
 const PRIMARY = "#3b82f6";
 const INK = "#0a0a0a";

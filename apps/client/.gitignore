@@ -23,7 +23,7 @@ Thumbs.db
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
-# Brand icons copied by @proval/brand/plugin
+# Brand icons copied by @proval/asset/plugin
 /static/favicon.svg
 /static/favicon.ico
 /static/apple-touch-icon.png

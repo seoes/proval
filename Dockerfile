@@ -12,7 +12,7 @@ COPY apps/web/package.json ./apps/web/
 COPY packages/db/package.json ./packages/db/
 COPY packages/types/package.json ./packages/types/
 COPY packages/config/package.json ./packages/config/
-COPY packages/brand/package.json ./packages/brand/
+COPY packages/asset/package.json ./packages/asset/
 
 RUN bun install --frozen-lockfile
 
@@ -21,7 +21,7 @@ COPY apps/api ./apps/api
 
 RUN bun run --filter @proval/db generate
 RUN bun run --filter api load:model
-RUN bun run --filter @proval/brand generate
+RUN bun run --filter @proval/asset generate
 
 COPY apps/client ./apps/client
 

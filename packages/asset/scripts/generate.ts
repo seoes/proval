@@ -60,7 +60,7 @@ await Bun.write(resolve(iconDir, "apple-touch-icon.png"), rasterize(markSvg, 180
 await Bun.write(resolve(iconDir, "icon-512.png"), rasterize(markSvg, 512));
 await Bun.write(resolve(iconDir, "favicon.ico"), pngToIco([rasterize(markSvg, 16), rasterize(markSvg, 32)]));
 
-console.log("ok packages/brand/icon/favicon.svg");
-console.log("ok packages/brand/icon/favicon.ico");
-console.log("ok packages/brand/icon/apple-touch-icon.png");
-console.log("ok packages/brand/icon/icon-512.png");
+console.log("ok packages/asset/icon/favicon.svg");
+console.log("ok packages/asset/icon/favicon.ico");
+console.log("ok packages/asset/icon/apple-touch-icon.png");
+console.log("ok packages/asset/icon/icon-512.png");
