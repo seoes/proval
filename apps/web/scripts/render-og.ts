@@ -34,7 +34,7 @@ const DIFF_REMOVE_FOREGROUND = token("diff-remove-foreground");
 
 const markSvg = await Bun.file(markSvgPath).text();
 if (!markSvg.trim()) {
-    throw new Error(`Missing brand mark at ${markSvgPath}`);
+    throw new Error(`Missing mark at ${markSvgPath}`);
 }
 function pngSrc(svg: string, size: number): string {
     const png = new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng();

@@ -1,4 +1,4 @@
-import { brandIconPlugin } from "../../packages/asset/plugin";
+import { assetPlugin } from "@proval/asset/plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vite";
@@ -14,6 +14,6 @@ export default defineConfig({
         __PROVAL_DEMO_BUILD__: JSON.stringify(isDemoBuild),
         __PROVAL_VERSION__: JSON.stringify(version),
     },
-    plugins: [brandIconPlugin(), tailwindcss(), sveltekit()],
+    plugins: [assetPlugin(), tailwindcss(), sveltekit()],
     server: { port: 7902, proxy: { "/api": "http://localhost:7900" } },
 });

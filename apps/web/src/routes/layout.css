@@ -7,11 +7,6 @@
     --color-primary-foreground: var(--primary-foreground);
 }
 
-/* Design preview: Wanted Sans for headings, brand name and buttons only */
-@theme {
-    --font-display: "Wanted Sans Std", ui-sans-serif, system-ui, sans-serif;
-}
-
 @layer base {
     * {
         box-sizing: border-box;

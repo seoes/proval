@@ -3,13 +3,18 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 
-const brandRoot = resolve(import.meta.dir, "..");
-const markSvgPath = resolve(brandRoot, "mark.svg");
-const iconDir = resolve(brandRoot, "icon");
+const assetRoot = resolve(import.meta.dir, "..");
+const markSvgPath = resolve(assetRoot, "mark.svg");
+const iconDir = resolve(assetRoot, "icon");
 
 const markSvg = await Bun.file(markSvgPath).text();
 if (!markSvg.trim()) {
-    throw new Error(`Missing brand mark at ${markSvgPath}`);
+    throw new Error(`Missing mark at ${markSvgPath}`);
+}
+// mark.svg keeps a literal hex so it stays a valid standalone file, so it must match --primary in token.css
+const primary = (await Bun.file(resolve(assetRoot, "token.css")).text()).match(/--primary:\s*([^;]+);/)?.[1].trim();
+if (!primary || !markSvg.toLowerCase().includes(`fill="${primary.toLowerCase()}"`)) {
+    throw new Error(`mark.svg background must use --primary (${primary}) from token.css`);
 }
 
 function rasterize(svg: string, size: number): Uint8Array {

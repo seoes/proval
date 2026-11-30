@@ -135,9 +135,9 @@ When adding a new alternatives page, add a matching `render-og.ts` card entry an
 
 packages/asset is the source of truth for Proval design. Design rules live here and every app or build script references these files instead of copying values.
 
-- `token.css` defines colors (light and dark) and the radius scale. client and web import it in their `layout.css`.
+- `token.css` defines colors (light and dark), font roles (`--font-display`, `--font-code`) and the radius scale. client and web import it in their `layout.css`.
 - `font.css` declares web fonts from `font/`. client and web import it in their `layout.css`, and Vite bundles the files at build time. TTF files in `font/` are for OG rendering.
-- `mark.svg` is the logo. Favicons and app icons are generated from it on every Vite build start by `plugin.ts` and are never committed.
+- `mark.svg` is the logo. Its background hex must equal `--primary`, and icon generation fails otherwise. Favicons and app icons are generated from it on every Vite build start by `plugin.ts` and are never committed.
 
 When a brand color, radius, font or logo changes, edit only these files.
 
