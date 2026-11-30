@@ -1,0 +1,32 @@
+/* Proval design source of truth. Apps and build scripts read these values, never hardcode them. */
+:root {
+    --radius: 0.625rem;
+    --background: #fafafa;
+    --foreground: #171717;
+    --muted-foreground: #737373;
+    --primary: #3b82f6;
+    --primary-foreground: #fafafa;
+    --primary-text: #2563eb;
+    --primary-muted: #dbeafe;
+    --chart-2: #8263f0;
+    --chart-3: #e8edf3;
+}
+
+.dark {
+    --background: #171717;
+    --foreground: #fafafa;
+    --muted-foreground: #a1a1a1;
+    --primary: #2563eb;
+    --primary-foreground: #fafafa;
+    --primary-text: #60a5fa;
+    --primary-muted: #172554;
+    --chart-2: #a684ff;
+    --chart-3: #737373;
+}
+
+@theme inline {
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+}

@@ -372,7 +372,7 @@
                     {/snippet}
                 </FormField>
                 {#if modelPickerOpen}
-                    <div class="space-y-3 rounded-xl border border-border p-4">
+                    <div class="space-y-3 rounded-lg border border-border p-4">
                         <InputText placeholder="anthropic/claude-sonnet-4.6" bind:value={modelNameDraft} />
                         {#if isLoadingModels}
                             <Description>Loading models...</Description>

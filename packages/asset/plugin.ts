@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync } from "node:fs";
+import { cpSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,14 +15,13 @@ export function brandIconPlugin() {
             staticDir = resolve(config.root, "static");
         },
         buildStart() {
-            if (!existsSync(resolve(iconDir, "favicon.ico"))) {
-                const result = spawnSync("bun", [generateScript], {
-                    cwd: brandRoot,
-                    stdio: "inherit",
-                });
-                if (result.status !== 0) {
-                    throw new Error("Failed to generate brand icons");
-                }
+            // Always regenerate so icons never go stale after mark.svg changes
+            const result = spawnSync("bun", [generateScript], {
+                cwd: brandRoot,
+                stdio: "inherit",
+            });
+            if (result.status !== 0) {
+                throw new Error("Failed to generate brand icons");
             }
             cpSync(iconDir, staticDir, { recursive: true });
         },

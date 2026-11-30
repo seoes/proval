@@ -9,10 +9,23 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fontDir = resolve(root, "scripts/og-font");
 const outDir = resolve(root, "static");
 const markSvgPath = resolve(root, "../../packages/asset/mark.svg");
+const tokenCssPath = resolve(root, "../../packages/asset/token.css");
 
-const PRIMARY = "#3b82f6";
-const INK = "#0a0a0a";
-const MUTED = "#525252";
+// Light theme values only, the dark block comes after `.dark`
+const lightTokenCss = (await Bun.file(tokenCssPath).text()).split(".dark")[0];
+function token(name: string): string {
+    const value = lightTokenCss.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1];
+    if (!value) {
+        throw new Error(`Missing --${name} in ${tokenCssPath}`);
+    }
+    return value.trim();
+}
+
+const PRIMARY = token("primary");
+const PRIMARY_MUTED = token("primary-muted");
+const BACKGROUND = token("background");
+const INK = token("foreground");
+const MUTED = token("muted-foreground");
 
 const markSvg = await Bun.file(markSvgPath).text();
 if (!markSvg.trim()) {
@@ -120,7 +133,7 @@ function cardElement(card: Card): El {
                 display: "flex",
                 flexDirection: "column",
                 padding: "64px 72px 80px",
-                backgroundImage: "linear-gradient(160deg, #ffffff 0%, #eef5ff 55%, #dbeafe 100%)",
+                backgroundImage: `linear-gradient(160deg, ${BACKGROUND} 0%, ${PRIMARY_MUTED} 100%)`,
                 overflow: "hidden",
                 fontFamily: "Inter",
             },

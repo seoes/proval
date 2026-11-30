@@ -1,10 +1,5 @@
 @import "tailwindcss";
-
-:root {
-    --primary: #3b82f6;
-    --primary-foreground: oklch(0.98 0 0);
-    --radius: 0.625rem;
-}
+@import "@proval/asset/token.css";
 
 @theme inline {
     --color-primary: var(--primary);

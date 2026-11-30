@@ -68,6 +68,7 @@ This project is Monorepo architecture using Bun workspace.
    ├── client/
    ├── web/
 ├── packages/
+   ├── asset/
    ├── config/
    ├── db/
    ├── types/
@@ -100,13 +101,13 @@ Open Graph images for the landing site are generated into `apps/web/static/` (`o
 
 **Design direction**
 
-- Palette is primary (`#3b82f6`, from site `--primary`), white, and black only.
+- Palette comes only from `packages/asset/token.css` (`--primary`, `--primary-muted`, `--background`, `--foreground`, `--muted-foreground`). `render-og.ts` reads that file, so never hardcode a color.
 - Layout should feel like a clean HTML/CSS landing hero, not a generic Magick poster.
 - Keep large bold headlines with primary accent on the key phrase.
 - Keep the Proval mark (`P` on a primary rounded square) plus brand name, an optional monospace eyebrow, and a short supporting sentence.
 - Bottom primary bar is allowed as a thin brand accent.
 - Do not add chip/pill buttons, `proval.app` URL text, glassmorphism, frosted cards, inset rounded rectangles, diagonal slash panels, or grid textures.
-- Background must be a simple soft gradient (white into a light primary tint). No decorative noise.
+- Background must be a simple soft gradient (`--background` into `--primary-muted`). No decorative noise.
 
 **Workflow**
 
@@ -130,6 +131,15 @@ bun run build
 When adding a new alternatives page, add a matching `render-og.ts` card entry and the `ogImagePath` field together. Do not commit the PNG.
 
 #### Package
+
+##### asset
+
+packages/asset is the source of truth for Proval design. Design rules live here and every app or build script references these files instead of copying values.
+
+- `token.css` defines colors (light and dark) and the radius scale. client and web import it in their `layout.css`.
+- `mark.svg` is the logo. Favicons and app icons are generated from it on every Vite build start by `plugin.ts` and are never committed.
+
+When a brand color, radius or logo changes, edit only these files.
 
 ##### db
 

@@ -5,6 +5,7 @@
     "type": "module",
     "exports": {
         "./mark.svg": "./mark.svg",
+        "./token.css": "./token.css",
         "./plugin": "./plugin.ts"
     },
     "scripts": {
