@@ -488,7 +488,7 @@ const isThisMonth = createdAt >= monthStart;`,
         </div>
 
         <ul
-            class="relative mx-auto h-[23rem] w-full max-w-md [mask-image:linear-gradient(to_bottom,transparent,black_10%,black_90%,transparent)] md:h-[30rem]"
+            class="relative mx-auto h-[23rem] w-full max-w-md overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_10%,black_90%,transparent)] md:h-[30rem]"
             aria-label="Proval features"
             onmouseenter={() => (featurePaused = true)}
             onmouseleave={() => (featurePaused = false)}>
