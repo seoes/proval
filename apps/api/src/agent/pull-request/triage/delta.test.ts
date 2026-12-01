@@ -92,6 +92,16 @@ describe("compareNormalizedDiff", () => {
         expect(delta.added).toEqual(["constructor"]);
         expect(delta.additions).toBe(1);
     });
+
+    test("lines are counted only over the paths the caller counts, but every path is touched", () => {
+        const after = normalizeDiffList([
+            file("src/a.ts", hunkAt(1, "+a\n-b")),
+            file("bun.lock", hunkAt(1, "+x\n".repeat(5000))),
+        ]);
+        const delta = compareNormalizedDiff({}, after, (path) => path !== "bun.lock");
+        expect(delta.touched).toEqual(["bun.lock", "src/a.ts"]);
+        expect({ additions: delta.additions, deletions: delta.deletions }).toEqual({ additions: 1, deletions: 1 });
+    });
 });
 
 describe("countDeltaLines", () => {

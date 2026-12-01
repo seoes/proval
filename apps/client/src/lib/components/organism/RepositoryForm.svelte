@@ -688,9 +688,9 @@
                         <div>
                             <FieldTitle class="ml-1">Act on triage</FieldTitle>
                             <Description placement="below">
-                                Triage always records why a review ran at its depth. When on, a change that is
-                                documentation only, tests only, small, or unchanged since the last review gets a lighter
-                                review instead of a full one.
+                                Triage always records why a review ran at its depth. When on, a push with no changed
+                                hunks since the last review is skipped, and a documentation only, tests only, or small
+                                change gets a lighter review.
                             </Description>
                         </div>
                         <ToggleSwitch bind:checked={prTriageEnabled} disabled={!prEnabled || !prReviewEnabled} />

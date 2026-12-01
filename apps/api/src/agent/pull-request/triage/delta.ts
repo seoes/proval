@@ -23,6 +23,7 @@ export interface VersionDelta {
     unknown: string[];
     /** added + changed + removed, sorted: the files a later rule should classify. */
     touched: string[];
+    /** Lines counted only over the paths the caller chose to count, so generated files do not inflate them. */
     additions: number;
     deletions: number;
 }
@@ -45,7 +46,11 @@ export function normalizeDiffList(diffList: GitDiff[]): NormalizedDiff {
     return out;
 }
 
-export function compareNormalizedDiff(before: NormalizedDiff, after: NormalizedDiff): VersionDelta {
+export function compareNormalizedDiff(
+    before: NormalizedDiff,
+    after: NormalizedDiff,
+    isCounted: (path: string) => boolean = () => true,
+): VersionDelta {
     const beforePathList = Object.keys(before);
     const afterPathList = Object.keys(after);
     const added = afterPathList.filter((path) => !Object.hasOwn(before, path)).sort();
@@ -58,7 +63,7 @@ export function compareNormalizedDiff(before: NormalizedDiff, after: NormalizedD
         .sort();
     const touched = [...new Set([...added, ...removed, ...changed])].sort();
     const delta = { unchanged: touched.length === 0, added, removed, changed, unknown, touched };
-    return { ...delta, ...countDeltaLines(before, after, delta) };
+    return { ...delta, ...countDeltaLines(before, after, { removed, touched: touched.filter(isCounted) }) };
 }
 
 /**

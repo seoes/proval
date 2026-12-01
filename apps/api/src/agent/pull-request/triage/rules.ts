@@ -45,6 +45,7 @@ export interface TriageInput {
     author: string;
     /** Every path the pull request changes. */
     filePathList: string[];
+    /** Lines over non generated paths only. */
     additions: number;
     deletions: number;
     /** Change since the last reviewed version, or null when there is no usable baseline. */

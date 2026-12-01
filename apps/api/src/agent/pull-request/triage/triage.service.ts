@@ -1,6 +1,12 @@
 import type { Workspace } from "../../../git-provider/workspace.js";
 import { compareNormalizedDiff, normalizeDiffList, type VersionDelta } from "./delta.js";
-import { DEFAULT_TRIAGE_SETTINGS, triagePullRequest, type TriageDepth, type TriageRecord } from "./rules.js";
+import {
+    DEFAULT_TRIAGE_SETTINGS,
+    isGeneratedPath,
+    triagePullRequest,
+    type TriageDepth,
+    type TriageRecord,
+} from "./rules.js";
 
 export type TriageResult = {
     record: TriageRecord;
@@ -41,14 +47,18 @@ export async function triagePullRequestReview(input: {
         } else if (previous?.startSha) {
             try {
                 const before = normalizeDiffList(await workspace.diffBetween(previous.startSha, previous.headSha));
-                delta = compareNormalizedDiff(before, current);
+                delta = compareNormalizedDiff(before, current, (path) => !isGeneratedPath(path));
             } catch (error) {
                 deltaError = `the last reviewed version is unavailable: ${error instanceof Error ? error.message : String(error)}`;
             }
         }
+        // A lockfile of thousands of lines must not push a small source change past the threshold.
         const lineCount = (sign: "+" | "-") =>
-            Object.values(current).reduce(
-                (total, body) => total + (body ?? "").split("\n").filter((line) => line.startsWith(sign)).length,
+            Object.entries(current).reduce(
+                (total, [path, body]) =>
+                    isGeneratedPath(path)
+                        ? total
+                        : total + (body ?? "").split("\n").filter((line) => line.startsWith(sign)).length,
                 0,
             );
         record = triagePullRequest({

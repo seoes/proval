@@ -44,6 +44,7 @@ if (process.env.PROVAL_TRIAGE_TEST_CHILD !== "1") {
     // main: base -> moved. feature: base + change, then rebased onto moved.
     async function withRebasedBranch(
         run: (sha: {
+            dir: string;
             workspace: InstanceType<typeof Workspace>;
             base: string;
             head: string;
@@ -69,7 +70,7 @@ if (process.env.PROVAL_TRIAGE_TEST_CHILD !== "1") {
             const workspace = new Workspace({} as GitProvider);
             await workspace.adopt(dir);
             await workspace.checkout(rebased);
-            await run({ workspace, base, head, moved, rebased });
+            await run({ dir, workspace, base, head, moved, rebased });
         } finally {
             await rm(dir, { recursive: true, force: true });
         }
@@ -159,6 +160,41 @@ if (process.env.PROVAL_TRIAGE_TEST_CHILD !== "1") {
                 expect((await triagePullRequestReview(common)).depth).toBe("light");
                 expect((await triagePullRequestReview(common)).unitBudget).toBe(2);
                 expect((await triagePullRequestReview({ ...common, reviewUnitCap: 1 })).unitBudget).toBe(1);
+            });
+        });
+
+        it("a small source change with a large lockfile is still small, on first review and on a delta", async () => {
+            await withRebasedBranch(async ({ dir, workspace, moved }) => {
+                const lock = "x\n".repeat(2000);
+                const first = await commit(dir, { "bun.lock": lock, "d.ts": "export const d = 1;\n" }, "lock");
+                await workspace.checkout(first);
+                const initial = await triagePullRequestReview({
+                    ...input,
+                    workspace,
+                    startSha: moved,
+                    headSha: first,
+                    previous: null,
+                });
+                expect(initial.record.rule).toBe("small-change");
+                expect(initial.record.evidence.lineCount).toBe(3);
+
+                const second = await commit(
+                    dir,
+                    { "bun.lock": `${lock}y\n`.repeat(2), "e.ts": "export const e = 1;\n" },
+                    "more",
+                );
+                await workspace.checkout(second);
+                const followUp = await triagePullRequestReview({
+                    ...input,
+                    workspace,
+                    startSha: moved,
+                    headSha: second,
+                    previous: { headSha: first, startSha: moved },
+                });
+                expect(followUp.record.evidence.hadDelta).toBe(true);
+                expect(followUp.record.rule).toBe("small-change");
+                expect(followUp.record.evidence.lineCount).toBe(1);
+                expect(followUp.record.evidence.filePathList).toContain("bun.lock");
             });
         });
     });
