@@ -4,7 +4,6 @@
     import Eyebrow from "../lib/components/Eyebrow.svelte";
     import Button from "../lib/components/Button.svelte";
     import ButtonLink from "../lib/components/ButtonLink.svelte";
-    import Panel from "../lib/components/Panel.svelte";
     import Anthropic from "../lib/icons/Anthropic.svelte";
     import Forgejo from "../lib/icons/Forgejo.svelte";
     import GitHub from "../lib/icons/GitHub.svelte";
@@ -13,7 +12,7 @@
     import OpenRouter from "../lib/icons/OpenRouter.svelte";
     import Proval from "../lib/icons/Proval.svelte";
     import SeoHead from "../lib/components/SeoHead.svelte";
-    import { BENEFITS, GITHUB_URL, SITE_DESCRIPTION, DEMO_URL } from "../lib/constants";
+    import { BENEFITS, SITE_DESCRIPTION, DEMO_URL } from "../lib/constants";
     import { faqPageLd, organizationLd, softwareApplicationLd } from "../lib/seo";
 
     type StageKind = "context" | "policy" | "plan" | "parallel" | "output";
@@ -118,33 +117,180 @@
         },
     ];
 
-    const diffLineList = [
-        { n: 12, kind: " ", text: "export async function getSession(token: string) {" },
-        { n: 13, kind: " ", text: "    const row = await db.session.find(token);" },
-        { n: 14, kind: "-", text: "    return row;" },
-        { n: 14, kind: "+", text: "    if (row.expiresAt < Date.now()) return null;" },
-        { n: 15, kind: "+", text: "    return row;" },
-        { n: 16, kind: " ", text: "}" },
-        { n: 17, kind: " ", text: "" },
-        { n: 18, kind: " ", text: "export function clearSession(token: string) {" },
-        { n: 19, kind: " ", text: "    return db.session.delete(token);" },
-        { n: 20, kind: " ", text: "}" },
+    const reviewExampleList = [
+        {
+            file: "db/migrations/20261015_ticket_hold.sql",
+            lineList: [
+                {
+                    n: 236,
+                    kind: " ",
+                    text: "FOR v_line IN SELECT * FROM _reserve_plan WHERE cart_id = v_cart.id LOOP",
+                },
+                { n: 237, kind: "+", text: "    SELECT seats INTO v_left FROM _sim_seats" },
+                { n: 238, kind: "+", text: "        WHERE tier_id = v_line.tier_id;" },
+                { n: 239, kind: "+", text: "    IF v_left < v_line.quantity THEN" },
+                { n: 240, kind: "+", text: "        v_is_short := true;" },
+                { n: 241, kind: "+", text: "    END IF;" },
+                { n: 242, kind: " ", text: "END LOOP;" },
+            ],
+            commentAfter: 3,
+            level: "🚨 [CRITICAL]",
+            title: "Lines for the same ticket tier are checked one at a time",
+            body: "This loop reads `_sim_seats` per line and never subtracts within the cart. When two lines point to the same `tier_id`, 4 seats left lets quantities 2 and 3 both pass. The batch insert then fails with `insufficient_seats` and aborts the whole batch, which brings back the batch wide rollback this migration was meant to remove. Carts that did fit are dropped too.",
+            suggestion: `SELECT bool_or(COALESCE(ss.seats, 0) < need.total) INTO v_is_short
+FROM (
+    SELECT tier_id, SUM(quantity) AS total
+    FROM _reserve_plan WHERE cart_id = v_cart.id
+    GROUP BY tier_id
+) need
+LEFT JOIN _sim_seats ss USING (tier_id);`,
+        },
+        {
+            file: "src/webhooks/billing.ts",
+            lineList: [
+                { n: 88, kind: " ", text: "try {" },
+                { n: 89, kind: " ", text: "    await upsertSubscriptions(events);" },
+                { n: 90, kind: " ", text: "} catch (error) {" },
+                { n: 91, kind: " ", text: "    await releaseWebhookEventClaim(eventId);" },
+                { n: 92, kind: " ", text: "    throw error;" },
+                { n: 93, kind: " ", text: "}" },
+                { n: 94, kind: "+", text: "await completeWebhookEventRun(eventId);" },
+                { n: 95, kind: "+", text: "return json({ upserted: events.length });" },
+            ],
+            commentAfter: 6,
+            level: "⚫️ [PROBLEM]",
+            title: "A failed status update still returns 200 and stops retries",
+            body: "`completeWebhookEventRun` only logs update errors and never throws. Because it runs outside the `try`, a failure still answers 200 with `{ upserted: 1 }`. The platform treats the delivery as done and never retries, the claim stays `running`, and every redelivery is skipped as a duplicate. The invoice handler in this same push updates inside the `try` and throws on error.",
+            suggestion: `try {
+    await upsertSubscriptions(events);
+    await completeWebhookEventRun(eventId); // throw on failure
+} catch (error) {
+    await releaseWebhookEventClaim(eventId);
+    throw error;
+}`,
+        },
+        {
+            file: "src/activity/ui/LogRow.tsx",
+            lineList: [
+                { n: 182, kind: " ", text: '<div className="group relative" role="group">' },
+                { n: 183, kind: " ", text: "    {label}" },
+                { n: 184, kind: "-", text: "    {variant === 'compact' ? overlay(actions) : actions}" },
+                { n: 184, kind: "+", text: '    <div className="hidden group-hover:block group-focus-within:block">' },
+                { n: 185, kind: "+", text: "        {actions}" },
+                { n: 186, kind: "+", text: "    </div>" },
+                { n: 187, kind: " ", text: "</div>" },
+            ],
+            commentAfter: 3,
+            level: "⚫️ [PROBLEM]",
+            title: "Row actions are now unreachable by keyboard on every row",
+            body: "Raised in the last review, and this push widens it. Every sidebar row now puts its buttons inside a `display: none` overlay. Those buttons are the only focusable elements in the row, so focus never enters the group and `group-focus-within` never fires. Keyboard and screen reader users can no longer edit or delete an entry.",
+            suggestion: `<div className="opacity-0 pointer-events-none group-hover:opacity-100
+    group-hover:pointer-events-auto group-focus-within:opacity-100
+    group-focus-within:pointer-events-auto">`,
+        },
+        {
+            file: "src/projects/ui/TitleInput.tsx",
+            lineList: [
+                { n: 37, kind: " ", text: "<input" },
+                { n: 38, kind: " ", text: "    value={draft}" },
+                { n: 39, kind: " ", text: "    onBlur={commit}" },
+                { n: 40, kind: "+", text: "    onKeyDown={(event) => {" },
+                { n: 41, kind: "+", text: "        if (event.key === 'Enter') event.currentTarget.blur();" },
+                { n: 42, kind: "+", text: "    }}" },
+                { n: 43, kind: " ", text: "/>" },
+            ],
+            commentAfter: 4,
+            level: "⚫️ [PROBLEM]",
+            title: "Enter commits text while an IME is still composing",
+            body: "Korean, Japanese and Chinese input uses Enter to confirm a composition. Without an `isComposing` check, that Enter blurs the field and saves half typed text. The other Enter handlers in this repository already guard against it, and the app ships ko, ja and zh locales.",
+            suggestion: "if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();",
+        },
     ] as const;
 
-    const inlineReviewPointList = [
+    const replyExampleList = [
         {
-            title: "Severity first",
-            body: "Every finding starts with CRITICAL or PROBLEM, so you know what to fix before merging.",
+            question:
+                "Monthly totals are off at month boundaries. `created_at >= thisMonthStart` compares strings, and `+00:00` and `.000Z` sort differently for the same instant. @proval can you confirm?",
+            before: [
+                "Confirmed. `toISOString()` always produces `.000Z`, while Postgres serializes `timestamptz` as `+00:00`. For a row exactly at the boundary the comparison sees `+` (0x2B) before `.` (0x2E), so the row lands in last month.",
+                "`monthlyTotals` a few lines below already compares parsed dates. Doing the same here also matches the Reports filter:",
+            ],
+            code: `const createdAt = new Date(row.created_at);
+const isThisMonth = createdAt >= monthStart;`,
+            after: "This comparison predates the PR, so the line in the description saying month filters are unchanged needs this exception.",
         },
-        { title: "Fixes, not opinions", body: "Small code suggestions you can copy straight into the branch." },
-        { title: "One summary on top", body: "A single summary comment ties every inline finding together." },
+        {
+            question:
+                "Closing this group update for now. @proval can Dependabot skip this minor version until #318 lands?",
+            before: [
+                "`@dependabot ignore` will not apply here. This is a grouped PR from the cargo section of `.github/dependabot.yml`, so Dependabot cannot register a per version ignore.",
+                "Next Monday's cargo run will open the same group again, and with `open-pull-requests-limit: 1` it also blocks the other updates. Add the ignore to the config instead:",
+            ],
+            code: `ignore:
+  - dependency-name: "axum"
+    versions: [">=0.8.5, <0.9"]
+  - dependency-name: "tower-http"
+    versions: [">=0.6.3, <0.7"]`,
+            after: "Remove both entries once #318 is merged, or later minor updates stay hidden.",
+        },
     ] as const;
+
+    let activeReplyIndex = $state(0);
+
+    $effect(() => {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const timer = setInterval(() => (activeReplyIndex = (activeReplyIndex + 1) % replyExampleList.length), 10000);
+        return () => clearInterval(timer);
+    });
+    const currentReply = $derived(replyExampleList[activeReplyIndex]);
+
+    const summaryPartList = [
+        { title: "Overview", body: "explains what the change does in plain words.", dot: "bg-neutral-400" },
+        {
+            title: "Good points",
+            body: "name specific strengths with file and line, so good decisions get noticed too.",
+            dot: "bg-(--diff-add-foreground)",
+        },
+        {
+            title: "Main Issues",
+            body: "keep only what needs action before merge.",
+            dot: "bg-(--diff-remove-foreground)",
+        },
+    ] as const;
+
+    const summaryOverview =
+        "Checkout used to abort the entire batch when a ticket tier sold out. Now only the short carts land in `reservation_holds` and the rest keep confirming. The RPC returns `held` and `heldReservations`, and the admin tab adds a retry button to open holds. One gap: if the prefilter does not sum lines that share a `tier_id`, the batch wide rollback this PR set out to remove comes back.";
+
+    const summaryGoodPointList = [
+        "Open holds are guarded by a unique `cart_id` and SELECT only RLS, and writes go through `retry_reservation` and `resolve_reservation_hold` only (`ticket_hold.sql`, line 15). Clients cannot stamp `resolved_at` and a rerun cannot insert a hold twice.",
+        "The batch test pins holds versus confirmations, FIFO races, idempotent reruns, retry after seats free up and authenticated hold release in one contract (`reservation_batch.sql`, line 228).",
+        "Retry shows only for open, unpaid holds, so it never appears next to Confirm (`HoldsTab.tsx`, line 358).",
+    ] as const;
+
+    const summaryMainIssue =
+        "Lines for the same ticket tier are checked one at a time (`ticket_hold.sql`, line 239). A shared tier can exceed the seats left and still pass the prefilter, so `insert_reservations_batch` aborts the whole batch.";
+
+    const summaryAdditionalNote =
+        "`canRetryHold` in `holdFlags.test.ts` copies the condition from `HoldsTab`. Importing the production helper would let the test catch Retry and Confirm showing at the same time.";
+
+    let activeReviewIndex = $state(0);
+    const currentReview = $derived(reviewExampleList[activeReviewIndex]);
+
+    // Trusted page constants only: escapes HTML, then turns `code` spans into <code>.
+    const inlineCode = (text: string) =>
+        text
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replace(
+                /`([^`]+)`/g,
+                '<code class="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.85em] text-neutral-900">$1</code>',
+            );
 
     const beyondCardList = [
         {
             id: "reply",
             title: "Pull Request Reply",
-            body: "Mention Proval in any thread. It reads the diff and the discussion before it answers.",
+            body: "Mention Proval in any thread. It checks claims against the code, finds the root cause and pushes back when a plan will not work.",
         },
         {
             id: "issue",
@@ -218,16 +364,8 @@
             ],
         },
         {
-            title: "Inline Review",
-            icon: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M10 8l-2 2 2 2", "M14 8l2 2-2 2"],
-        },
-        {
-            title: "Pull Request Reply",
-            icon: ["M9 17l-5-5 5-5", "M20 18v-2a4 4 0 0 0-4-4H4"],
-        },
-        {
             title: "Issue Reply",
-            icon: ["M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20", "M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2"],
+            icon: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M10 8l-2 2 2 2", "M14 8l2 2-2 2"],
         },
         {
             title: "Follow Up Review",
@@ -239,12 +377,14 @@
             ],
         },
         {
-            title: "OAuth Subscription",
-            icon: [
-                "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
-                "M16.5 7a.5.5 0 1 0 0 1 .5.5 0 1 0 0-1",
-            ],
+            title: "Pull Request Reply",
+            icon: ["M9 17l-5-5 5-5", "M20 18v-2a4 4 0 0 0-4-4H4"],
         },
+        {
+            title: "GitLab Integration",
+            logo: GitLab,
+        },
+
         {
             title: "Bring Your Own Model",
             icon: [
@@ -261,27 +401,16 @@
             ],
         },
         {
-            title: "Multi Git Provider",
+            title: "OpenAI/Grok Subscription",
             icon: [
-                "M6 3v12",
-                "M18 3a3 3 0 1 0 0 6 3 3 0 1 0 0-6",
-                "M6 15a3 3 0 1 0 0 6 3 3 0 1 0 0-6",
-                "M18 9a9 9 0 0 1-9 9",
+                "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
+                "M16.5 7a.5.5 0 1 0 0 1 .5.5 0 1 0 0-1",
             ],
         },
+
         {
-            title: "Review Policy",
-            icon: [
-                "M21 4h-7",
-                "M10 4H3",
-                "M21 12h-9",
-                "M8 12H3",
-                "M21 20h-5",
-                "M12 20H3",
-                "M14 2v4",
-                "M8 10v4",
-                "M16 18v4",
-            ],
+            title: "Forgejo/Gitea Integration",
+            logo: Forgejo,
         },
         { title: "Activity Log", icon: ["M22 12h-4l-3 9L9 3l-3 9H2"] },
     ] as const;
@@ -336,8 +465,8 @@
                 Self-hosted Code Review Agent <span class="text-white/60">on your infrastructure</span>
             </h1>
             <p class="mt-6 max-w-xl text-base leading-7 text-white/80 md:text-lg md:leading-8">
-                Proval reviews pull requests, replies in threads and comments on issues. Bring any local model or API
-                and keep your code on your network.
+                Proval reviews pull requests on GitHub, GitLab and Forgejo, replies in threads and comments on issues.
+                Bring any local model or API and keep your code on your network.
             </p>
 
             <div class="mt-10 flex flex-wrap items-center gap-3">
@@ -355,22 +484,6 @@
                     class="inline-flex h-12 items-center rounded-full border border-white/30 px-6 font-display text-[15px] font-medium text-white transition-colors hover:bg-white/10">
                     Read the docs
                 </a>
-                <a
-                    href={GITHUB_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="inline-flex h-12 items-center gap-2 px-3 font-display text-[15px] font-medium text-white/80 transition-colors hover:text-white">
-                    <GitHub class="size-4" />
-                    GitHub
-                    <span class="sr-only">(opens in new tab)</span>
-                </a>
-            </div>
-
-            <div class="mt-14 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-white/15 pt-6 text-sm">
-                <span class="text-white/60">Works with</span>
-                <span class="inline-flex items-center gap-2 font-medium"><GitHub class="size-4" />GitHub</span>
-                <span class="inline-flex items-center gap-2 font-medium"><GitLab class="size-4" />GitLab</span>
-                <span class="inline-flex items-center gap-2 font-medium"><Forgejo class="size-4" />Forgejo</span>
             </div>
         </div>
 
@@ -397,19 +510,23 @@
                             "flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-700",
                             rel === 0 ? "bg-(--primary-muted) text-(--primary-text)" : "bg-white/15 text-white",
                         ]}>
-                        <svg
-                            class="size-[1.125rem]"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.75"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                            aria-hidden="true">
-                            {#each feature.icon as d (d)}
-                                <path {d} />
-                            {/each}
-                        </svg>
+                        {#if "logo" in feature}
+                            <feature.logo class="size-[1.125rem]" />
+                        {:else}
+                            <svg
+                                class="size-[1.125rem]"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.75"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true">
+                                {#each feature.icon as d (d)}
+                                    <path {d} />
+                                {/each}
+                            </svg>
+                        {/if}
                     </span>
                     <span class="font-display text-lg font-semibold tracking-tight">{feature.title}</span>
                 </li>
@@ -418,58 +535,58 @@
     </Container>
 </section>
 
-<section class="pt-16 pb-24 md:pt-20 md:pb-32">
-    <Container wide>
-        <p class="mx-auto max-w-2xl text-center text-base leading-7 text-neutral-600 md:text-lg md:leading-8">
-            One compose file and a single command. That is the whole install.
-        </p>
-
-        <div
-            class="mx-auto mt-8 max-w-3xl overflow-hidden rounded-2xl bg-neutral-950 text-left shadow-[0_1px_3px_rgba(0,0,0,0.08),0_24px_60px_rgba(0,0,0,0.18)] ring-1 ring-neutral-800">
-            <div class="flex items-center gap-2 border-b border-neutral-800 px-4 py-3">
-                <span class="size-2.5 rounded-full bg-neutral-700"></span>
-                <span class="size-2.5 rounded-full bg-neutral-700"></span>
-                <span class="size-2.5 rounded-full bg-neutral-700"></span>
-                <span class="ml-3 font-mono text-xs text-neutral-400">docker-compose.yml</span>
-                <Button
-                    variant="ghost"
-                    class="ml-auto h-auto px-2 py-1 font-mono text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
-                    onclick={() => copy(dockerCompose)}>
-                    {copyStatus?.text === dockerCompose ? copyStatus.label : "Copy"}
-                </Button>
-            </div>
-            <pre
-                class="overflow-x-auto px-5 py-5 font-mono text-[13px] leading-6 text-neutral-100 md:text-sm"><code>{@html dockerCompose
-                        .trimEnd()
-                        .replace(/^(\s*)(\w+:)/gm, '$1<span class="text-sky-300">$2</span>')}</code></pre>
-            <div class="space-y-1.5 border-t border-neutral-800 bg-neutral-900/60 px-5 py-4 font-mono text-[13px]">
-                <p>
-                    <span class="text-neutral-500">$</span>
-                    <span class="text-neutral-100">docker compose up -d</span>
-                </p>
-                <p class="text-emerald-400">✓ Dashboard ready on http://localhost:7900</p>
-            </div>
-        </div>
-
-        <div class="mx-auto mt-6 max-w-3xl">
-            <p class="text-sm text-neutral-500">
-                Generate a value for <code class="font-mono text-neutral-800">ENCRYPTION_KEY</code>
+<section class="pt-20 pb-24 md:pt-24 md:pb-32">
+    <Container wide class="grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-16">
+        <div>
+            <h2 class="text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-[2.75rem]">
+                From a single server to your cluster.
+            </h2>
+            <p class="mt-5 text-base leading-7 text-neutral-600">
+                One image, two ports, a data volume and one secret. Start with Docker Compose and carry the same
+                settings to Kubernetes.
             </p>
             <div
-                class="mt-2 flex h-12 items-center gap-3 rounded-xl bg-neutral-950 pr-2 pl-5 font-mono text-[13px] shadow-[0_1px_3px_rgba(0,0,0,0.08),0_12px_32px_rgba(0,0,0,0.14)] ring-1 ring-neutral-800 md:text-sm">
-                <span class="text-neutral-500" aria-hidden="true">$</span>
-                <code class="min-w-0 flex-1 truncate text-neutral-100">{keyCommand}</code>
+                class="mt-8 flex h-11 items-center gap-3 rounded-lg bg-neutral-50 pr-1.5 pl-4 font-mono text-[13px] ring-1 ring-neutral-200">
+                <span class="text-neutral-400" aria-hidden="true">$</span>
+                <code class="min-w-0 flex-1 truncate text-neutral-800">{keyCommand}</code>
                 <Button
                     variant="ghost"
-                    class="h-auto px-2 py-1 font-mono text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+                    class="h-8 rounded-md px-2.5 font-mono text-xs text-neutral-500 hover:bg-white hover:text-neutral-900 hover:shadow-sm"
                     onclick={() => copy(keyCommand)}>
                     {copyStatus?.text === keyCommand ? copyStatus.label : "Copy"}
                 </Button>
             </div>
+            <p class="mt-2 text-xs text-neutral-500">
+                Generates your <code class="font-mono">ENCRYPTION_KEY</code>
+                value
+            </p>
+            <div class="mt-10 flex flex-wrap gap-x-6 gap-y-2">
+                <ButtonLink href="/docs/quick-start" variant="primary">Read the quick start guide</ButtonLink>
+                <ButtonLink href="/docs/kubernetes" variant="primary">Deploy on Kubernetes</ButtonLink>
+            </div>
         </div>
 
-        <div class="mt-10 flex justify-center">
-            <ButtonLink href="/docs/quick-start" variant="primary">Read the quick start guide</ButtonLink>
+        <div
+            class="overflow-hidden rounded-xl bg-white font-mono text-[13px] leading-6 shadow-[0_1px_3px_rgba(0,0,0,0.06),0_24px_60px_rgba(0,0,0,0.10)] ring-1 ring-neutral-200/80">
+            <div class="flex items-center gap-3 border-b border-neutral-200/80 bg-white py-2 pr-2 pl-4">
+                <span class="text-neutral-700">docker-compose.yml</span>
+                <Button
+                    variant="ghost"
+                    class="ml-auto h-8 rounded-md px-2.5 font-mono text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
+                    onclick={() => copy(dockerCompose)}>
+                    {copyStatus?.text === dockerCompose ? copyStatus.label : "Copy"}
+                </Button>
+            </div>
+            <div class="overflow-x-auto bg-neutral-50 py-4">
+                {#each dockerCompose.trimEnd().split("\n") as line, i (i)}
+                    <div class="flex">
+                        <span class="w-12 shrink-0 pr-4 text-right text-neutral-400 select-none">{i + 1}</span>
+                        <span class="pr-5 whitespace-pre text-neutral-800">
+                            {@html line.replace(/^(\s*)(\w+:)/, '$1<span class="text-(--primary-text)">$2</span>')}
+                        </span>
+                    </div>
+                {/each}
+            </div>
         </div>
     </Container>
 </section>
@@ -478,319 +595,17 @@
     <Container wide>
         <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
             <div class="max-w-2xl">
-                <Eyebrow>Review</Eyebrow>
+                <Eyebrow>Integration</Eyebrow>
                 <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
-                    Findings land on the exact line.
+                    Connect GitLab, Forgejo, or GitHub you already run.
                 </h2>
             </div>
             <p class="max-w-sm text-base leading-7 text-neutral-600 md:text-right">
-                No wall of text. Each problem sits next to the code that causes it, with a fix you can apply.
-            </p>
-        </div>
-
-        <div class="mt-12 overflow-hidden rounded-3xl bg-neutral-50 ring-1 ring-neutral-200/80">
-            <div class="relative px-4 pt-8 md:px-12 md:pt-12">
-                <div
-                    class="pointer-events-none absolute -top-32 left-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-primary/15 blur-3xl"
-                    aria-hidden="true">
-                </div>
-                <div
-                    class="relative mx-auto max-w-4xl overflow-hidden rounded-t-xl bg-white font-mono text-[12px] leading-6 shadow-[0_1px_3px_rgba(0,0,0,0.06),0_24px_60px_rgba(0,0,0,0.10)] ring-1 ring-neutral-200/80 md:text-[13px]">
-                    <div class="flex items-center gap-3 border-b border-neutral-200/80 bg-neutral-50/80 px-4 py-2.5">
-                        <span class="truncate text-neutral-700">src/server/session.ts</span>
-                        <span class="ml-auto shrink-0 text-(--diff-add-foreground)">+2</span>
-                        <span class="shrink-0 text-(--diff-remove-foreground)">−1</span>
-                    </div>
-                    {#each diffLineList as line, i (i)}
-                        <div
-                            class={[
-                                "flex",
-                                line.kind === "+" && "bg-(--diff-add)",
-                                line.kind === "-" && "bg-(--diff-remove)",
-                            ]}>
-                            <span class="w-12 shrink-0 pr-3 text-right text-neutral-400 select-none">{line.n}</span>
-                            <span
-                                class={[
-                                    "w-5 shrink-0 select-none",
-                                    line.kind === "+" && "text-(--diff-add-foreground)",
-                                    line.kind === "-" && "text-(--diff-remove-foreground)",
-                                ]}>
-                                {line.kind}
-                            </span>
-                            <span class="min-w-0 truncate pr-4 whitespace-pre text-neutral-800">{line.text}</span>
-                        </div>
-                        {#if i === 3}
-                            <div class="border-y border-neutral-200/80 bg-neutral-50/60 px-3 py-4 font-sans md:pl-17">
-                                <div class="rounded-xl bg-white p-4 ring-1 ring-neutral-200/80 md:p-5">
-                                    <div class="flex items-center gap-2 text-sm">
-                                        <Proval class="size-6 rounded-md" />
-                                        <span class="font-semibold text-neutral-900">Proval</span>
-                                        <span
-                                            class="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">
-                                            bot
-                                        </span>
-                                        <span class="text-neutral-400">just now</span>
-                                    </div>
-                                    <p class="mt-3 text-[15px] font-semibold text-neutral-950">
-                                        ⚫️ [PROBLEM] Unknown tokens crash the request
-                                    </p>
-                                    <p class="mt-1.5 text-sm leading-6 text-neutral-600">
-                                        <code class="font-mono text-[13px] text-neutral-800">db.session.find</code>
-                                        returns
-                                        <code class="font-mono text-[13px] text-neutral-800">undefined</code>
-                                        for a stale cookie, so reading
-                                        <code class="font-mono text-[13px] text-neutral-800">row.expiresAt</code>
-                                        throws before the expiry check runs. Those requests now fail with 500 instead of 401.
-                                    </p>
-                                    <pre
-                                        class="mt-3 overflow-x-auto rounded-lg bg-neutral-950 px-4 py-3 font-mono text-[12px] leading-5 text-neutral-100 md:text-[13px]"><code>if (!row || row.expiresAt &lt; Date.now()) return null;</code></pre>
-                                </div>
-                            </div>
-                        {/if}
-                    {/each}
-                </div>
-            </div>
-            <div class="grid border-t border-neutral-200/80 md:grid-cols-3 md:divide-x md:divide-neutral-200/80">
-                {#each inlineReviewPointList as point (point.title)}
-                    <div class="border-b border-neutral-200/80 px-6 py-6 last:border-b-0 md:border-b-0 md:px-8 md:py-7">
-                        <p class="font-display text-[15px] font-semibold tracking-tight text-neutral-950">
-                            {point.title}
-                        </p>
-                        <p class="mt-1.5 text-sm leading-6 text-neutral-500">{point.body}</p>
-                    </div>
-                {/each}
-            </div>
-        </div>
-    </Container>
-</section>
-
-<section class="border-t border-neutral-100 py-24 md:py-32">
-    <Container wide class="grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-16">
-        <div>
-            <Eyebrow>See it in action</Eyebrow>
-            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-[2.75rem]">
-                From push to review, right on your Git host.
-            </h2>
-            <p class="mt-5 text-base leading-7 text-neutral-600">
-                Open a merge request and Proval does the rest. No new tab to check, no bot dashboard to babysit.
-            </p>
-            <ol class="mt-8 space-y-4">
-                {#each ["A plan agent groups the changed files", "Specialist agents review each group in parallel", "A writing agent posts one summary with inline comments"] as step, i (step)}
-                    <li class="flex gap-4">
-                        <span
-                            class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 font-mono text-xs font-semibold text-primary">
-                            {i + 1}
-                        </span>
-                        <span class="pt-0.5 text-sm leading-6 text-neutral-700">{step}</span>
-                    </li>
-                {/each}
-            </ol>
-        </div>
-        <div class="rounded-2xl bg-neutral-100/80 p-1.5 ring-1 ring-neutral-200/80 md:p-2">
-            <video
-                src="/demo.mp4"
-                poster="/inline-review.png"
-                autoplay
-                muted
-                loop
-                playsinline
-                preload="metadata"
-                class="aspect-video w-full rounded-xl object-cover shadow-sm"
-                aria-label="Proval product demo: reviewing a merge request end to end">
-            </video>
-        </div>
-    </Container>
-</section>
-
-<section class="border-t border-neutral-100 py-24 md:py-32">
-    <Container wide>
-        <div class="max-w-2xl">
-            <Eyebrow>Beyond Review</Eyebrow>
-            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
-                Set it once. It keeps working.
-            </h2>
-            <p class="mt-5 text-base leading-7 text-neutral-600 md:text-lg md:leading-8">
-                Replies, issues and a small dashboard. All driven by repository webhooks.
-            </p>
-        </div>
-
-        <div class="mt-12 grid gap-4 md:grid-cols-2 md:gap-6">
-            {#each beyondCardList as card (card.id)}
-                <div class="flex flex-col overflow-hidden rounded-3xl bg-neutral-50 ring-1 ring-neutral-200/80">
-                    <div
-                        class="relative h-72 overflow-hidden [mask-image:linear-gradient(to_bottom,black_65%,transparent)] px-6 pt-8 md:px-10 md:pt-10">
-                        <div
-                            class="pointer-events-none absolute -top-24 left-1/2 size-80 -translate-x-1/2 rounded-full bg-primary/15 blur-3xl"
-                            aria-hidden="true">
-                        </div>
-                        <div
-                            class="relative rounded-xl bg-white text-sm shadow-[0_1px_3px_rgba(0,0,0,0.06),0_16px_40px_rgba(0,0,0,0.08)] ring-1 ring-neutral-200/80"
-                            aria-hidden="true">
-                            {#if card.id === "reply"}
-                                <div class="space-y-4 p-4">
-                                    <div class="flex gap-3">
-                                        <span
-                                            class="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-semibold text-amber-700">
-                                            M
-                                        </span>
-                                        <div class="min-w-0">
-                                            <p class="text-xs text-neutral-400">
-                                                <span class="font-semibold text-neutral-800">mina</span>
-                                                commented
-                                            </p>
-                                            <p class="mt-1 leading-6 text-neutral-700">
-                                                <span class="font-medium text-primary">@proval</span>
-                                                does this retry loop stop if the API keeps failing?
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div class="flex gap-3 border-t border-neutral-100 pt-4">
-                                        <Proval class="size-7 shrink-0 rounded-md" />
-                                        <div class="min-w-0">
-                                            <p class="text-xs text-neutral-400">
-                                                <span class="font-semibold text-neutral-800">Proval</span>
-                                                replied
-                                            </p>
-                                            <p class="mt-1 leading-6 text-neutral-700">
-                                                No.
-                                                <code class="font-mono text-[13px] text-neutral-900">attempt</code>
-                                                is reset inside the loop on line 42, so it never reaches the limit. Move the
-                                                reset above the loop.
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div class="flex gap-3 border-t border-neutral-100 pt-4">
-                                        <span
-                                            class="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-semibold text-amber-700">
-                                            M
-                                        </span>
-                                        <p class="leading-6 text-neutral-700">Good catch, fixed in the next push.</p>
-                                    </div>
-                                </div>
-                            {:else if card.id === "issue"}
-                                <div class="p-4">
-                                    <p class="font-semibold text-neutral-900">
-                                        Login fails after password reset <span class="font-normal text-neutral-400">
-                                            #128
-                                        </span>
-                                    </p>
-                                    <div class="mt-2 flex items-center gap-1.5 text-xs">
-                                        <span
-                                            class="rounded-full bg-(--diff-remove) px-2 py-0.5 font-medium text-(--diff-remove-foreground)">
-                                            bug
-                                        </span>
-                                        <span
-                                            class="rounded-full bg-(--primary-muted) px-2 py-0.5 font-medium text-(--primary-text)">
-                                            auth
-                                        </span>
-                                        <span class="text-neutral-400">added by Proval</span>
-                                    </div>
-                                    <div class="mt-4 flex gap-3 border-t border-neutral-100 pt-4">
-                                        <Proval class="size-7 shrink-0 rounded-md" />
-                                        <p class="leading-6 text-neutral-700">
-                                            Pull request !96 changed how reset tokens are hashed, and the login check
-                                            still uses the old format.
-                                        </p>
-                                    </div>
-                                    <div class="mt-3 space-y-1.5 pl-10 text-xs">
-                                        <p class="truncate text-neutral-500">
-                                            <span class="font-medium text-primary">!96</span>
-                                            Hash reset tokens before saving
-                                        </p>
-                                        <p class="truncate text-neutral-500">
-                                            <span class="font-medium text-primary">#121</span>
-                                            Reset link works only once
-                                        </p>
-                                    </div>
-                                </div>
-                            {:else if card.id === "dashboard"}
-                                <div class="divide-y divide-neutral-100">
-                                    <p class="px-4 py-3 text-xs font-semibold text-neutral-500">Recent activity</p>
-                                    {#each activityRowList as row (row.target)}
-                                        <div class="flex items-center gap-3 px-4 py-3">
-                                            <div class="min-w-0 flex-1">
-                                                <p class="truncate font-medium text-neutral-900">{row.target}</p>
-                                                <p class="text-xs text-neutral-400">{row.type} · {row.model}</p>
-                                            </div>
-                                            <span
-                                                class={[
-                                                    "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-                                                    row.status === "Completed" &&
-                                                        "bg-(--diff-add) text-(--diff-add-foreground)",
-                                                    row.status === "Started" &&
-                                                        "bg-(--primary-muted) text-(--primary-text)",
-                                                ]}>
-                                                {row.status}
-                                            </span>
-                                        </div>
-                                    {/each}
-                                </div>
-                            {:else}
-                                <div class="space-y-4 p-4">
-                                    <div class="grid grid-cols-2 gap-3">
-                                        <div>
-                                            <p class="text-xs text-neutral-400">Model provider</p>
-                                            <p
-                                                class="mt-1 rounded-lg px-3 py-2 font-medium text-neutral-800 ring-1 ring-neutral-200">
-                                                Local llama.cpp
-                                            </p>
-                                        </div>
-                                        <div>
-                                            <p class="text-xs text-neutral-400">Model</p>
-                                            <p
-                                                class="mt-1 truncate rounded-lg px-3 py-2 font-mono text-[13px] text-neutral-800 ring-1 ring-neutral-200">
-                                                Qwen/Qwen3.8-27B
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center justify-between gap-3">
-                                        <span class="text-neutral-700">Review on push</span>
-                                        <span class="flex rounded-lg bg-neutral-100 p-0.5 text-xs">
-                                            <span class="px-2.5 py-1 text-neutral-500">First push</span>
-                                            <span
-                                                class="rounded-md bg-white px-2.5 py-1 font-medium text-neutral-900 shadow-sm">
-                                                Every push
-                                            </span>
-                                        </span>
-                                    </div>
-                                    {#each ["Inline review", "Ignore draft pull requests", "Comment on new issues"] as label (label)}
-                                        <div class="flex items-center justify-between gap-3">
-                                            <span class="text-neutral-700">{label}</span>
-                                            <span
-                                                class="flex h-5 w-9 items-center justify-end rounded-full bg-primary p-0.5">
-                                                <span class="size-4 rounded-full bg-white shadow-sm"></span>
-                                            </span>
-                                        </div>
-                                    {/each}
-                                </div>
-                            {/if}
-                        </div>
-                    </div>
-                    <div class="px-6 pt-2 pb-7 md:px-10 md:pb-9">
-                        <h3 class="text-lg font-semibold tracking-tight text-neutral-950">{card.title}</h3>
-                        <p class="mt-1.5 text-sm leading-6 text-neutral-500">{card.body}</p>
-                    </div>
-                </div>
-            {/each}
-        </div>
-    </Container>
-</section>
-
-<section class="py-20 md:py-28">
-    <Container wide>
-        <Eyebrow>Integration</Eyebrow>
-        <div class="mt-3 grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-12">
-            <h2
-                class="bg-linear-to-r from-neutral-800 to-neutral-950 bg-clip-text pb-[0.15em] text-4xl leading-[1.15] font-semibold tracking-[-0.035em] text-transparent md:text-5xl">
-                Connect GitLab, Forgejo, or GitHub you already run.
-            </h2>
-            <p
-                class="bg-linear-to-r from-neutral-500 to-neutral-800 bg-clip-text text-2xl leading-9 font-medium tracking-tight text-transparent lg:text-right">
                 Webhooks and host APIs connect your Git host to Proval. Review context goes to the model you run.
             </p>
         </div>
 
-        <Panel class="mt-12 bg-neutral-50/80 md:p-8">
+        <div class="mt-12 rounded-3xl bg-neutral-50 p-5 ring-1 ring-neutral-200/80 md:p-8">
             <div class="flex flex-col gap-6 xl:flex-row xl:items-stretch xl:gap-4">
                 <div class="flex w-full flex-col xl:w-48 2xl:w-52">
                     <p class="mb-3 font-mono text-[10px] font-semibold tracking-widest text-neutral-400 uppercase">
@@ -1075,7 +890,388 @@
                     (TLS).
                 </p>
             </div>
-        </Panel>
+        </div>
+    </Container>
+</section>
+
+<section class="border-t border-neutral-100 py-24 md:py-32">
+    <Container wide>
+        <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+            <div class="max-w-2xl">
+                <Eyebrow>Review</Eyebrow>
+                <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+                    Findings land on the exact line.
+                </h2>
+            </div>
+            <p class="max-w-sm text-base leading-7 text-neutral-600 md:text-right">
+                No wall of text. Each problem sits next to the code that causes it, with a fix you can apply.
+            </p>
+        </div>
+
+        <div class="relative mt-10 overflow-hidden px-4 pt-2 pb-16 md:px-12">
+            <div class="relative mx-auto max-w-4xl">
+                <button
+                    type="button"
+                    aria-label="Previous example"
+                    onclick={() =>
+                        (activeReviewIndex =
+                            (activeReviewIndex + reviewExampleList.length - 1) % reviewExampleList.length)}
+                    class="absolute top-1/2 left-2 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-neutral-500 shadow-md ring-1 ring-neutral-200 transition-colors hover:text-neutral-950 lg:-left-16">
+                    <svg class="size-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path
+                            d="M10 3L5 8l5 5"
+                            stroke="currentColor"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                            stroke-linejoin="round" />
+                    </svg>
+                </button>
+                <button
+                    type="button"
+                    aria-label="Next example"
+                    onclick={() => (activeReviewIndex = (activeReviewIndex + 1) % reviewExampleList.length)}
+                    class="absolute top-1/2 right-2 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-neutral-500 shadow-md ring-1 ring-neutral-200 transition-colors hover:text-neutral-950 lg:-right-16">
+                    <svg class="size-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path
+                            d="M6 3l5 5-5 5"
+                            stroke="currentColor"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                            stroke-linejoin="round" />
+                    </svg>
+                </button>
+                {#key activeReviewIndex}
+                    <div
+                        class="relative mx-auto flex h-[46rem] max-w-4xl flex-col overflow-hidden rounded-xl bg-white font-mono text-[12px] leading-6 shadow-[0_1px_3px_rgba(0,0,0,0.06),0_24px_60px_rgba(0,0,0,0.10)] ring-1 ring-neutral-200/80 md:h-[40rem] md:text-[13px]"
+                        in:fade={{ duration: 200 }}>
+                        <div
+                            class="flex items-center gap-3 border-b border-neutral-200/80 bg-neutral-50/80 px-4 py-2.5">
+                            <span class="truncate text-neutral-700">{currentReview.file}</span>
+                            <span class="ml-auto shrink-0 text-(--diff-add-foreground)">
+                                +{currentReview.lineList.filter((line) => line.kind === "+").length}
+                            </span>
+                            <span class="shrink-0 text-(--diff-remove-foreground)">
+                                −{currentReview.lineList.filter((line) => line.kind === "-").length}
+                            </span>
+                        </div>
+                        <div
+                            class="min-h-0 flex-1 overflow-hidden [mask-image:linear-gradient(to_bottom,black_85%,transparent)]">
+                            {#each currentReview.lineList as line, i (i)}
+                                <div
+                                    class={[
+                                        "flex",
+                                        line.kind === "+" && "bg-(--diff-add)",
+                                        line.kind === "-" && "bg-(--diff-remove)",
+                                    ]}>
+                                    <span class="w-12 shrink-0 pr-3 text-right text-neutral-400 select-none">
+                                        {line.n}
+                                    </span>
+                                    <span
+                                        class={[
+                                            "w-5 shrink-0 select-none",
+                                            line.kind === "+" && "text-(--diff-add-foreground)",
+                                            line.kind === "-" && "text-(--diff-remove-foreground)",
+                                        ]}>
+                                        {line.kind}
+                                    </span>
+                                    <span class="min-w-0 truncate pr-4 whitespace-pre text-neutral-800">
+                                        {line.text}
+                                    </span>
+                                </div>
+                                {#if i === currentReview.commentAfter}
+                                    <div
+                                        class="border-y border-neutral-200/80 bg-neutral-50/60 px-3 py-4 font-sans md:pl-17">
+                                        <div class="rounded-xl bg-white p-4 ring-1 ring-neutral-200/80 md:p-5">
+                                            <div class="flex items-center gap-2 text-sm">
+                                                <Proval class="size-6 rounded-md" />
+                                                <span class="font-semibold text-neutral-900">Proval</span>
+                                                <span
+                                                    class="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">
+                                                    bot
+                                                </span>
+                                                <span class="text-neutral-400">just now</span>
+                                            </div>
+                                            <p class="mt-3 text-[15px] font-semibold text-neutral-950">
+                                                {currentReview.level}
+                                                {currentReview.title}
+                                            </p>
+                                            <p class="mt-1.5 text-sm leading-6 text-neutral-600">
+                                                {@html inlineCode(currentReview.body)}
+                                            </p>
+                                            <pre
+                                                class="mt-3 overflow-x-auto rounded-lg bg-neutral-950 px-4 py-3 font-mono text-[12px] leading-5 text-neutral-100 md:text-[13px]"><code>{currentReview.suggestion}</code></pre>
+                                        </div>
+                                    </div>
+                                {/if}
+                            {/each}
+                        </div>
+                    </div>
+                {/key}
+            </div>
+        </div>
+    </Container>
+</section>
+
+<section class="border-t border-neutral-100 py-24 md:py-32">
+    <Container wide class="grid gap-12 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-16">
+        <div class="lg:order-last">
+            <Eyebrow>Summary</Eyebrow>
+            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-[2.75rem]">
+                Not just what is wrong.
+            </h2>
+            <p class="mt-5 text-base leading-7 text-neutral-600">
+                Every push gets one summary comment. What changed, what was done well, and only the issues worth fixing
+                now. Smaller details go to Additional Notes instead of piling up as comments.
+            </p>
+            <ul class="mt-8 space-y-4">
+                {#each summaryPartList as part (part.title)}
+                    <li class="flex gap-3">
+                        <span class={["mt-2 size-2 shrink-0 rounded-full", part.dot]}></span>
+                        <p class="text-sm leading-6 text-neutral-600">
+                            <span class="font-semibold text-neutral-900">{part.title}</span>
+                            {part.body}
+                        </p>
+                    </li>
+                {/each}
+            </ul>
+        </div>
+
+        <div class="rounded-2xl bg-neutral-100/80 p-1.5 ring-1 ring-neutral-200/80 md:p-2" aria-hidden="true">
+            <div class="overflow-hidden rounded-xl bg-white shadow-sm">
+                <div class="flex items-center gap-2 border-b border-neutral-200/80 bg-neutral-50/80 px-4 py-3 text-sm">
+                    <Proval class="size-6 rounded-md" />
+                    <span class="font-semibold text-neutral-900">Proval</span>
+                    <span class="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">bot</span>
+                    <span class="truncate text-neutral-400">commented on !212</span>
+                    <span class="ml-auto shrink-0 text-neutral-400">just now</span>
+                </div>
+                <div
+                    class="max-h-[57rem] space-y-4 overflow-hidden [mask-image:linear-gradient(to_bottom,black_88%,transparent)] px-5 py-5 text-sm leading-6 text-neutral-700 md:px-7 md:py-6">
+                    <p>
+                        The direction is clear. When a tier sells out, the cart is held instead of rolling back the
+                        whole batch, and table permissions and the retry UI move together in one flow.
+                    </p>
+                    <h3 class="border-b border-neutral-200 pb-1.5 text-base font-semibold text-neutral-950">
+                        Overview
+                    </h3>
+                    <h4 class="font-semibold text-neutral-950">Summary</h4>
+                    <p>{@html inlineCode(summaryOverview)}</p>
+                    <h4 class="font-semibold text-neutral-950">Good points</h4>
+                    <ul class="space-y-2.5">
+                        {#each summaryGoodPointList as point (point)}
+                            <li class="flex gap-2">
+                                <span class="shrink-0">🟢</span>
+                                <span>{@html inlineCode(point)}</span>
+                            </li>
+                        {/each}
+                    </ul>
+                    <h3 class="border-b border-neutral-200 pt-2 pb-1.5 text-base font-semibold text-neutral-950">
+                        Main Issues
+                    </h3>
+                    <p class="flex gap-2">
+                        <span class="shrink-0">🚨</span>
+                        <span>{@html inlineCode(summaryMainIssue)}</span>
+                    </p>
+                    <h3 class="border-b border-neutral-200 pt-2 pb-1.5 text-base font-semibold text-neutral-950">
+                        Additional Notes
+                    </h3>
+                    <p>{@html inlineCode(summaryAdditionalNote)}</p>
+                </div>
+            </div>
+        </div>
+    </Container>
+</section>
+
+<section class="border-t border-neutral-100 py-24 md:py-32">
+    <Container wide>
+        <div class="max-w-2xl">
+            <Eyebrow>Beyond Review</Eyebrow>
+            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+                Set it once. It keeps working.
+            </h2>
+            <p class="mt-5 text-base leading-7 text-neutral-600 md:text-lg md:leading-8">
+                Replies, issues and a small dashboard. All driven by repository webhooks.
+            </p>
+        </div>
+
+        <div class="mt-12 grid gap-4 md:gap-6 lg:grid-cols-3">
+            {#each beyondCardList as card (card.id)}
+                <div
+                    class={[
+                        "flex flex-col overflow-hidden rounded-3xl bg-neutral-50 ring-1 ring-neutral-200/80",
+                        card.id === "reply" && "lg:col-span-3 lg:flex-row-reverse",
+                    ]}>
+                    <div
+                        class={[
+                            "relative overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)] px-6 pt-8",
+                            card.id === "reply" ? "h-[32rem] md:px-12 md:pt-10 lg:flex-1 lg:pl-0" : "h-72",
+                        ]}>
+                        <div
+                            class="pointer-events-none absolute -top-24 left-1/2 size-80 -translate-x-1/2 rounded-full bg-primary/15 blur-3xl"
+                            aria-hidden="true">
+                        </div>
+                        <div
+                            class={[
+                                "relative rounded-xl bg-white text-sm shadow-[0_1px_3px_rgba(0,0,0,0.06),0_16px_40px_rgba(0,0,0,0.08)] ring-1 ring-neutral-200/80",
+                                card.id === "reply" && "mx-auto max-w-3xl lg:mx-0",
+                            ]}
+                            aria-hidden="true">
+                            {#if card.id === "reply"}
+                                <div class="grid">
+                                    {#key activeReplyIndex}
+                                        <div
+                                            class="space-y-5 p-5 [grid-area:1/1] md:p-6"
+                                            in:fade={{ duration: 700 }}
+                                            out:fade={{ duration: 700 }}>
+                                            <div class="flex gap-3">
+                                                <span
+                                                    class="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-semibold text-amber-700">
+                                                    M
+                                                </span>
+                                                <div class="min-w-0">
+                                                    <p class="text-xs text-neutral-400">
+                                                        <span class="font-semibold text-neutral-800">mina</span>
+                                                        commented
+                                                    </p>
+                                                    <p class="mt-1 leading-6 text-neutral-700">
+                                                        {@html inlineCode(currentReply.question).replace(
+                                                            "@proval",
+                                                            '<span class="font-medium text-primary">@proval</span>',
+                                                        )}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <div class="flex gap-3 border-t border-neutral-100 pt-5">
+                                                <Proval class="size-8 shrink-0 rounded-md" />
+                                                <div class="min-w-0 space-y-3 leading-6 text-neutral-700">
+                                                    <p class="text-xs text-neutral-400">
+                                                        <span class="font-semibold text-neutral-800">Proval</span>
+                                                        replied
+                                                    </p>
+                                                    {#each currentReply.before as paragraph (paragraph)}
+                                                        <p>{@html inlineCode(paragraph)}</p>
+                                                    {/each}
+                                                    <pre
+                                                        class="overflow-x-auto rounded-lg bg-neutral-950 px-4 py-3 font-mono text-[12px] leading-5 text-neutral-100 md:text-[13px]"><code>{currentReply.code}</code></pre>
+                                                    <p>{@html inlineCode(currentReply.after)}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    {/key}
+                                </div>
+                            {:else if card.id === "issue"}
+                                <div class="p-4">
+                                    <p class="font-semibold text-neutral-900">
+                                        Login fails after password reset <span class="font-normal text-neutral-400">
+                                            #128
+                                        </span>
+                                    </p>
+                                    <div class="mt-2 flex items-center gap-1.5 text-xs">
+                                        <span
+                                            class="rounded-full bg-(--diff-remove) px-2 py-0.5 font-medium text-(--diff-remove-foreground)">
+                                            bug
+                                        </span>
+                                        <span
+                                            class="rounded-full bg-(--primary-muted) px-2 py-0.5 font-medium text-(--primary-text)">
+                                            auth
+                                        </span>
+                                        <span class="text-neutral-400">added by Proval</span>
+                                    </div>
+                                    <div class="mt-4 flex gap-3 border-t border-neutral-100 pt-4">
+                                        <Proval class="size-7 shrink-0 rounded-md" />
+                                        <p class="leading-6 text-neutral-700">
+                                            Pull request !96 changed how reset tokens are hashed, and the login check
+                                            still uses the old format.
+                                        </p>
+                                    </div>
+                                    <div class="mt-3 space-y-1.5 pl-10 text-xs">
+                                        <p class="truncate text-neutral-500">
+                                            <span class="font-medium text-primary">!96</span>
+                                            Hash reset tokens before saving
+                                        </p>
+                                        <p class="truncate text-neutral-500">
+                                            <span class="font-medium text-primary">#121</span>
+                                            Reset link works only once
+                                        </p>
+                                    </div>
+                                </div>
+                            {:else if card.id === "dashboard"}
+                                <div class="divide-y divide-neutral-100">
+                                    <p class="px-4 py-3 text-xs font-semibold text-neutral-500">Recent activity</p>
+                                    {#each activityRowList as row (row.target)}
+                                        <div class="flex items-center gap-3 px-4 py-3">
+                                            <div class="min-w-0 flex-1">
+                                                <p class="truncate font-medium text-neutral-900">{row.target}</p>
+                                                <p class="truncate text-xs text-neutral-400">
+                                                    {row.type} · {row.model}
+                                                </p>
+                                            </div>
+                                            <span
+                                                class={[
+                                                    "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+                                                    row.status === "Completed" &&
+                                                        "bg-(--diff-add) text-(--diff-add-foreground)",
+                                                    row.status === "Started" &&
+                                                        "bg-(--primary-muted) text-(--primary-text)",
+                                                ]}>
+                                                {row.status}
+                                            </span>
+                                        </div>
+                                    {/each}
+                                </div>
+                            {:else}
+                                <div class="space-y-4 p-4">
+                                    <div class="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <p class="text-xs text-neutral-400">Model provider</p>
+                                            <p
+                                                class="mt-1 rounded-lg px-3 py-2 font-medium text-neutral-800 ring-1 ring-neutral-200">
+                                                Local llama.cpp
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p class="text-xs text-neutral-400">Model</p>
+                                            <p
+                                                class="mt-1 truncate rounded-lg px-3 py-2 font-mono text-[13px] text-neutral-800 ring-1 ring-neutral-200">
+                                                Qwen/Qwen3.8-27B
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center justify-between gap-3">
+                                        <span class="text-neutral-700">Review on push</span>
+                                        <span class="flex rounded-lg bg-neutral-100 p-0.5 text-xs">
+                                            <span class="px-2.5 py-1 text-neutral-500">First push</span>
+                                            <span
+                                                class="rounded-md bg-white px-2.5 py-1 font-medium text-neutral-900 shadow-sm">
+                                                Every push
+                                            </span>
+                                        </span>
+                                    </div>
+                                    {#each ["Inline review", "Ignore draft pull requests", "Comment on new issues"] as label (label)}
+                                        <div class="flex items-center justify-between gap-3">
+                                            <span class="text-neutral-700">{label}</span>
+                                            <span
+                                                class="flex h-5 w-9 items-center justify-end rounded-full bg-primary p-0.5">
+                                                <span class="size-4 rounded-full bg-white shadow-sm"></span>
+                                            </span>
+                                        </div>
+                                    {/each}
+                                </div>
+                            {/if}
+                        </div>
+                    </div>
+                    <div
+                        class={[
+                            "px-6 pt-2 pb-7",
+                            card.id === "reply" && "md:px-12 md:pb-9 lg:w-96 lg:shrink-0 lg:self-end",
+                        ]}>
+                        <h3 class="text-lg font-semibold tracking-tight text-neutral-950">{card.title}</h3>
+                        <p class="mt-1.5 text-sm leading-6 text-neutral-500">{card.body}</p>
+                        {#if card.id === "reply"}{/if}
+                    </div>
+                </div>
+            {/each}
+        </div>
     </Container>
 </section>
 
@@ -1145,9 +1341,7 @@
         aria-pressed={active}
         class={[
             "flex w-full shrink-0 items-start gap-2.5 rounded-xl p-3 text-left ring-1 transition-all duration-200",
-            active
-                ? "bg-neutral-50 ring-neutral-200/90"
-                : "bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-neutral-200/90 hover:ring-neutral-300",
+            active ? "bg-white shadow-sm ring-neutral-200" : "ring-transparent hover:bg-white/70",
         ]}>
         <span
             class={["mt-1.5 size-2 shrink-0 rounded-full transition-colors", active ? "bg-primary" : "bg-neutral-300"]}
@@ -1189,21 +1383,21 @@
     </div>
 {/snippet}
 
-<section class="py-20 md:py-28">
+<section class="border-t border-neutral-100 py-24 md:py-32">
     <Container wide>
-        <Eyebrow>How agent works</Eyebrow>
-        <div class="mt-3 grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-12">
-            <h2
-                class="bg-linear-to-r from-neutral-800 to-neutral-950 bg-clip-text pb-[0.15em] text-4xl leading-[1.15] font-semibold tracking-[-0.035em] text-transparent md:text-5xl">
-                How the self-hosted code review agent works.
-            </h2>
-            <p
-                class="bg-linear-to-r from-neutral-500 to-neutral-800 bg-clip-text text-2xl leading-9 font-medium tracking-tight text-transparent lg:text-right">
+        <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+            <div class="max-w-2xl">
+                <Eyebrow>How agent works</Eyebrow>
+                <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+                    How the self-hosted code review agent works.
+                </h2>
+            </div>
+            <p class="max-w-sm text-base leading-7 text-neutral-600 md:text-right">
                 The same flow on every repository event. See how it runs.
             </p>
         </div>
 
-        <Panel class="mt-12">
+        <div class="mt-12 rounded-3xl bg-neutral-50 p-5 ring-1 ring-neutral-200/80 md:p-6">
             <div class="relative grid gap-5 lg:h-96 lg:grid-cols-[auto_1fr] lg:items-stretch">
                 <div class="flex w-full flex-col justify-center gap-2 lg:h-full lg:w-64 lg:shrink-0">
                     {#each reviewModeList as mode (mode.id)}
@@ -1212,7 +1406,7 @@
                 </div>
 
                 <div
-                    class="relative flex min-h-72 items-center justify-center rounded-xl bg-neutral-50/80 p-6 ring-1 ring-neutral-100 md:min-h-80 md:overflow-x-auto md:p-8 lg:h-full lg:min-h-0">
+                    class="relative flex min-h-72 items-center justify-center rounded-xl bg-white p-6 ring-1 ring-neutral-200/80 md:min-h-80 md:overflow-x-auto md:p-8 lg:h-full lg:min-h-0">
                     <div
                         class="pointer-events-none absolute inset-0 rounded-xl opacity-60"
                         style="background-image: radial-gradient(circle at 1px 1px, rgb(0 0 0 / 0.04) 1px, transparent 0); background-size: 20px 20px;"
@@ -1236,47 +1430,86 @@
                     {/key}
                 </div>
             </div>
-        </Panel>
+        </div>
     </Container>
 </section>
 
-<section class="py-20 md:py-28">
+<section class="border-t border-neutral-100 py-24 md:py-32">
+    <Container wide class="grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-16">
+        <div>
+            <Eyebrow>See it in action</Eyebrow>
+            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-[2.75rem]">
+                From push to review, right on your Git host.
+            </h2>
+            <p class="mt-5 text-base leading-7 text-neutral-600">
+                Open a merge request and Proval does the rest. No new tab to check, no bot dashboard to babysit.
+            </p>
+            <ol class="mt-8 space-y-4">
+                {#each ["A plan agent groups the changed files", "Specialist agents review each group in parallel", "A writing agent posts one summary with inline comments"] as step, i (step)}
+                    <li class="flex gap-4">
+                        <span
+                            class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 font-mono text-xs font-semibold text-primary">
+                            {i + 1}
+                        </span>
+                        <span class="pt-0.5 text-sm leading-6 text-neutral-700">{step}</span>
+                    </li>
+                {/each}
+            </ol>
+        </div>
+        <div class="rounded-2xl bg-neutral-100/80 p-1.5 ring-1 ring-neutral-200/80 md:p-2">
+            <video
+                src="/demo.mp4"
+                poster="/inline-review.png"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="metadata"
+                class="aspect-video w-full rounded-xl object-cover shadow-sm"
+                aria-label="Proval product demo: reviewing a merge request end to end">
+            </video>
+        </div>
+    </Container>
+</section>
+
+<section class="border-t border-neutral-100 py-24 md:py-32">
     <Container wide>
-        <Eyebrow>Why Proval</Eyebrow>
-        <h2
-            class="mt-3 max-w-3xl bg-linear-to-r from-neutral-800 to-neutral-950 bg-clip-text pb-[0.15em] text-4xl leading-[1.15] font-semibold tracking-[-0.035em] text-transparent md:text-5xl">
-            Privacy-first AI code review your team controls.
-        </h2>
-        <ul class="mt-12 grid gap-6 sm:grid-cols-2">
+        <div class="max-w-2xl">
+            <Eyebrow>Why Proval</Eyebrow>
+            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+                Privacy-first AI code review your team controls.
+            </h2>
+        </div>
+        <ul class="mt-12 grid gap-4 sm:grid-cols-2 md:gap-6">
             {#each BENEFITS as benefit (benefit.title)}
-                <li class="rounded-2xl border border-neutral-200/80 bg-neutral-50/60 px-6 py-6">
+                <li class="rounded-3xl bg-neutral-50 px-6 py-6 ring-1 ring-neutral-200/80 md:px-8 md:py-7">
                     <h3 class="text-lg font-semibold tracking-tight text-neutral-950">{benefit.title}</h3>
-                    <p class="mt-2 text-sm leading-6 text-neutral-600">{benefit.body}</p>
+                    <p class="mt-1.5 text-sm leading-6 text-neutral-500">{benefit.body}</p>
                 </li>
             {/each}
         </ul>
     </Container>
 </section>
 
-<section class="py-20 md:py-28" aria-labelledby="faq-heading">
+<section class="border-t border-neutral-100 py-24 md:py-32" aria-labelledby="faq-heading">
     <Container>
         <Eyebrow>FAQ</Eyebrow>
         <h2
             id="faq-heading"
-            class="mt-3 bg-linear-to-r from-neutral-800 to-neutral-950 bg-clip-text pb-[0.15em] text-4xl leading-[1.15] font-semibold tracking-[-0.035em] text-transparent md:text-5xl">
+            class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
             A few practical answers.
         </h2>
 
-        <Panel class="mt-10 !p-0">
+        <div class="mt-10 rounded-3xl bg-neutral-50 ring-1 ring-neutral-200/80">
             <div class="divide-y divide-neutral-200/80">
                 {#each faqs as faq (faq.question)}
-                    <div class="px-5 py-6 md:px-6">
+                    <div class="px-6 py-6 md:px-8">
                         <h3 class="font-semibold tracking-tight text-neutral-950">{faq.question}</h3>
-                        <p class="mt-2 text-sm leading-6 font-medium text-neutral-500">{faq.answer}</p>
+                        <p class="mt-1.5 text-sm leading-6 text-neutral-500">{faq.answer}</p>
                     </div>
                 {/each}
             </div>
-        </Panel>
+        </div>
     </Container>
 </section>
 
