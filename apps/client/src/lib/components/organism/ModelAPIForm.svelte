@@ -28,6 +28,7 @@
             | "timeoutSecond"
             | "requestConcurrency"
             | "activityConcurrency"
+            | "reviewUnitCap"
             | "earlyLimitFiveHourPercent"
             | "earlyLimitWeeklyPercent"
             | "earlyLimitMonthlyPercent"
@@ -47,6 +48,7 @@
     let activityConcurrency = $state(
         initialData?.activityConcurrency == null ? "" : String(initialData.activityConcurrency),
     );
+    let reviewUnitCap = $state(initialData?.reviewUnitCap == null ? "" : String(initialData.reviewUnitCap));
     let earlyLimitFiveHourPercent = $state(
         initialData?.earlyLimitFiveHourPercent == null ? "" : String(initialData.earlyLimitFiveHourPercent),
     );
@@ -100,6 +102,12 @@
             await openAlert("Activity concurrency must be an integer of at least 1, or empty for no limit");
             return;
         }
+        const reviewUnitCapText = reviewUnitCap.trim();
+        const reviewUnitCapValue = reviewUnitCapText === "" ? null : Number(reviewUnitCapText);
+        if (reviewUnitCapValue !== null && (!Number.isInteger(reviewUnitCapValue) || reviewUnitCapValue < 1)) {
+            await openAlert("Review unit cap must be an integer of at least 1, or empty for no cap");
+            return;
+        }
         const [earlyLimitFiveHourPercentValue, earlyLimitWeeklyPercentValue, earlyLimitMonthlyPercentValue] = [
             earlyLimitFiveHourPercent,
             earlyLimitWeeklyPercent,
@@ -130,6 +138,7 @@
                 timeoutSecond: timeout,
                 requestConcurrency: requestConcurrencyValue,
                 activityConcurrency: activityConcurrencyValue,
+                reviewUnitCap: reviewUnitCapValue,
                 earlyLimitFiveHourPercent: earlyLimitFiveHourPercentValue,
                 earlyLimitWeeklyPercent: earlyLimitWeeklyPercentValue,
                 earlyLimitMonthlyPercent: earlyLimitMonthlyPercentValue,
@@ -155,6 +164,7 @@
                 timeoutSecond: timeout,
                 requestConcurrency: requestConcurrencyValue,
                 activityConcurrency: activityConcurrencyValue,
+                reviewUnitCap: reviewUnitCapValue,
                 earlyLimitFiveHourPercent: earlyLimitFiveHourPercentValue,
                 earlyLimitWeeklyPercent: earlyLimitWeeklyPercentValue,
                 earlyLimitMonthlyPercent: earlyLimitMonthlyPercentValue,
@@ -347,6 +357,14 @@
             description="Maximum activities running at once for this provider. Others wait. Empty means no limit.">
             {#snippet children({ id })}
                 <InputText {id} placeholder="Leave empty for unlimited" bind:value={activityConcurrency} numeric />
+            {/snippet}
+        </FormField>
+
+        <FormField
+            label="Review unit cap"
+            description="Most review units one pull request review may plan. Lower it when a wide change runs out of steps. Empty lets the planner decide.">
+            {#snippet children({ id })}
+                <InputText {id} placeholder="Leave empty for no cap" bind:value={reviewUnitCap} numeric />
             {/snippet}
         </FormField>
     </Card>

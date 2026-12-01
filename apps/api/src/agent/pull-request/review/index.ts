@@ -10,6 +10,7 @@ import { runReviewWritingAgent, truncatePriorSummary } from "./writing.service.j
 import { buildFollowUpThreadContext, buildPushScopeContext } from "./follow-up.context.js";
 import { logAgent, logAgentError } from "../../../util/log.js";
 import { ActivityService } from "../../../api/activity/activity.service.js";
+import { triagePullRequestReview } from "../triage/triage.service.js";
 
 async function loadPriorBotSummary(
     provider: Parameters<PullRequestReview>[0]["provider"],
@@ -44,6 +45,9 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         activityId,
         isFollowUpReview = false,
         previousHeadSha = null,
+        previousStartSha = null,
+        triageEnabled = false,
+        reviewUnitCap = null,
         onEvent,
     } = params;
     const emit = (event: ReviewMeasureEvent) => onEvent?.(event);
@@ -57,7 +61,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         const version = await provider.fetchPullRequestVersion(prIid);
         const { baseSha, headSha, startSha } = version;
         logAgent(activityId, `version ready head=${headSha.slice(0, 12)}…`, label);
-        await activityService.recordPullRequestHead(activityId, headSha);
+        await activityService.recordPullRequestVersion(activityId, headSha, startSha);
 
         await workspace.loadFromPullRequest({
             prIid,
@@ -66,7 +70,39 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             startSha,
             baseSha,
             previousSha: previousHeadSha,
+            previousStartSha,
         });
+
+        const triage = await triagePullRequestReview({
+            workspace,
+            startSha,
+            headSha,
+            previous: previousHeadSha ? { headSha: previousHeadSha, startSha: previousStartSha } : null,
+            title: detail.title,
+            author: detail.author,
+            enabled: triageEnabled,
+            reviewUnitCap,
+        });
+        if (triage.deltaError) {
+            logAgent(activityId, `triage compares the whole pull request because ${triage.deltaError}`, label);
+        }
+        const { record } = triage;
+        logAgent(
+            activityId,
+            `triage ${record.depth} (${record.rule}): ${record.reason}, ${record.evidence.fileCount} files, ${record.evidence.lineCount} lines${triageEnabled ? "" : ", not applied because triage is off"}`,
+            label,
+        );
+        if (triage.depth === "skip") {
+            emit({ type: "phase-end", phase: "setup" });
+            return {
+                inputToken: 0,
+                outputToken: 0,
+                cachedInputToken: 0,
+                reviewUnitList: [],
+                skippedFileList: [],
+                subAgentList: [],
+            };
+        }
 
         let usePushScope = false;
         let pushScopePrompt: string | null = null;
@@ -130,6 +166,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             userPrompt,
             agentInstructionPrompt,
             emitLoop("plan"),
+            triage.unitBudget,
         );
         emit({ type: "phase-end", phase: "plan" });
         emit({ type: "phase-start", phase: "sub" });

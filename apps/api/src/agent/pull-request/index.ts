@@ -23,6 +23,12 @@ type PullRequestReviewParams = {
     isFollowUpReview?: boolean;
     /** Head SHA of the last completed Proval review on this PR (follow-up compare base). */
     previousHeadSha?: string | null;
+    /** Start SHA of that review, so triage can compare a rebased branch. Null for reviews before it was recorded. */
+    previousStartSha?: string | null;
+    /** Whether triage may change the review depth or skip it. It always runs and logs either way. */
+    triageEnabled?: boolean;
+    /** Model provider cap on review units. Null leaves it to the planner. */
+    reviewUnitCap?: number | null;
     /** Optional diagnostic event sink. Production calls omit it and keep their behavior. */
     onEvent?: (event: ReviewMeasureEvent) => void;
 };
