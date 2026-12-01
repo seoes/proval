@@ -83,6 +83,8 @@ export const modelProviderTable = sqliteTable("model_provider", {
     timeoutSecond: integer().notNull().default(600),
     requestConcurrency: integer("request_concurrency"),
     activityConcurrency: integer("activity_concurrency"),
+    // Most review units one review may plan. Null leaves it to the planner.
+    reviewUnitCap: integer("review_unit_cap"),
     earlyLimitFiveHourPercent: integer("early_limit_five_hour_percent"),
     earlyLimitWeeklyPercent: integer("early_limit_weekly_percent"),
     earlyLimitMonthlyPercent: integer("early_limit_monthly_percent"),
@@ -191,6 +193,8 @@ export const repositoryTable = sqliteTable(
             .notNull()
             .default("continue"),
         prIgnoreDraft: integer({ mode: "boolean" }).notNull().default(true),
+        // Triage always runs and logs its outcome. Only when this is on does it change the review depth or skip it.
+        prTriageEnabled: integer({ mode: "boolean" }).notNull().default(false),
         prAllowedTargetBranchList: text({ mode: "json" }).$type<string[]>().notNull().default([]),
         userPrompt: text(),
 
@@ -251,6 +255,8 @@ export const activityTable = sqliteTable(
         targetCommentId: integer(),
         targetInlineReviewId: text(),
         headSha: text(),
+        // Merge base of the head with the target branch, so a rebased branch can be compared to the last review.
+        startSha: text(),
         inputToken: integer(),
         cachedInputToken: integer(),
         outputToken: integer(),

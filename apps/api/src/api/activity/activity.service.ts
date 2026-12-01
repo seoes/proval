@@ -543,8 +543,15 @@ export class ActivityService {
     }
 
     public async findLastReviewedHeadSha(repositoryId: number, targetIid: number): Promise<string | null> {
+        return (await this.findLastReviewedPullRequest(repositoryId, targetIid))?.headSha ?? null;
+    }
+
+    public async findLastReviewedPullRequest(
+        repositoryId: number,
+        targetIid: number,
+    ): Promise<{ headSha: string; startSha: string | null } | null> {
         const rows = await db
-            .select({ headSha: activityTable.headSha })
+            .select({ headSha: activityTable.headSha, startSha: activityTable.startSha })
             .from(activityTable)
             .where(
                 and(
@@ -557,7 +564,7 @@ export class ActivityService {
             )
             .orderBy(desc(activityTable.completedAt), desc(activityTable.id))
             .limit(1);
-        return rows[0]?.headSha ?? null;
+        return rows[0]?.headSha ? { headSha: rows[0].headSha, startSha: rows[0].startSha } : null;
     }
 
     public async hasCompletedPullRequestReview(repositoryId: number, targetIid: number): Promise<boolean> {
@@ -614,11 +621,11 @@ export class ActivityService {
         return openActivityCount.total > 0;
     }
 
-    public async recordPullRequestHead(id: number, pullRequestHeadSha: string): Promise<void> {
+    public async recordPullRequestVersion(id: number, pullRequestHeadSha: string, startSha: string): Promise<void> {
         if (id <= 0) return;
         const activity = await this.findById(id);
         if (activity?.repositoryId == null) return;
-        await db.update(activityTable).set({ headSha: pullRequestHeadSha }).where(eq(activityTable.id, id));
+        await db.update(activityTable).set({ headSha: pullRequestHeadSha, startSha }).where(eq(activityTable.id, id));
         await db
             .update(activityTable)
             .set({
@@ -855,7 +862,8 @@ export class ActivityService {
             const llmSender = createModelProviderSender(modelProvider, activity.modelName, activity.reasoningEffort);
 
             if (activity.type === "pr_review") {
-                const previousHeadSha = await this.findLastReviewedHeadSha(activity.repositoryId, activity.targetIid);
+                const previous = await this.findLastReviewedPullRequest(activity.repositoryId, activity.targetIid);
+                const previousHeadSha = previous?.headSha ?? null;
                 if (previousHeadSha && previousHeadSha === activity.headSha) {
                     await this.appendLog(id, {
                         type: "common",
@@ -879,6 +887,9 @@ export class ActivityService {
                         activityId,
                         isFollowUpReview: previousHeadSha != null,
                         previousHeadSha,
+                        previousStartSha: previous?.startSha ?? null,
+                        triageEnabled: repository.prTriageEnabled,
+                        reviewUnitCap: modelProvider.reviewUnitCap,
                     }),
                 );
                 return;

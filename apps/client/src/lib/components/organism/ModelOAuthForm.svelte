@@ -19,7 +19,7 @@
         modelProviderId?: number;
         initialData?: Pick<
             ModelProviderResponse,
-            "label" | "timeoutSecond" | "requestConcurrency" | "activityConcurrency" | "oauthStatus"
+            "label" | "timeoutSecond" | "requestConcurrency" | "activityConcurrency" | "reviewUnitCap" | "oauthStatus"
         >;
         border?: boolean;
     }
@@ -36,6 +36,7 @@
     let activityConcurrency = $state(
         initialData?.activityConcurrency == null ? "" : String(initialData.activityConcurrency),
     );
+    let reviewUnitCap = $state(initialData?.reviewUnitCap == null ? "" : String(initialData.reviewUnitCap));
     let testModalOpen = $state(false);
     let testModelNameDraft = $state("");
     let testResult = $state<{ success: boolean; message: string } | null>(null);
@@ -70,6 +71,7 @@
         timeoutSecond = String(attempt.timeoutSecond);
         requestConcurrency = attempt.requestConcurrency == null ? "" : String(attempt.requestConcurrency);
         activityConcurrency = attempt.activityConcurrency == null ? "" : String(attempt.activityConcurrency);
+        reviewUnitCap = attempt.reviewUnitCap == null ? "" : String(attempt.reviewUnitCap);
         if (attempt.status === "authorized") {
             rememberAttempt(null);
             await goto("/model-provider", { invalidateAll: true });
@@ -143,6 +145,12 @@
             await openAlert("Activity concurrency must be an integer of at least 1, or empty for no limit");
             return;
         }
+        const reviewUnitCapText = reviewUnitCap.trim();
+        const reviewUnitCapValue = reviewUnitCapText === "" ? null : Number(reviewUnitCapText);
+        if (reviewUnitCapValue !== null && (!Number.isInteger(reviewUnitCapValue) || reviewUnitCapValue < 1)) {
+            await openAlert("Review unit cap must be an integer of at least 1, or empty for no cap");
+            return;
+        }
         oauthLoading = true;
         oauthVersion++;
         clearTimeout(oauthTimer);
@@ -158,6 +166,7 @@
                     timeoutSecond: timeout,
                     requestConcurrency: requestConcurrencyValue,
                     activityConcurrency: activityConcurrencyValue,
+                    reviewUnitCap: reviewUnitCapValue,
                     modelProviderId,
                 }),
             });
@@ -256,6 +265,12 @@
             await openAlert("Activity concurrency must be an integer of at least 1, or empty for no limit");
             return;
         }
+        const reviewUnitCapText = reviewUnitCap.trim();
+        const reviewUnitCapValue = reviewUnitCapText === "" ? null : Number(reviewUnitCapText);
+        if (reviewUnitCapValue !== null && (!Number.isInteger(reviewUnitCapValue) || reviewUnitCapValue < 1)) {
+            await openAlert("Review unit cap must be an integer of at least 1, or empty for no cap");
+            return;
+        }
         const confirm = await openConfirm("Update this model provider?");
         if (!confirm) return;
         const res = await fetchApi(`/model-provider/${modelProviderId}`, {
@@ -266,6 +281,7 @@
                 timeoutSecond: timeout,
                 requestConcurrency: requestConcurrencyValue,
                 activityConcurrency: activityConcurrencyValue,
+                reviewUnitCap: reviewUnitCapValue,
             }),
         });
         if (!res.ok) {
@@ -367,6 +383,19 @@
                     {id}
                     placeholder="Leave empty for unlimited"
                     bind:value={activityConcurrency}
+                    disabled={oauthLocked}
+                    numeric />
+            {/snippet}
+        </FormField>
+
+        <FormField
+            label="Review unit cap"
+            description="Most review units one pull request review may plan. Lower it when a wide change runs out of steps. Empty lets the planner decide.">
+            {#snippet children({ id })}
+                <InputText
+                    {id}
+                    placeholder="Leave empty for no cap"
+                    bind:value={reviewUnitCap}
                     disabled={oauthLocked}
                     numeric />
             {/snippet}

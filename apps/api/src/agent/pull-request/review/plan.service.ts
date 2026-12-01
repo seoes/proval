@@ -35,6 +35,7 @@ export async function runReviewPlanAgent(
     userPrompt: string | null = null,
     agentInstructionPrompt = "",
     onEvent?: (event: AgentLoopEvent) => void,
+    unitBudget: number | null = null,
 ): Promise<ActivityTokenUsage & { reviewUnitList: ReviewUnit[]; skippedFileList: SkippedFile[] }> {
     const reviewUnitList: ReviewUnit[] = [];
     const skippedFileList: SkippedFile[] = [];
@@ -44,6 +45,9 @@ export async function runReviewPlanAgent(
         isFollowUpReview ? FOLLOW_UP_PLAN_HINT : null,
         usePushScope ? FOLLOW_UP_PUSH_PLAN_HINT : null,
         FILE_COVERAGE_RULE,
+        unitBudget === null
+            ? null
+            : `# Unit budget\n\nGroup the changed files into at most ${unitBudget} review unit(s). Merge related files into one unit rather than dropping any. Every changed path must still be covered or explicitly skipped.`,
         agentInstructionPrompt,
         generateUserPrompt(PR_REVIEW_PLAN_USER_PROMPT_HEADER, userPrompt),
     ]
@@ -63,7 +67,7 @@ export async function runReviewPlanAgent(
         isFollowUpReview ? getPullRequestCommentTool(provider, prIid) : null,
         isFollowUpReview ? getPullRequestInlineReviewListTool(provider, prIid) : null,
         isFollowUpReview ? getPullRequestInlineReviewCommentTool(provider, prIid) : null,
-        appendReviewUnitTool(reviewUnitList),
+        appendReviewUnitTool(reviewUnitList, unitBudget),
         skipFileTool(skippedFileList),
     ];
 

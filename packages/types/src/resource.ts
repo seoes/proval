@@ -27,6 +27,7 @@ export type ModelProviderResponse = Pick<
     | "timeoutSecond"
     | "requestConcurrency"
     | "activityConcurrency"
+    | "reviewUnitCap"
     | "earlyLimitFiveHourPercent"
     | "earlyLimitWeeklyPercent"
     | "earlyLimitMonthlyPercent"
@@ -42,6 +43,7 @@ export type ModelProviderCreateInput = Pick<ModelProvider, "provider" | "label" 
     timeoutSecond?: number;
     requestConcurrency?: number | null;
     activityConcurrency?: number | null;
+    reviewUnitCap?: number | null;
     earlyLimitFiveHourPercent?: number | null;
     earlyLimitWeeklyPercent?: number | null;
     earlyLimitMonthlyPercent?: number | null;
@@ -51,6 +53,7 @@ export type OAuthAttemptInput = Pick<ModelProvider, "label" | "timeoutSecond"> &
     modelProviderId?: number;
     requestConcurrency?: number | null;
     activityConcurrency?: number | null;
+    reviewUnitCap?: number | null;
 };
 export type OAuthAttemptResponse = {
     id: string;
@@ -58,6 +61,7 @@ export type OAuthAttemptResponse = {
     timeoutSecond: number;
     requestConcurrency: number | null;
     activityConcurrency: number | null;
+    reviewUnitCap: number | null;
     status: "pending" | "authorized" | "denied" | "expired" | "cancelled" | "failed";
     userCode: string;
     verificationUri: string;
@@ -96,6 +100,7 @@ export type ModelProviderUpdateInput = Partial<
         | "timeoutSecond"
         | "requestConcurrency"
         | "activityConcurrency"
+        | "reviewUnitCap"
         | "earlyLimitFiveHourPercent"
         | "earlyLimitWeeklyPercent"
         | "earlyLimitMonthlyPercent"

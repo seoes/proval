@@ -12,6 +12,7 @@ const oauthAttemptSchema = z
         timeoutSecond: z.number().int().min(10).max(7200),
         requestConcurrency: z.number().int().min(1).nullable().optional(),
         activityConcurrency: z.number().int().min(1).nullable().optional(),
+        reviewUnitCap: z.number().int().min(1).nullable().optional(),
         modelProviderId: z.number().int().positive().optional(),
     })
     .strict();
@@ -178,6 +179,7 @@ export class OAuthService {
                     timeoutSecond: attemptInput.timeoutSecond,
                     requestConcurrency: attemptInput.requestConcurrency ?? null,
                     activityConcurrency: attemptInput.activityConcurrency ?? null,
+                    reviewUnitCap: attemptInput.reviewUnitCap ?? null,
                     verificationUri: verificationUri.href,
                     expiresAt: Date.now() + expiresIn * 1000,
                 },
@@ -329,6 +331,7 @@ export class OAuthService {
                                 timeoutSecond: attempt.input.timeoutSecond,
                                 requestConcurrency: attempt.input.requestConcurrency ?? null,
                                 activityConcurrency: attempt.input.activityConcurrency ?? null,
+                                reviewUnitCap: attempt.input.reviewUnitCap ?? null,
                                 provider: "openai_responses",
                                 baseUrl,
                                 authMethod,

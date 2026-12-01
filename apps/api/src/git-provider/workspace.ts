@@ -157,6 +157,7 @@ export class Workspace {
         startSha: string;
         baseSha: string;
         previousSha?: string | null;
+        previousStartSha?: string | null;
     }): Promise<void> {
         if (!this.rootDir) {
             await this.init();
@@ -178,11 +179,12 @@ export class Workspace {
                     throw error;
                 }
             }
-            if (input.previousSha) {
+            for (const sha of [input.previousSha, input.previousStartSha]) {
+                if (!sha) continue;
                 try {
-                    await this.fetch(input.previousSha);
+                    await this.fetch(sha);
                 } catch (error) {
-                    logError(`Failed to fetch previousSha ${input.previousSha}`, error);
+                    logError(`Failed to fetch previous commit ${sha}`, error);
                 }
             }
         }
@@ -537,6 +539,17 @@ export class Workspace {
                 ? "Changed file not found in pull request: "
                 : "Changed file not found in base compare: ",
         );
+    }
+
+    /** Per file diffs between two fetched commits. */
+    public async diffBetween(fromSha: string, toSha: string): Promise<GitDiff[]> {
+        this.isWorkspaceLoaded();
+        const fileList = await this.loadChangedFileList(fromSha, toSha);
+        const diffList: GitDiff[] = [];
+        for (const file of fileList) {
+            diffList.push(await this.loadFileDiff(fromSha, toSha, file.newPath, [file], ""));
+        }
+        return diffList;
     }
 
     public async pushChangedFileList(): Promise<GitChangedFile[]> {
