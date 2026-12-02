@@ -451,18 +451,15 @@ const isThisMonth = createdAt >= monthStart;`,
     jsonLd={homeJsonLd} />
 
 <section
-    class="relative isolate -mt-15 overflow-hidden bg-linear-to-br from-(--primary) to-(--primary-text) text-white">
-    <div
-        class="pointer-events-none absolute -top-48 -right-40 -z-10 size-[44rem] rounded-full bg-white/25 blur-3xl"
-        aria-hidden="true">
-    </div>
+    class="relative -mt-15 overflow-hidden bg-linear-to-br from-(--primary) to-(--primary-text) md:bg-[image:radial-gradient(circle_at_calc(100%_-_12rem)_calc(100%_-_10rem),rgb(255_255_255/0.25)_16rem,transparent_27rem),linear-gradient(to_bottom_right_in_oklab,var(--primary),var(--primary-text))] text-white">
     <Container
         wide
         class="grid items-center gap-14 pt-32 pb-20 md:pt-40 md:pb-28 lg:min-h-[46rem] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-10">
         <div>
-            <Eyebrow class="text-white/70">Your Code, Your Model</Eyebrow>
+            <Eyebrow class="text-white/70">Bring your llm you trust</Eyebrow>
             <h1 class="mt-5 text-4xl leading-[1.05] font-semibold tracking-[-0.05em] md:text-6xl">
-                Self-hosted Code Review Agent <span class="text-white/60">on your infrastructure</span>
+                Code Review Agent
+                <span class="text-white/60">with any Model</span>
             </h1>
             <p class="mt-6 max-w-xl text-base leading-7 text-white/80 md:text-lg md:leading-8">
                 Proval reviews pull requests on GitHub, GitLab and Forgejo, replies in threads and comments on issues.
@@ -485,6 +482,14 @@ const isThisMonth = createdAt >= monthStart;`,
                     Read the docs
                 </a>
             </div>
+
+            <p
+                class="mt-12 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm font-semibold tracking-tight text-white/90">
+                Works with
+                <span class="inline-flex items-center gap-1"><GitHub class="size-4" />GitHub</span>
+                <span class="inline-flex items-center gap-1"><GitLab class="size-4" />GitLab</span>
+                <span class="inline-flex items-center gap-1"><Forgejo class="size-4" />Forgejo</span>
+            </p>
         </div>
 
         <ul
@@ -538,7 +543,7 @@ const isThisMonth = createdAt >= monthStart;`,
 <section class="pt-20 pb-24 md:pt-24 md:pb-32">
     <Container wide class="grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-16">
         <div>
-            <h2 class="text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-[2.75rem]">
+            <h2 class="text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-700 md:text-[2.75rem]">
                 From a single server to your cluster.
             </h2>
             <p class="mt-5 text-base leading-7 text-neutral-600">
@@ -596,7 +601,7 @@ const isThisMonth = createdAt >= monthStart;`,
         <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
             <div class="max-w-2xl">
                 <Eyebrow>Integration</Eyebrow>
-                <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+                <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-700 md:text-5xl">
                     Connect GitLab, Forgejo, or GitHub you already run.
                 </h2>
             </div>
@@ -899,7 +904,7 @@ const isThisMonth = createdAt >= monthStart;`,
         <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
             <div class="max-w-2xl">
                 <Eyebrow>Review</Eyebrow>
-                <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+                <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-700 md:text-5xl">
                     Findings land on the exact line.
                 </h2>
             </div>
@@ -1016,7 +1021,7 @@ const isThisMonth = createdAt >= monthStart;`,
     <Container wide class="grid gap-12 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-16">
         <div class="lg:order-last">
             <Eyebrow>Summary</Eyebrow>
-            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-[2.75rem]">
+            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-700 md:text-[2.75rem]">
                 Not just what is wrong.
             </h2>
             <p class="mt-5 text-base leading-7 text-neutral-600">
@@ -1086,7 +1091,7 @@ const isThisMonth = createdAt >= monthStart;`,
     <Container wide>
         <div class="max-w-2xl">
             <Eyebrow>Beyond Review</Eyebrow>
-            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-700 md:text-5xl">
                 Set it once. It keeps working.
             </h2>
             <p class="mt-5 text-base leading-7 text-neutral-600 md:text-lg md:leading-8">
@@ -1117,7 +1122,7 @@ const isThisMonth = createdAt >= monthStart;`,
                             ]}
                             aria-hidden="true">
                             {#if card.id === "reply"}
-                                <div class="grid">
+                                <div class="grid grid-cols-1">
                                     {#key activeReplyIndex}
                                         <div
                                             class="space-y-5 p-5 [grid-area:1/1] md:p-6"
@@ -1388,7 +1393,7 @@ const isThisMonth = createdAt >= monthStart;`,
         <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
             <div class="max-w-2xl">
                 <Eyebrow>How agent works</Eyebrow>
-                <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+                <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-700 md:text-5xl">
                     How the self-hosted code review agent works.
                 </h2>
             </div>
@@ -1438,7 +1443,7 @@ const isThisMonth = createdAt >= monthStart;`,
     <Container wide class="grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center lg:gap-16">
         <div>
             <Eyebrow>See it in action</Eyebrow>
-            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-[2.75rem]">
+            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-700 md:text-[2.75rem]">
                 From push to review, right on your Git host.
             </h2>
             <p class="mt-5 text-base leading-7 text-neutral-600">
@@ -1476,7 +1481,7 @@ const isThisMonth = createdAt >= monthStart;`,
     <Container wide>
         <div class="max-w-2xl">
             <Eyebrow>Why Proval</Eyebrow>
-            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+            <h2 class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-700 md:text-5xl">
                 Privacy-first AI code review your team controls.
             </h2>
         </div>
@@ -1496,7 +1501,7 @@ const isThisMonth = createdAt >= monthStart;`,
         <Eyebrow>FAQ</Eyebrow>
         <h2
             id="faq-heading"
-            class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-950 md:text-5xl">
+            class="mt-4 text-3xl leading-[1.1] font-semibold tracking-[-0.04em] text-neutral-700 md:text-5xl">
             A few practical answers.
         </h2>
 
