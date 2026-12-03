@@ -8,7 +8,6 @@
     import FormField from "$lib/components/molecule/FormField.svelte";
     import Select from "$lib/components/atom/Select.svelte";
     import Radio from "$lib/components/atom/Radio.svelte";
-    import SimpleSelectCard from "$lib/components/atom/SimpleSelectCard.svelte";
     import FieldTitle from "$lib/components/atom/FieldTitle.svelte";
     import Description from "$lib/components/atom/Description.svelte";
     import fetchApi from "$lib/utils";
@@ -89,14 +88,16 @@
         accessLevelOptionList.filter((option) => item.provider !== "forgejo" || !option.hideOnForgejo),
     );
 
+    const sectionTitleClass = "ml-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase";
+
     const reviewPushOptionList: { value: PrReviewOnPush; label: string; description: string }[] = [
         { value: "off", label: "Off", description: "Never start a review on push" },
         {
             value: "on_first_push",
-            label: "First push only",
-            description: "Review once when the first meaningful push or ready transition arrives",
+            label: "First push",
+            description: "Review only the first push",
         },
-        { value: "on_every_push", label: "Every push", description: "Review on each push" },
+        { value: "on_every_push", label: "Every push", description: "Review every new push" },
     ];
 
     const reviewOnCloseOptionList: { value: PrReviewOnClose; label: string; description: string }[] = [
@@ -424,95 +425,125 @@
 
             <Card spaceY>
                 <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-base font-medium text-foreground">Pull request</h3>
+                    <div>
+                        <h3 class="text-base font-medium text-foreground">Pull request</h3>
+                        <Description class="mb-0">Turns every pull request feature on or off</Description>
+                    </div>
                     <ToggleSwitch bind:checked={prEnabled} />
                 </div>
-                <div class="space-y-6 {!prEnabled ? 'pointer-events-none opacity-40' : ''}">
-                    <div class="space-y-4">
-                        <FieldTitle class="ml-1">Review</FieldTitle>
-                        <FormField
-                            label="Automatic review"
-                            description="When a push starts a pull request review"
-                            linkLabelToControl={false}
-                            upper>
-                            {#snippet children({ id: groupId })}
-                                <div class="flex flex-col gap-2" id={groupId} role="group">
-                                    {#each reviewPushOptionList as option}
-                                        <SimpleSelectCard
-                                            label={option.label}
-                                            description={option.description}
-                                            selected={prReviewOnPush === option.value}
-                                            onclick={() => (prReviewOnPush = option.value)} />
+                <div class="space-y-10" class:opacity-40={!prEnabled} inert={!prEnabled}>
+                    <div class="space-y-6">
+                        <p class={sectionTitleClass}>Review</p>
+                        <div class="ml-3 space-y-8 border-l border-border pl-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <FieldTitle>Auto Review</FieldTitle>
+                                    <Description class="mb-0">
+                                        {reviewPushOptionList.find((o) => o.value === prReviewOnPush)?.description}
+                                    </Description>
+                                </div>
+                                <div class="inline-flex rounded-lg border border-border bg-card p-0.5" role="group">
+                                    {#each reviewPushOptionList as o (o.value)}
+                                        <button
+                                            type="button"
+                                            class="cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors {prReviewOnPush ===
+                                            o.value
+                                                ? 'bg-primary text-primary-foreground'
+                                                : 'text-muted-foreground hover:text-foreground'}"
+                                            aria-pressed={prReviewOnPush === o.value}
+                                            onclick={() => (prReviewOnPush = o.value)}>
+                                            {o.label}
+                                        </button>
                                     {/each}
                                 </div>
-                            {/snippet}
-                        </FormField>
-                        <div class="flex items-center justify-between gap-2">
-                            <div>
-                                <FieldTitle class="ml-1">Review on trigger word</FieldTitle>
-                                <Description class="ml-1">
-                                    Comment <code class="rounded bg-muted px-1 py-0.5 text-xs">
-                                        @&lt;bot&gt; review
-                                    </code>
-                                    on a pull request to start a review.
-                                    {#if item.provider === "gitlab"}
-                                        <br />
-                                        Typing @Proval also finds the bot in GitLab autocomplete.
-                                    {/if}
-                                </Description>
-                            </div>
-                            <ToggleSwitch bind:checked={prReviewOnTrigger} disabled={!prEnabled} />
-                        </div>
-                        {#if reviewOff}
-                            <p class="ml-1 text-sm text-warning">Reviews will never run with both options off.</p>
-                        {/if}
-                        <div class="space-y-4 {reviewOff ? 'pointer-events-none opacity-40' : ''}">
-                            <FormField
-                                label="When a pull request is merged or closed"
-                                description="What happens to a review that is still running"
-                                linkLabelToControl={false}
-                                upper>
-                                {#snippet children({ id: groupId })}
-                                    <div class="flex flex-col gap-2" id={groupId} role="group">
-                                        {#each reviewOnCloseOptionList as option}
-                                            <SimpleSelectCard
-                                                label={option.label}
-                                                description={option.description}
-                                                selected={prReviewOnClose === option.value}
-                                                onclick={() => (prReviewOnClose = option.value)} />
-                                        {/each}
-                                    </div>
-                                {/snippet}
-                            </FormField>
-                            <div class="flex items-center justify-between gap-2">
-                                <FieldTitle class="ml-1">Inline review</FieldTitle>
-                                <ToggleSwitch bind:checked={prInlineReview} disabled={!prEnabled || reviewOff} />
                             </div>
                             <div class="flex items-center justify-between gap-2">
-                                <FieldTitle class="ml-1">Ignore draft pull requests</FieldTitle>
-                                <ToggleSwitch bind:checked={prIgnoreDraft} disabled={!prEnabled || reviewOff} />
+                                <div>
+                                    <FieldTitle>Review on trigger word</FieldTitle>
+                                    <Description class="mb-0">
+                                        Comment <code class="rounded bg-muted px-1 py-0.5 text-xs">
+                                            @&lt;bot&gt; review
+                                        </code>
+                                        on a pull request to start a review
+                                        {#if item.provider === "gitlab"}
+                                            <br />
+                                            Typing @Proval also finds the bot in GitLab autocomplete
+                                        {/if}
+                                    </Description>
+                                </div>
+                                <ToggleSwitch bind:checked={prReviewOnTrigger} />
+                            </div>
+                            {#if reviewOff}
+                                <p class="text-sm text-warning">Reviews will never run with both options off</p>
+                            {/if}
+                            <div
+                                class="flex items-center justify-between gap-2"
+                                class:opacity-40={prEnabled && reviewOff}
+                                inert={reviewOff}>
+                                <FieldTitle>Inline review</FieldTitle>
+                                <ToggleSwitch bind:checked={prInlineReview} />
                             </div>
                         </div>
                     </div>
-                    <div class="space-y-4">
+
+                    <div class="space-y-6">
                         <div class="flex items-center justify-between gap-2">
-                            <FieldTitle class="ml-1">Reply</FieldTitle>
-                            <ToggleSwitch bind:checked={prReplyEnabled} disabled={!prEnabled} />
+                            <p class={sectionTitleClass}>Reply</p>
+                            <ToggleSwitch bind:checked={prReplyEnabled} />
                         </div>
                         <div
-                            class="flex items-center justify-between gap-2 {!prReplyEnabled
-                                ? 'pointer-events-none opacity-40'
-                                : ''}">
-                            <FieldTitle class="ml-1">Mentioned only</FieldTitle>
-                            <ToggleSwitch bind:checked={prMentionOnly} disabled={!prEnabled || !prReplyEnabled} />
+                            class="ml-3 flex items-center justify-between gap-2 border-l border-border pl-3"
+                            class:opacity-40={prEnabled && !prReplyEnabled}
+                            inert={!prReplyEnabled}>
+                            <div>
+                                <FieldTitle>Mentioned only</FieldTitle>
+                                <Description class="mb-0">
+                                    Reply only when someone at or above minimum access @mentions the bot
+                                </Description>
+                            </div>
+                            <ToggleSwitch bind:checked={prMentionOnly} />
                         </div>
                     </div>
-                    <Select
-                        label="Minimum access"
-                        description="Lowest repository role that can trigger pull request review and reply"
-                        upper
-                        bind:value={prMinAccessLevel}
-                        options={visibleAccessLevelOptionList} />
+
+                    <div class="space-y-6">
+                        <p class={sectionTitleClass}>Permission</p>
+                        <div class="ml-3 border-l border-border pl-3">
+                            <Select
+                                label="Minimum access"
+                                description="Lowest repository role that can trigger pull request review and reply"
+                                upper
+                                bind:value={prMinAccessLevel}
+                                options={visibleAccessLevelOptionList} />
+                        </div>
+                    </div>
+
+                    <details class="group">
+                        <summary class="{sectionTitleClass} cursor-pointer list-none">
+                            <span class="inline-block transition-transform group-open:rotate-90">›</span>
+                            Advanced
+                        </summary>
+                        <div class="mt-6 space-y-8" class:opacity-40={prEnabled && reviewOff} inert={reviewOff}>
+                            <!-- Skip opacity when reviewOff already dims the whole section -->
+                            <div
+                                class="flex items-center justify-between gap-2"
+                                class:opacity-40={prEnabled && prReviewOnPush === "off" && prReviewOnTrigger}
+                                inert={prReviewOnPush === "off"}>
+                                <div>
+                                    <FieldTitle class="ml-1">Ignore draft pull requests</FieldTitle>
+                                    <Description class="mb-0 ml-1">
+                                        Pushes to a draft pull request do not start an auto review
+                                    </Description>
+                                </div>
+                                <ToggleSwitch bind:checked={prIgnoreDraft} />
+                            </div>
+                            <Select
+                                label="When a pull request is merged or closed"
+                                description="What happens to a review that is still running"
+                                upper
+                                bind:value={prReviewOnClose}
+                                options={reviewOnCloseOptionList} />
+                        </div>
+                    </details>
                 </div>
             </Card>
 
@@ -521,36 +552,59 @@
                     <h3 class="text-base font-medium text-foreground">Issue</h3>
                     <ToggleSwitch bind:checked={issueEnabled} />
                 </div>
-                <div class="space-y-6 {!issueEnabled ? 'pointer-events-none opacity-40' : ''}">
-                    <div class="flex items-center justify-between gap-2">
-                        <FieldTitle class="ml-1">Comment when issue opens</FieldTitle>
-                        <ToggleSwitch bind:checked={issueCommentOnOpenEnabled} disabled={!issueEnabled} />
-                    </div>
-                    <div class="flex items-center justify-between gap-2">
-                        <FieldTitle class="ml-1">Label when issue opens</FieldTitle>
-                        <ToggleSwitch bind:checked={issueLabelOnOpenEnabled} disabled={!issueEnabled} />
-                    </div>
-                    <div class="space-y-4">
-                        <div class="flex items-center justify-between gap-2">
-                            <FieldTitle class="ml-1">Reply</FieldTitle>
-                            <ToggleSwitch bind:checked={issueReplyEnabled} disabled={!issueEnabled} />
-                        </div>
-                        <div
-                            class="flex items-center justify-between gap-2 {!issueReplyEnabled
-                                ? 'pointer-events-none opacity-40'
-                                : ''}">
-                            <FieldTitle class="ml-1">Mentioned only</FieldTitle>
-                            <ToggleSwitch
-                                bind:checked={issueMentionOnly}
-                                disabled={!issueEnabled || !issueReplyEnabled} />
+                <div class="space-y-10" class:opacity-40={!issueEnabled} inert={!issueEnabled}>
+                    <div class="space-y-6">
+                        <p class={sectionTitleClass}>Open</p>
+                        <div class="ml-3 space-y-8 border-l border-border pl-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <FieldTitle>Comment when issue opens</FieldTitle>
+                                <ToggleSwitch bind:checked={issueCommentOnOpenEnabled} />
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <div>
+                                    <FieldTitle>Set labels when issue opens</FieldTitle>
+                                    <Description class="mb-0">
+                                        When on, the agent sets labels automatically when an issue opens
+                                    </Description>
+                                </div>
+                                <ToggleSwitch bind:checked={issueLabelOnOpenEnabled} />
+                            </div>
                         </div>
                     </div>
-                    <Select
-                        label="Minimum access"
-                        description="Lowest repository role that can trigger issue comments and replies"
-                        upper
-                        bind:value={issueMinAccessLevel}
-                        options={visibleAccessLevelOptionList} />
+
+                    <div class="space-y-6">
+                        <p class={sectionTitleClass}>Reply</p>
+                        <div class="ml-3 space-y-8 border-l border-border pl-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <FieldTitle>Reply to comments</FieldTitle>
+                                <ToggleSwitch bind:checked={issueReplyEnabled} />
+                            </div>
+                            <div
+                                class="flex items-center justify-between gap-2"
+                                class:opacity-40={issueEnabled && !issueReplyEnabled}
+                                inert={!issueReplyEnabled}>
+                                <div>
+                                    <FieldTitle>Mentioned only</FieldTitle>
+                                    <Description class="mb-0">
+                                        Reply only when someone at or above minimum access @mentions the bot
+                                    </Description>
+                                </div>
+                                <ToggleSwitch bind:checked={issueMentionOnly} />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-6">
+                        <p class={sectionTitleClass}>Permission</p>
+                        <div class="ml-3 border-l border-border pl-3">
+                            <Select
+                                label="Minimum access"
+                                description="Lowest repository role that can trigger issue comments and replies"
+                                upper
+                                bind:value={issueMinAccessLevel}
+                                options={visibleAccessLevelOptionList} />
+                        </div>
+                    </div>
                 </div>
             </Card>
         </div>
