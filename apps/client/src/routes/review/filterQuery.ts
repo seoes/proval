@@ -115,6 +115,11 @@ export function buildReviewSearch(filter: ReviewFilter): string {
     return query ? `?${query}` : "";
 }
 
+export function buildReviewHref(filter: ReviewFilter): string {
+    const search = buildReviewSearch(filter);
+    return search ? `/review${search}` : "/review";
+}
+
 const REVIEW_LIST_SEARCH_KEY = "proval.reviewListSearch";
 
 export function persistReviewListSearch(filter: ReviewFilter): void {

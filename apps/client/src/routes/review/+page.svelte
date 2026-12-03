@@ -9,7 +9,7 @@
     import { formatTimeAgo } from "$lib/utils";
     import type { PageProps } from "./$types";
     import ReviewFilterBar from "./ReviewFilterBar.svelte";
-    import { buildReviewSearch, hasReviewFilter, persistReviewListSearch, type ReviewFilter } from "./filterQuery.js";
+    import { buildReviewHref, hasReviewFilter, persistReviewListSearch, type ReviewFilter } from "./filterQuery.js";
 
     const { data }: PageProps = $props();
 
@@ -39,8 +39,7 @@
     );
 
     function navigateFilter(filter: ReviewFilter) {
-        const search = buildReviewSearch(filter);
-        void goto(search ? `/review${search}` : "/review", { keepFocus: true, noScroll: true });
+        void goto(buildReviewHref(filter), { keepFocus: true, noScroll: true });
     }
 
     function clearFilter() {
@@ -48,7 +47,7 @@
     }
 
     function paginationHref(page: number): string {
-        return buildReviewSearch({ ...currentFilter, page });
+        return buildReviewHref({ ...currentFilter, page });
     }
 
     $effect(() => {
