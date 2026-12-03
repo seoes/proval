@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { isBotMentioned, shouldSkipReplyWithoutMention } from "./mention.js";
+import { isBotMentioned, isReviewRequested, shouldSkipReplyWithoutMention } from "./mention.js";
 
 const provalAliasList = ["proval"];
 
@@ -60,5 +60,30 @@ describe("isBotMentioned", () => {
     it("returns false for empty alias list", () => {
         expect(isBotMentioned("@proval", [])).toBe(false);
         expect(isBotMentioned("@proval", ["", "  "])).toBe(false);
+    });
+});
+
+describe("isReviewRequested", () => {
+    const githubAliasList = ["proval[bot]", "proval"];
+
+    it("matches the trigger word with any alias", () => {
+        expect(isReviewRequested("@proval review", githubAliasList)).toBe(true);
+        expect(isReviewRequested("@proval[bot] review", githubAliasList)).toBe(true);
+    });
+
+    it("ignores case and surrounding whitespace", () => {
+        expect(isReviewRequested("@Proval REVIEW", provalAliasList)).toBe(true);
+        expect(isReviewRequested("  @proval   review\n", provalAliasList)).toBe(true);
+    });
+
+    it("rejects comments that only contain the trigger word", () => {
+        expect(isReviewRequested("@proval review this function", provalAliasList)).toBe(false);
+        expect(isReviewRequested("please @proval review", provalAliasList)).toBe(false);
+        expect(isReviewRequested("@proval reviewed", provalAliasList)).toBe(false);
+    });
+
+    it("rejects other bots and empty alias list", () => {
+        expect(isReviewRequested("@provalbot review", provalAliasList)).toBe(false);
+        expect(isReviewRequested("@proval review", ["", "  "])).toBe(false);
     });
 });

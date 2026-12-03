@@ -4,12 +4,12 @@ import { Octokit } from "@octokit/rest";
 import { GitHubProvider } from "../../git-provider/github.js";
 import type { GitHubApp, ModelProvider, Repository } from "@proval/db";
 import { log, logError } from "../../util/log.js";
-import { skipIfInsufficientAccess } from "../../util/webhook-controller.js";
+import { queueTriggeredPullRequestReview, skipIfInsufficientAccess } from "../../util/webhook-controller.js";
 import { ActivityService } from "../../api/activity/activity.service.js";
 import { activityQueue } from "../../api/activity/activity.queue.js";
 import { CommentService } from "../../api/comment/comment.service.js";
 import { isAllowedTargetBranch } from "../../util/allowed-target-branch.js";
-import { isBotMentioned, shouldSkipReplyWithoutMention } from "../../util/mention.js";
+import { isBotMentioned, isReviewRequested, shouldSkipReplyWithoutMention } from "../../util/mention.js";
 import {
     isPullRequestPushWhileClosed,
     isPullRequestReopenAction,
@@ -129,8 +129,8 @@ async function handlePullRequestWebhook(
     installationId: number,
 ): Promise<Response> {
     const action = payload.action ?? "";
-    if (!repository.prEnabled || !repository.prReviewEnabled) {
-        return new Response(JSON.stringify({ message: "Skipped: review is off" }), { status: 200 });
+    if (!repository.prEnabled || repository.prReviewOnPush === "off") {
+        return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
     }
     const reviewMode = repository.prReviewOnPush;
 
@@ -191,7 +191,7 @@ async function handlePullRequestWebhook(
         targetIid: prNumber,
         headSha,
         reviewMode,
-        isReopen,
+        event: isReopen ? "reopen" : "push",
     });
     if (skipMessage) {
         return new Response(JSON.stringify({ message: skipMessage }), { status: 200 });
@@ -306,6 +306,20 @@ async function handleIssueCommentWebhook(
     }
 
     if (payload.issue?.pull_request) {
+        if (
+            repository.prEnabled &&
+            repository.prReviewOnTrigger &&
+            isReviewRequested(noteBody, [botUsername, githubApp.slug])
+        ) {
+            return await queueTriggeredPullRequestReview(
+                gitHubProvider,
+                repository,
+                modelProvider,
+                issueNumber,
+                sender?.login ? { login: sender.login } : null,
+            );
+        }
+
         if (!repository.prEnabled || !repository.prReplyEnabled) {
             return new Response(JSON.stringify({ message: "Reply mode is off" }), { status: 200 });
         }

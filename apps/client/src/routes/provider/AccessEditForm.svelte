@@ -45,9 +45,10 @@
 
     let prEnabled = $state(true);
     let prMinAccessLevel = $state("0");
-    let prReviewEnabled = $state(true);
     let prInlineReview = $state(true);
     let prReviewOnPush = $state<PrReviewOnPush>("on_every_push");
+    let prReviewOnTrigger = $state(true);
+    const reviewOff = $derived(prReviewOnPush === "off" && !prReviewOnTrigger);
     let prReviewOnClose = $state<PrReviewOnClose>("continue");
     let prIgnoreDraft = $state(true);
     let prReplyEnabled = $state(true);
@@ -89,6 +90,7 @@
     );
 
     const reviewPushOptionList: { value: PrReviewOnPush; label: string; description: string }[] = [
+        { value: "off", label: "Off", description: "Never start a review on push" },
         {
             value: "on_first_push",
             label: "First push only",
@@ -157,9 +159,9 @@
         language = item.defaultLanguage ?? "English";
         prEnabled = item.defaultPrEnabled ?? true;
         prMinAccessLevel = String(item.defaultPrMinAccessLevel ?? 0);
-        prReviewEnabled = item.defaultPrReviewEnabled ?? true;
         prInlineReview = item.defaultPrInlineReview ?? true;
         prReviewOnPush = item.defaultPrReviewOnPush ?? "on_every_push";
+        prReviewOnTrigger = item.defaultPrReviewOnTrigger ?? true;
         prReviewOnClose = item.defaultPrReviewOnClose ?? "continue";
         prIgnoreDraft = item.defaultPrIgnoreDraft ?? true;
         prReplyEnabled = item.defaultPrReplyEnabled ?? true;
@@ -236,9 +238,9 @@
                 body.defaultLanguage = language.trim();
                 body.defaultPrEnabled = prEnabled;
                 body.defaultPrMinAccessLevel = Number(prMinAccessLevel);
-                body.defaultPrReviewEnabled = prReviewEnabled;
                 body.defaultPrInlineReview = prInlineReview;
                 body.defaultPrReviewOnPush = prReviewOnPush;
+                body.defaultPrReviewOnTrigger = prReviewOnTrigger;
                 body.defaultPrReviewOnClose = prReviewOnClose;
                 body.defaultPrIgnoreDraft = prIgnoreDraft;
                 body.defaultPrReplyEnabled = prReplyEnabled;
@@ -427,28 +429,44 @@
                 </div>
                 <div class="space-y-6 {!prEnabled ? 'pointer-events-none opacity-40' : ''}">
                     <div class="space-y-4">
+                        <FieldTitle class="ml-1">Review</FieldTitle>
+                        <FormField
+                            label="Automatic review"
+                            description="When a push starts a pull request review"
+                            linkLabelToControl={false}
+                            upper>
+                            {#snippet children({ id: groupId })}
+                                <div class="flex flex-col gap-2" id={groupId} role="group">
+                                    {#each reviewPushOptionList as option}
+                                        <SimpleSelectCard
+                                            label={option.label}
+                                            description={option.description}
+                                            selected={prReviewOnPush === option.value}
+                                            onclick={() => (prReviewOnPush = option.value)} />
+                                    {/each}
+                                </div>
+                            {/snippet}
+                        </FormField>
                         <div class="flex items-center justify-between gap-2">
-                            <FieldTitle class="ml-1">Review</FieldTitle>
-                            <ToggleSwitch bind:checked={prReviewEnabled} disabled={!prEnabled} />
+                            <div>
+                                <FieldTitle class="ml-1">Review on trigger word</FieldTitle>
+                                <Description class="ml-1">
+                                    Comment <code class="rounded bg-muted px-1 py-0.5 text-xs">
+                                        @&lt;bot&gt; review
+                                    </code>
+                                    on a pull request to start a review.
+                                    {#if item.provider === "gitlab"}
+                                        <br />
+                                        Typing @Proval also finds the bot in GitLab autocomplete.
+                                    {/if}
+                                </Description>
+                            </div>
+                            <ToggleSwitch bind:checked={prReviewOnTrigger} disabled={!prEnabled} />
                         </div>
-                        <div class="space-y-4 {!prReviewEnabled ? 'pointer-events-none opacity-40' : ''}">
-                            <FormField
-                                label="Review on pull request push"
-                                description="When Proval starts a pull request review"
-                                linkLabelToControl={false}
-                                upper>
-                                {#snippet children({ id: groupId })}
-                                    <div class="flex flex-col gap-2" id={groupId} role="group">
-                                        {#each reviewPushOptionList as option}
-                                            <SimpleSelectCard
-                                                label={option.label}
-                                                description={option.description}
-                                                selected={prReviewOnPush === option.value}
-                                                onclick={() => (prReviewOnPush = option.value)} />
-                                        {/each}
-                                    </div>
-                                {/snippet}
-                            </FormField>
+                        {#if reviewOff}
+                            <p class="ml-1 text-sm text-warning">Reviews will never run with both options off.</p>
+                        {/if}
+                        <div class="space-y-4 {reviewOff ? 'pointer-events-none opacity-40' : ''}">
                             <FormField
                                 label="When a pull request is merged or closed"
                                 description="What happens to a review that is still running"
@@ -468,11 +486,11 @@
                             </FormField>
                             <div class="flex items-center justify-between gap-2">
                                 <FieldTitle class="ml-1">Inline review</FieldTitle>
-                                <ToggleSwitch bind:checked={prInlineReview} disabled={!prEnabled || !prReviewEnabled} />
+                                <ToggleSwitch bind:checked={prInlineReview} disabled={!prEnabled || reviewOff} />
                             </div>
                             <div class="flex items-center justify-between gap-2">
                                 <FieldTitle class="ml-1">Ignore draft pull requests</FieldTitle>
-                                <ToggleSwitch bind:checked={prIgnoreDraft} disabled={!prEnabled || !prReviewEnabled} />
+                                <ToggleSwitch bind:checked={prIgnoreDraft} disabled={!prEnabled || reviewOff} />
                             </div>
                         </div>
                     </div>

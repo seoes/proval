@@ -2,9 +2,13 @@ import type { Context } from "hono";
 import { ForgejoProvider } from "../../git-provider/forgejo.js";
 import type { Access, ModelProvider, Repository } from "@proval/db";
 import { log, logError } from "../../util/log.js";
-import { isBotMentioned, shouldSkipReplyWithoutMention } from "../../util/mention.js";
+import { isBotMentioned, isReviewRequested, shouldSkipReplyWithoutMention } from "../../util/mention.js";
 import { isAllowedTargetBranch } from "../../util/allowed-target-branch.js";
-import { resolveForgejoWebhookEvent, skipIfInsufficientAccess } from "../../util/webhook-controller.js";
+import {
+    queueTriggeredPullRequestReview,
+    resolveForgejoWebhookEvent,
+    skipIfInsufficientAccess,
+} from "../../util/webhook-controller.js";
 import { ActivityService } from "../../api/activity/activity.service.js";
 import { activityQueue } from "../../api/activity/activity.queue.js";
 import { CommentService } from "../../api/comment/comment.service.js";
@@ -136,9 +140,9 @@ const handleForgejoPullRequestWebhook = async (
     const action = payload.action;
     const pr = payload.pull_request;
     const prInfo = `[#${pr.number}]: ${pr.title}`;
-    if (!repository.prEnabled || !repository.prReviewEnabled) {
-        log(`Skipped: review is off - ${prInfo}`, "Forgejo");
-        return new Response(JSON.stringify({ message: "Skipped: review is off" }), { status: 200 });
+    if (!repository.prEnabled || repository.prReviewOnPush === "off") {
+        log(`Skipped: automatic review is off - ${prInfo}`, "Forgejo");
+        return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
     }
 
     const reviewMode = repository.prReviewOnPush;
@@ -209,7 +213,7 @@ const handleForgejoPullRequestWebhook = async (
         targetIid: prNumber,
         headSha,
         reviewMode,
-        isReopen,
+        event: isReopen ? "reopen" : "push",
     });
     if (skipMessage) {
         log(`${skipMessage} - ${prInfo}`, "Forgejo");
@@ -463,7 +467,7 @@ async function startForgejoPrReply(
     commenterUsername: string,
     provider?: ForgejoProvider,
 ): Promise<Response> {
-    if (!repository.prEnabled || !repository.prReplyEnabled) {
+    if (!repository.prEnabled || (!repository.prReplyEnabled && !repository.prReviewOnTrigger)) {
         log(`Skipped: PR reply is off (#${prNumber} ${commenterUsername})`, "Forgejo");
         return new Response(JSON.stringify({ message: "Reply mode is off" }), { status: 200 });
     }
@@ -484,6 +488,26 @@ async function startForgejoPrReply(
     );
     if (postedComment) {
         return new Response(JSON.stringify({ message: "Skipped: own comment" }), { status: 200 });
+    }
+
+    if (
+        repository.prEnabled &&
+        repository.prReviewOnTrigger &&
+        !inlineReviewId &&
+        isReviewRequested(noteBody, [botUsername])
+    ) {
+        return await queueTriggeredPullRequestReview(
+            forgejoProvider,
+            repository,
+            modelProvider,
+            prNumber,
+            commenterUsername ? { login: commenterUsername } : null,
+        );
+    }
+
+    if (!repository.prEnabled || !repository.prReplyEnabled) {
+        log(`Skipped: PR reply is off (#${prNumber} ${commenterUsername})`, "Forgejo");
+        return new Response(JSON.stringify({ message: "Reply mode is off" }), { status: 200 });
     }
 
     const mentioned = isBotMentioned(noteBody, [botUsername]);

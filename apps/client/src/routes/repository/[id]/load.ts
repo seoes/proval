@@ -14,6 +14,7 @@ export type RepositoryPageData = {
     repository: RepositoryResponse;
     modelList: ModelProviderResponse[];
     provider: ProviderOption;
+    botUsername: string | null;
 };
 
 export async function resolveProviderForRepository(repository: RepositoryResponse): Promise<ProviderOption | null> {
@@ -76,9 +77,10 @@ export async function loadRepositoryProvider(repositoryId: number): Promise<Prov
 }
 
 export async function loadRepositoryPage(id: string): Promise<RepositoryPageData> {
-    const [repositoryResponse, modelListResponse] = await Promise.all([
+    const [repositoryResponse, modelListResponse, botUsernameResponse] = await Promise.all([
         fetchApi(`/repository/${id}`),
         fetchApi("/model-provider"),
+        fetchApi(`/repository/${id}/bot-username`),
     ]);
 
     if (!repositoryResponse.ok) {
@@ -87,6 +89,10 @@ export async function loadRepositoryPage(id: string): Promise<RepositoryPageData
 
     const repository: RepositoryResponse = await repositoryResponse.json();
     const modelList: ModelProviderResponse[] = modelListResponse.ok ? await modelListResponse.json() : [];
+    // The form falls back to a placeholder when the Git provider cannot be reached.
+    const botUsername = botUsernameResponse.ok
+        ? ((await botUsernameResponse.json()) as { username: string }).username
+        : null;
     const provider = await resolveProviderForRepository(repository);
     if (!provider) {
         throw error(400, "Git provider access is missing");
@@ -96,6 +102,7 @@ export async function loadRepositoryPage(id: string): Promise<RepositoryPageData
         repository,
         modelList,
         provider,
+        botUsername,
     };
 }
 

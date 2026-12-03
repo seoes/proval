@@ -9,9 +9,9 @@ import type {
 import type { Context } from "hono";
 import { GitLabProvider } from "../../git-provider/gitlab.js";
 import { log, logError } from "../../util/log.js";
-import { isBotMentioned, shouldSkipReplyWithoutMention } from "../../util/mention.js";
+import { isBotMentioned, isReviewRequested, shouldSkipReplyWithoutMention } from "../../util/mention.js";
 import { isAllowedTargetBranch } from "../../util/allowed-target-branch.js";
-import { skipIfInsufficientAccess } from "../../util/webhook-controller.js";
+import { queueTriggeredPullRequestReview, skipIfInsufficientAccess } from "../../util/webhook-controller.js";
 import { ActivityService } from "../../api/activity/activity.service.js";
 import { activityQueue } from "../../api/activity/activity.queue.js";
 import { CommentService } from "../../api/comment/comment.service.js";
@@ -103,8 +103,8 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
     }
 
     const reviewMode = repository.prReviewOnPush;
-    if (!repository.prEnabled || !repository.prReviewEnabled) {
-        return new Response(JSON.stringify({ message: "Skipped: review is off" }), { status: 200 });
+    if (!repository.prEnabled || reviewMode === "off") {
+        return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
     }
 
     const pullRequest = payload.object_attributes;
@@ -175,7 +175,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
         targetIid: prIid,
         headSha,
         reviewMode,
-        isReopen,
+        event: isReopen ? "reopen" : "push",
     });
     if (skipMessage) {
         return new Response(JSON.stringify({ message: skipMessage }), { status: 200 });
@@ -212,11 +212,8 @@ const handleGitLabPullRequestNoteWebhook: HandleGitLabPullRequestNoteWebhook = a
     modelProvider,
     access,
 ) => {
-    // If reply to pull request comment is off, skip
-    if (!repository.prEnabled || !repository.prReplyEnabled) {
-        return new Response(JSON.stringify({ message: "Reply mode is off, skipping" }), {
-            status: 200,
-        });
+    if (!repository.prEnabled || (!repository.prReplyEnabled && !repository.prReviewOnTrigger)) {
+        return new Response(JSON.stringify({ message: "Reply mode is off, skipping" }), { status: 200 });
     }
 
     const action = (payload.object_attributes as unknown as { action?: string }).action;
@@ -254,11 +251,33 @@ const handleGitLabPullRequestNoteWebhook: HandleGitLabPullRequestNoteWebhook = a
     }
 
     const noteBody: string = payload.object_attributes?.note;
+    const commenterId = payload.user?.id;
+    if (
+        repository.prEnabled &&
+        repository.prReviewOnTrigger &&
+        !isInlineReviewComment &&
+        isReviewRequested(noteBody, [botUsername])
+    ) {
+        return await queueTriggeredPullRequestReview(
+            gitlabProvider,
+            repository,
+            modelProvider,
+            payload.merge_request.iid,
+            commenterId == null ? null : { userId: commenterId },
+        );
+    }
+
+    // If reply to pull request comment is off, skip
+    if (!repository.prEnabled || !repository.prReplyEnabled) {
+        return new Response(JSON.stringify({ message: "Reply mode is off, skipping" }), {
+            status: 200,
+        });
+    }
+
     const mentioned = isBotMentioned(noteBody, [botUsername]);
     if (shouldSkipReplyWithoutMention(repository.prMentionOnly, mentioned)) {
         return new Response(JSON.stringify({ message: "Skipped: bot not mentioned" }), { status: 200 });
     }
-    const commenterId = payload.user?.id;
     const accessSkip = await skipIfInsufficientAccess(
         gitlabProvider,
         commenterId == null ? null : { userId: commenterId },

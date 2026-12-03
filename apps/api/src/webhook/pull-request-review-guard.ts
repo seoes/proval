@@ -39,17 +39,25 @@ export async function skipPullRequestReviewBeforeQueue(
         targetIid: number;
         headSha: string;
         reviewMode: PrReviewOnPush;
-        isReopen: boolean;
+        event: "push" | "reopen" | "trigger";
     },
 ): Promise<string | null> {
-    const { repositoryId, targetIid, headSha, reviewMode, isReopen } = input;
+    const { repositoryId, targetIid, headSha, reviewMode, event } = input;
 
     const lastHeadSha = await activityService.findLastReviewedHeadSha(repositoryId, targetIid);
     if (lastHeadSha && lastHeadSha === headSha) {
         return "Skipped: head already reviewed";
     }
 
-    if (isReopen) {
+    if (event === "reopen") {
+        return null;
+    }
+
+    // A trigger word ignores the push mode, so it can re review after on_first_push.
+    if (event === "trigger") {
+        if (await activityService.hasQueuedOrStartedPullRequestReview(repositoryId, targetIid)) {
+            return "Skipped: review already in progress";
+        }
         return null;
     }
 

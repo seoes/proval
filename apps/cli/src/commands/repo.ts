@@ -5,8 +5,9 @@ import { flagString, type CommandContext, UsageError } from "./shared.js";
 const columnList: Column<RepositoryResponse>[] = [
     { header: "id", value: (r) => String(r.id), numeric: true },
     { header: "path", value: (r) => r.path },
-    { header: "review", value: (r) => formatValue(r.prReviewEnabled) },
+    { header: "pr", value: (r) => formatValue(r.prEnabled) },
     { header: "mode", value: (r) => r.prReviewOnPush },
+    { header: "trigger", value: (r) => formatValue(r.prReviewOnTrigger) },
     { header: "prompt", value: (r) => (r.userPrompt ? "custom" : "default") },
 ];
 
@@ -18,7 +19,7 @@ const columnList: Column<RepositoryResponse>[] = [
  */
 const settableFieldMap: Record<string, (raw: string) => unknown> = {
     prEnabled: parseBoolean,
-    prReviewEnabled: parseBoolean,
+    prReviewOnTrigger: parseBoolean,
     prInlineReview: parseBoolean,
     prIgnoreDraft: parseBoolean,
     prReplyEnabled: parseBoolean,
@@ -42,8 +43,8 @@ function parseBoolean(raw: string): boolean {
 }
 
 function parseReviewMode(raw: string): string {
-    if (raw !== "on_first_push" && raw !== "on_every_push") {
-        throw new UsageError("prReviewOnPush must be on_first_push or on_every_push");
+    if (raw !== "off" && raw !== "on_first_push" && raw !== "on_every_push") {
+        throw new UsageError("prReviewOnPush must be off, on_first_push or on_every_push");
     }
     return raw;
 }
@@ -91,13 +92,13 @@ export async function runRepoCommand(context: CommandContext): Promise<void> {
 
     if (verb === "enable" || verb === "disable") {
         const updated = await context.client.put<RepositoryResponse>(`/repository/${repository.id}`, {
-            prReviewEnabled: verb === "enable",
+            prEnabled: verb === "enable",
         });
         context.write(
             renderOne(context.mode, {
                 id: updated.id,
                 path: updated.path,
-                prReviewEnabled: updated.prReviewEnabled,
+                prEnabled: updated.prEnabled,
             }),
         );
         return;

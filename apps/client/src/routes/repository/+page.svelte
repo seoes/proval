@@ -62,7 +62,7 @@
                 {#snippet badge()}
                     <div class="flex w-full flex-col gap-2">
                         <div class="flex flex-wrap gap-1.5">
-                            {#if repository.prEnabled && repository.prReviewEnabled}
+                            {#if repository.prEnabled && (repository.prReviewOnPush !== "off" || repository.prReviewOnTrigger)}
                                 <Badge variant="success">Pull Request Review</Badge>
                             {/if}
                             {#if pullRequestReply}
@@ -76,7 +76,7 @@
                             {/if}
                         </div>
                         <div class="flex flex-wrap gap-1.5">
-                            {#if repository.prEnabled && repository.prReviewEnabled && repository.prInlineReview}
+                            {#if repository.prEnabled && (repository.prReviewOnPush !== "off" || repository.prReviewOnTrigger) && repository.prInlineReview}
                                 <Badge variant="warning">Inline Review</Badge>
                             {/if}
                             <Badge variant="neutral">{repository.language}</Badge>
