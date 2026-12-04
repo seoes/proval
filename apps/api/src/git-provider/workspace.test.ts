@@ -1,5 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -134,6 +134,21 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                 expect(await git(dir, ["rev-parse", "--abbrev-ref", "HEAD"])).toBe("HEAD");
                 await workspace.clean();
                 expect((await readFile(join(dir, "sample.txt"), "utf8")).trim()).toBe("start");
+            });
+        });
+
+        it("follows symlinks inside the workspace and rejects ones that escape it", async () => {
+            await withFixture("master", "refs/pull/21/head", async ({ dir, workspace }) => {
+                await workspace.adopt(dir);
+                await workspace.loadFromBranch("master");
+                await symlink("sample.txt", join(dir, "inside.txt"));
+                await symlink("/etc/hosts", join(dir, "outside.txt"));
+                await symlink(tmpdir(), join(dir, "outside"));
+
+                expect((await workspace.read("inside.txt")).trim()).toBe("start");
+                await expect(workspace.read("outside.txt")).rejects.toThrow("File not found");
+                await expect(workspace.list("outside")).rejects.toThrow("Path escapes workspace");
+                await expect(workspace.list("missing")).rejects.toThrow("Path not found");
             });
         });
     });

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 
-import { mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { join, posix, resolve, sep } from "node:path";
 import { log, logAgent, logAgentError, logError } from "../util/log.js";
 import type { GitChangedFile, GitDiff, GitProvider, GitTree } from "./types.js";
@@ -93,7 +93,7 @@ export class Workspace {
             const url = await this.provider.fetchGitRepositoryUrl();
             const authHeader = await this.provider.fetchGitRepositoryAuthHeader();
             await runCommand(["git", "remote", "add", "origin", url], { cwd: rootDir });
-            this.rootDir = resolve(rootDir);
+            this.rootDir = await realpath(rootDir);
             this.authHeader = authHeader;
             this.createdDir = true;
         } catch (error) {
@@ -106,7 +106,7 @@ export class Workspace {
         if (this.rootDir || this.isLoaded) {
             throw new Error("Workspace is already initialized");
         }
-        this.rootDir = resolve(dir);
+        this.rootDir = await realpath(dir);
         this.createdDir = false;
         this.authHeader = null;
     }
@@ -239,7 +239,7 @@ export class Workspace {
         }
     }
 
-    private safePath(rel: string): string {
+    private async safePath(rel: string): Promise<string> {
         this.isWorkspaceLoaded();
         const root = this.rootDir!;
         const normalized = rel.replace(/^\/+/, "").replace(/\/+$/, "");
@@ -250,7 +250,14 @@ export class Workspace {
         if (abs !== root && !abs.startsWith(root + sep)) {
             throw new Error(`Path escapes workspace: ${rel}`);
         }
-        return abs;
+        // Symlinks in the checkout may point outside the workspace
+        const real = await realpath(abs).catch(() => {
+            throw new Error(`Path not found: ${rel}`);
+        });
+        if (real !== root && !real.startsWith(root + sep)) {
+            throw new Error(`Path escapes workspace: ${rel}`);
+        }
+        return real;
     }
 
     private async loadChangedFileList(fromSha: string, toSha: string): Promise<GitChangedFile[]> {
@@ -311,7 +318,7 @@ export class Workspace {
     }
 
     public async list(relPath = ""): Promise<GitTree[]> {
-        const dir = this.safePath(relPath);
+        const dir = await this.safePath(relPath);
         const entries = await readdir(dir, { withFileTypes: true });
         const prefix = relPath.replace(/^\/+|\/+$/g, "");
         return entries
@@ -324,9 +331,9 @@ export class Workspace {
     }
 
     public async read(relPath: string): Promise<string> {
-        const abs = this.safePath(relPath);
+        this.isWorkspaceLoaded();
         try {
-            return await readFile(abs, "utf-8");
+            return await readFile(await this.safePath(relPath), "utf-8");
         } catch {
             throw new Error(`File not found: ${relPath}`);
         }
