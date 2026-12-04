@@ -718,10 +718,8 @@
             </div>
 
             <div class="space-y-6">
-                <div class="flex items-center justify-between gap-2">
-                    <p class={sectionTitleClass}>Permission</p>
-                </div>
-                <div class="ml-3 flex items-center justify-between gap-2 border-l border-border pl-3">
+                <p class={sectionTitleClass}>Permission</p>
+                <div class="ml-3 border-l border-border pl-3">
                     <Select
                         label="Minimum access"
                         description="Lowest repository role that can trigger pull request review and reply"
