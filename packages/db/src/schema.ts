@@ -130,9 +130,9 @@ export const gitProviderAccessTable = sqliteTable(
         defaultLanguage: text(),
         defaultPrEnabled: integer({ mode: "boolean" }),
         defaultPrMinAccessLevel: integer(),
-        defaultPrReviewEnabled: integer({ mode: "boolean" }),
         defaultPrInlineReview: integer({ mode: "boolean" }),
-        defaultPrReviewOnPush: text({ enum: ["on_first_push", "on_every_push"] }),
+        defaultPrReviewOnPush: text({ enum: ["off", "on_first_push", "on_every_push"] }),
+        defaultPrReviewOnTrigger: integer({ mode: "boolean" }),
         defaultPrReviewOnClose: text({ enum: ["continue", "continue_if_started", "cancel"] }).default("continue"),
         defaultPrIgnoreDraft: integer({ mode: "boolean" }),
         defaultPrReplyEnabled: integer({ mode: "boolean" }),
@@ -184,11 +184,11 @@ export const repositoryTable = sqliteTable(
         prMinAccessLevel: integer().notNull().default(0),
 
         // Pull Request Review
-        prReviewEnabled: integer({ mode: "boolean" }).notNull().default(true),
         prInlineReview: integer({ mode: "boolean" }).notNull().default(true),
-        prReviewOnPush: text({ enum: ["on_first_push", "on_every_push"] })
+        prReviewOnPush: text({ enum: ["off", "on_first_push", "on_every_push"] })
             .notNull()
             .default("on_every_push"),
+        prReviewOnTrigger: integer({ mode: "boolean" }).notNull().default(true),
         prReviewOnClose: text({ enum: ["continue", "continue_if_started", "cancel"] })
             .notNull()
             .default("continue"),

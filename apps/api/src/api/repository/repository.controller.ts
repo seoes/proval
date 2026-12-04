@@ -180,6 +180,23 @@ export const refreshRepositoryPath: Handler = async (c) => {
     }
 };
 
+/** The handle people type to mention the bot, so GitHub's `[bot]` suffix is dropped. */
+export const findBotUsername: Handler = async (c) => {
+    const repositoryId = parseInt(c.req.param("id") ?? "", 10);
+    if (!Number.isFinite(repositoryId)) {
+        return c.json({ error: "Repository ID is required" }, 400);
+    }
+
+    try {
+        const gitProvider = await new RepositoryService().createGitProvider(repositoryId);
+        const { username } = await gitProvider.fetchCurrentUser();
+        return c.json({ username: username.replace(/\[bot\]$/, "") }, 200);
+    } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        return c.json({ error: "Failed to fetch bot username from Git provider", message: msg }, 502);
+    }
+};
+
 export const removeRepository: Handler = async (c) => {
     const repositoryService = new RepositoryService();
     const repositoryId = c.req.param("id");

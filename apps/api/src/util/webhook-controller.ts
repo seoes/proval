@@ -1,5 +1,10 @@
 import type { Context } from "hono";
+import type { ModelProvider, Repository } from "@proval/db";
 import type { GitProvider, GitUserPermissionIdentity } from "../git-provider/types.js";
+import { ActivityService } from "../api/activity/activity.service.js";
+import { activityQueue } from "../api/activity/activity.queue.js";
+import { skipPullRequestReviewBeforeQueue } from "../webhook/pull-request-review-guard.js";
+import { isAllowedTargetBranch } from "./allowed-target-branch.js";
 import { log, logError } from "./log.js";
 
 export async function skipIfInsufficientAccess(
@@ -31,6 +36,59 @@ export async function skipIfInsufficientAccess(
         return new Response(JSON.stringify({ message: "Skipped: insufficient permission" }), { status: 200 });
     }
     return null;
+}
+
+/** Queues a review requested by the trigger word comment. Draft state is ignored because the request is explicit. */
+export async function queueTriggeredPullRequestReview(
+    provider: GitProvider,
+    repository: Repository,
+    modelProvider: ModelProvider,
+    prIid: number,
+    commenter: GitUserPermissionIdentity | null,
+): Promise<Response> {
+    const skip = (message: string) => new Response(JSON.stringify({ message }), { status: 200 });
+
+    const accessSkip = await skipIfInsufficientAccess(
+        provider,
+        commenter,
+        repository.prMinAccessLevel,
+        "Skipped: missing user",
+    );
+    if (accessSkip) return accessSkip;
+
+    const pullRequest = await provider.fetchPullRequestDetail(prIid);
+    if (pullRequest.state === "closed" || pullRequest.state === "merged") {
+        return skip("Skipped: pull request is closed");
+    }
+    if (!isAllowedTargetBranch(repository.prAllowedTargetBranchList, pullRequest.targetBranch)) {
+        return skip(`Skipped: target branch '${pullRequest.targetBranch}' is not allowed`);
+    }
+
+    const { headSha } = await provider.fetchPullRequestVersion(prIid);
+    const skipMessage = await skipPullRequestReviewBeforeQueue(new ActivityService(), {
+        repositoryId: repository.id,
+        targetIid: prIid,
+        headSha,
+        reviewMode: repository.prReviewOnPush,
+        event: "trigger",
+    });
+    if (skipMessage) return skip(skipMessage);
+
+    if ((await provider.fetchPullRequestChangedFileCount(prIid)) === 0) {
+        return skip("Skipped: no changed files");
+    }
+
+    await activityQueue.push({
+        repositoryId: repository.id,
+        modelProviderId: modelProvider.id,
+        modelName: repository.modelName,
+        type: "pr_review",
+        targetIid: prIid,
+        headSha,
+    });
+    activityQueue.drain();
+
+    return new Response(JSON.stringify({ message: "Review queued" }), { status: 202 });
 }
 
 export function resolveForgejoWebhookEvent(c: Context): string {

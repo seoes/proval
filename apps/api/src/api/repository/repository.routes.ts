@@ -7,6 +7,7 @@ import {
     updateWebhookSecret,
     updateWebhookSigningToken,
     refreshRepositoryPath,
+    findBotUsername,
     removeRepository,
 } from "./repository.controller.js";
 
@@ -14,6 +15,7 @@ export const repositoryRouter = new Hono();
 
 repositoryRouter.get("/", findAllRepositoryController);
 repositoryRouter.get("/:id", findRepositoryById);
+repositoryRouter.get("/:id/bot-username", findBotUsername);
 repositoryRouter.post("/", createRepository);
 repositoryRouter.put("/:id", updateRepository);
 repositoryRouter.patch("/:id/webhook-secret", updateWebhookSecret);

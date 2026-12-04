@@ -144,7 +144,10 @@
     const isSetupComplete = $derived(completedSetupCount === SETUP_TOTAL);
 
     const activeReviewCount = $derived(
-        data.repositoryList.filter((repository) => repository.prEnabled && repository.prReviewEnabled).length,
+        data.repositoryList.filter(
+            (repository) =>
+                repository.prEnabled && (repository.prReviewOnPush !== "off" || repository.prReviewOnTrigger),
+        ).length,
     );
 
     const stats = $derived(activitySummary.stats);

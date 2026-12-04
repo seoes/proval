@@ -71,7 +71,7 @@ describe("ApiClient", () => {
             return responseOf(200, {});
         });
         await client.get("/repository");
-        await client.put("/repository/1", { prReviewEnabled: false });
+        await client.put("/repository/1", { prEnabled: false });
         expect(seen[0]["Content-Type"]).toBeUndefined();
         expect(seen[1]["Content-Type"]).toBe("application/json");
     });

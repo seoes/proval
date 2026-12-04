@@ -107,6 +107,7 @@
         {repositoryList}
         {isLoadingRepositoryList}
         provider={data.provider}
+        botUsername={data.botUsername}
         config={{
             modelProviderId: data.repository.modelProviderId,
             modelName: data.repository.modelName,
@@ -116,9 +117,9 @@
             language: data.repository.language,
             prEnabled: data.repository.prEnabled,
             prMinAccessLevel: data.repository.prMinAccessLevel,
-            prReviewEnabled: data.repository.prReviewEnabled,
             prInlineReview: data.repository.prInlineReview,
             prReviewOnPush: data.repository.prReviewOnPush,
+            prReviewOnTrigger: data.repository.prReviewOnTrigger,
             prReviewOnClose: data.repository.prReviewOnClose,
             prIgnoreDraft: data.repository.prIgnoreDraft,
             prTriageEnabled: data.repository.prTriageEnabled,
