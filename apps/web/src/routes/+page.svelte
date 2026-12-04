@@ -451,7 +451,7 @@ const isThisMonth = createdAt >= monthStart;`,
     jsonLd={homeJsonLd} />
 
 <section
-    class="relative -mt-15 overflow-hidden bg-linear-to-br from-(--primary) to-(--primary-text) md:bg-[image:radial-gradient(circle_at_calc(100%_-_12rem)_calc(100%_-_10rem),rgb(255_255_255/0.25)_16rem,transparent_27rem),linear-gradient(to_bottom_right_in_oklab,var(--primary),var(--primary-text))] text-white">
+    class="relative -mt-15 overflow-hidden bg-linear-to-br from-(--primary) to-(--primary-text) text-white md:bg-[image:radial-gradient(circle_at_calc(100%_-_12rem)_calc(100%_-_10rem),rgb(255_255_255/0.25)_16rem,transparent_27rem),linear-gradient(to_bottom_right_in_oklab,var(--primary),var(--primary-text))]">
     <Container
         wide
         class="grid items-center gap-14 pt-32 pb-20 md:pt-40 md:pb-28 lg:min-h-[46rem] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-10">
