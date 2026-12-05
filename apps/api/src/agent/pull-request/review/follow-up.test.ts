@@ -369,7 +369,7 @@ describe("Workspace git diffs", () => {
 });
 
 describe("follow-up context builders", () => {
-    it("buildPushScopeContext lists push files and tool roles", () => {
+    it("buildPushScopeContext lists push files", () => {
         const text = buildPushScopeContext({
             previousHeadSha: "aaa111",
             headSha: "bbb222",
@@ -377,8 +377,7 @@ describe("follow-up context builders", () => {
         });
         expect(text).toContain("Previous reviewed head: aaa111");
         expect(text).toContain("src/auth.ts");
-        expect(text).toContain("get_push_changed_file_list");
-        expect(text).toContain("get_changed_file_list / get_file_diff — FULL PR");
+        expect(text).not.toContain("get_push_file_diff");
     });
 
     it("buildFollowUpThreadContext includes comment and inline previews", async () => {
@@ -387,7 +386,7 @@ describe("follow-up context builders", () => {
         expect(text).toContain("Please fix the null check");
         expect(text).toContain("Missing guard here");
         expect(text).toContain("thread thread-1");
-        expect(text).toContain("get_pull_request_comment");
+        expect(text).not.toContain("get_pull_request_comment");
     });
 
     it("buildFollowUpThreadContext keeps the newest 50 comments, not the oldest page", async () => {
@@ -487,10 +486,12 @@ describe("follow-up prompts", () => {
     it("push plan hint requires push coverage", () => {
         expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("get_push_changed_file_list");
         expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("NOT the full PR");
+        expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("get_push_file_diff");
+        expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("get_file_content");
     });
 
     it("writing rule asks for natural follow-on tone", () => {
         expect(FOLLOW_UP_REVIEW_RULE).toContain("natural follow-on");
-        expect(FOLLOW_UP_REVIEW_RULE).toContain("get_push_file_diff");
+        expect(FOLLOW_UP_REVIEW_RULE).toContain("planner summary");
     });
 });

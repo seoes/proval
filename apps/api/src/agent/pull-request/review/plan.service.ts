@@ -18,6 +18,7 @@ import {
     getPushChangedFileListTool,
     getPushFileDiffTool,
     skipFileTool,
+    submitSummaryTool,
 } from "../tool";
 import { getFileContentTool, globTool, grepTool, listDirectoryTool } from "../../shared/tool";
 import { runAgentLoop, type AgentLoopEvent } from "../../llm/loop";
@@ -36,9 +37,16 @@ export async function runReviewPlanAgent(
     agentInstructionPrompt = "",
     onEvent?: (event: AgentLoopEvent) => void,
     unitBudget: number | null = null,
-): Promise<ActivityTokenUsage & { reviewUnitList: ReviewUnit[]; skippedFileList: SkippedFile[] }> {
+): Promise<
+    ActivityTokenUsage & {
+        reviewUnitList: ReviewUnit[];
+        skippedFileList: SkippedFile[];
+        plannerSummary: string | null;
+    }
+> {
     const reviewUnitList: ReviewUnit[] = [];
     const skippedFileList: SkippedFile[] = [];
+    const plannerSummaryState: { value: string | null } = { value: null };
 
     const system = [
         REVIEW_PLAN,
@@ -75,6 +83,7 @@ export async function runReviewPlanAgent(
 
     const result = await runAgentLoop(sender, system, pullRequestContextPrompt, `[PR #${prIid}] Plan`, {
         toolList,
+        requiredToolList: [submitSummaryTool(plannerSummaryState)],
         activityId,
         onUsage: (stepUsage) => activityService.addTokenUsage(activityId, stepUsage),
         onEvent,
@@ -83,6 +92,7 @@ export async function runReviewPlanAgent(
     return {
         reviewUnitList,
         skippedFileList,
+        plannerSummary: plannerSummaryState.value,
         ...result.usage,
     };
 }

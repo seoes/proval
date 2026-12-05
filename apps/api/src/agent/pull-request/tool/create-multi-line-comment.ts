@@ -1,15 +1,11 @@
 import type { AgentTool } from "../../llm/loop.js";
-import type { GitDiffLine, GitProvider } from "../../../git-provider/types.js";
+import type { GitProvider } from "../../../git-provider/types.js";
 import type { Workspace } from "../../../git-provider/workspace.js";
 import { buildCommentToolLanguageNote } from "../../shared/prompt/index.js";
 import { formatReviewFindingCommentBody } from "../schema/review.schema.js";
 import { createMultiLineCommentInputSchema } from "../schema/inline-comment.schema.js";
 import { CommentService } from "../../../api/comment/comment.service.js";
-
-function isChangedFileNotFoundError(error: unknown): boolean {
-    const message = error instanceof Error ? error.message : String(error);
-    return message.startsWith("Changed file not found in pull request:");
-}
+import { resolveDiffPosition } from "./diff-position.js";
 
 export function createMultiLineCommentTool(
     provider: GitProvider,
@@ -32,123 +28,18 @@ export function createMultiLineCommentTool(
             "Provide start and end positions where each has a side (new/old) and the matching line number. Only the line number for that side is required. Start must come before end on the same side.",
             "Prefer covering additions/changes on the new side (type='new' with newLine).",
             "Use type='old' only for pure deletions on the old side.",
-            "Start and end lines must appear in a get_file_diff hunk with against=start (+, -, or context). Do not anchor to against=base hunks. If unsure, put the finding in the summary only.",
+            "Start and end lines must appear in the PR diff hunk (+, -, or context). If unsure, put the finding in the summary only.",
             buildCommentToolLanguageNote(language),
         ].join("\n"),
         parameters: createMultiLineCommentInputSchema(language).toJSONSchema(),
         execute: async (args) => {
             const parsed = createMultiLineCommentInputSchema(language).parse(args);
             const { position, ...finding } = parsed;
+
+            const resolved = await resolveDiffPosition(workspace, position);
+            if ("error" in resolved) return resolved;
+
             const body = formatReviewFindingCommentBody(finding);
-
-            const startLine = position.start.type === "new" ? position.start.newLine : position.start.oldLine;
-            if (startLine === undefined) {
-                return {
-                    error: `position.start.${position.start.type}Line is required when position.start.type is '${position.start.type}'.`,
-                };
-            }
-            const endLine = position.end.type === "new" ? position.end.newLine : position.end.oldLine;
-            if (endLine === undefined) {
-                return {
-                    error: `position.end.${position.end.type}Line is required when position.end.type is '${position.end.type}'.`,
-                };
-            }
-
-            if (position.start.type === position.end.type && startLine > endLine) {
-                return {
-                    error: "position.start line must be <= position.end line on the same side.",
-                };
-            }
-
-            let fileDiff;
-            try {
-                fileDiff = await workspace.getFileDiff(position.newPath, "start");
-            } catch (error) {
-                if (!isChangedFileNotFoundError(error)) {
-                    throw error;
-                }
-                try {
-                    fileDiff = await workspace.getFileDiff(position.oldPath, "start");
-                } catch (fallbackError) {
-                    if (!isChangedFileNotFoundError(fallbackError)) {
-                        throw fallbackError;
-                    }
-                    return { error: `Changed file not found in pull request: ${position.newPath}` };
-                }
-            }
-
-            if (!fileDiff.diff) {
-                return {
-                    error: "No diff patch available for this file (too large or binary). Put this finding in the summary instead.",
-                };
-            }
-
-            const newLines = new Set<number>();
-            const oldLines = new Set<number>();
-            const contextOldByNew = new Map<number, number>();
-            const contextNewByOld = new Map<number, number>();
-            let oldLineNum = 0;
-            let newLineNum = 0;
-            let inHunk = false;
-
-            for (const line of fileDiff.diff.split("\n")) {
-                if (line.startsWith("@@")) {
-                    const match = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-                    if (match) {
-                        oldLineNum = Number(match[1]);
-                        newLineNum = Number(match[2]);
-                        inHunk = true;
-                    }
-                    continue;
-                }
-                if (!inHunk) {
-                    continue;
-                }
-                if (line.startsWith("\\")) {
-                    continue;
-                }
-                if (line.startsWith(" ")) {
-                    newLines.add(newLineNum);
-                    oldLines.add(oldLineNum);
-                    contextOldByNew.set(newLineNum, oldLineNum);
-                    contextNewByOld.set(oldLineNum, newLineNum);
-                    oldLineNum += 1;
-                    newLineNum += 1;
-                } else if (line.startsWith("+")) {
-                    newLines.add(newLineNum);
-                    newLineNum += 1;
-                } else if (line.startsWith("-")) {
-                    oldLines.add(oldLineNum);
-                    oldLineNum += 1;
-                }
-            }
-
-            const resolveEndpoint = (
-                type: "old" | "new",
-                lineNumber: number,
-            ): { error: string } | { line: GitDiffLine } => {
-                if (type === "new") {
-                    const newLine = lineNumber;
-                    if (!newLines.has(newLine)) {
-                        return {
-                            error: `Line ${newLine} is not in the PR diff hunk for ${position.newPath}. Call get_file_diff and anchor to a + or context line on the new side, or put the finding in the summary.`,
-                        };
-                    }
-                    return { line: { type: "new", newLine, oldLine: contextOldByNew.get(newLine) } };
-                }
-                const oldLine = lineNumber;
-                if (!oldLines.has(oldLine)) {
-                    return {
-                        error: `Line ${oldLine} is not in the PR diff hunk for ${position.oldPath}. Call get_file_diff and anchor to a - or context line on the old side, or put the finding in the summary.`,
-                    };
-                }
-                return { line: { type: "old", oldLine, newLine: contextNewByOld.get(oldLine) } };
-            };
-
-            const resolvedStart = resolveEndpoint(position.start.type, startLine);
-            if ("error" in resolvedStart) return { error: resolvedStart.error };
-            const resolvedEnd = resolveEndpoint(position.end.type, endLine);
-            if ("error" in resolvedEnd) return { error: resolvedEnd.error };
 
             const comment = await provider.createCommentToMultiLine(prIid, body, {
                 baseSha,
@@ -156,8 +47,8 @@ export function createMultiLineCommentTool(
                 startSha,
                 oldPath: position.oldPath,
                 newPath: position.newPath,
-                start: resolvedStart.line,
-                end: resolvedEnd.line,
+                start: resolved.start,
+                end: resolved.end,
             });
             await commentService.create(activityId, "inline_review", comment.id, comment.body);
             return comment;

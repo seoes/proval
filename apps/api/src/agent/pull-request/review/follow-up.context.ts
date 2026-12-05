@@ -22,10 +22,7 @@ function formatInlineReview(review: GitPullRequestInlineReview): string {
     ].join("\n");
 }
 
-/**
- * Compact conversation + inline thread summary for plan/writing follow-up context.
- * Full bodies stay behind get_pull_request_comment / get_pull_request_inline_review_comment.
- */
+/** Compact conversation + inline thread summary for plan/writing follow-up context. */
 function byCreatedAtAsc<T extends { createdAt: string }>(a: T, b: T): number {
     return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
 }
@@ -47,7 +44,7 @@ export async function buildFollowUpThreadContext(provider: GitProvider, prIid: n
     return [
         "# Existing PR discussion (previews)",
         "This is a follow-up push review. Read these threads so you understand what was already discussed.",
-        "Previews are truncated. Call get_pull_request_comment or get_pull_request_inline_review_comment for full text when needed.",
+        "Previews are truncated.",
         "",
         `## Conversation comments (${recentCommentList.length})`,
         commentBlock,
@@ -72,10 +69,5 @@ export function buildPushScopeContext(params: {
         "",
         `## Files changed in this push (${pushPathList.length})`,
         pathBlock,
-        "",
-        "Diff tools:",
-        "- get_push_changed_file_list / get_push_file_diff — THIS push only (previous reviewed head → current head). Prefer these for coverage and findings.",
-        "- get_changed_file_list / get_file_diff — FULL PR (default against=start). Optional against=base compares to the merge target tip. Use only for regression or boundary context.",
-        "- get_file_content / grep / glob / list_directory — head snapshot for imports, callers, and surrounding code.",
     ].join("\n");
 }

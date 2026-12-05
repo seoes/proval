@@ -57,7 +57,7 @@ export async function runReviewSubAgent(
 
     const result = await runAgentLoop(sender, system, prompt, `[PR #${prIid}] Sub ${index}/${totalIndex}`, {
         toolList,
-        requiredToolList: [submitReviewHandoffTool(reviewHandoffList, reviewUnit)],
+        requiredToolList: [submitReviewHandoffTool(workspace, reviewHandoffList, reviewUnit)],
         endWhenRequiredToolsCalled: true,
         activityId,
         onUsage: (stepUsage) => activityService.addTokenUsage(activityId, stepUsage),

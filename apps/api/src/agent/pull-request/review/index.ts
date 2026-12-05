@@ -151,6 +151,15 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
 
         const promptPartList = [prompt, pushScopePrompt, threadContext].filter(Boolean);
         prompt = promptPartList.join("\n\n");
+        const writingContextPrompt = [
+            await generatePullRequestPrompt(workspace, prIid, version, previousShaForPrompt, {
+                includeWorkspaceToolIntent: false,
+            }),
+            pushScopePrompt,
+            threadContext,
+        ]
+            .filter(Boolean)
+            .join("\n\n");
 
         emit({ type: "phase-end", phase: "setup" });
         emit({ type: "phase-start", phase: "plan" });
@@ -169,6 +178,8 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             triage.unitBudget,
         );
         emit({ type: "phase-end", phase: "plan" });
+        const plannerSummary = planResult.plannerSummary;
+        const subPrompt = plannerSummary ? [prompt, `# Planner summary\n\n${plannerSummary}`].join("\n\n") : prompt;
         emit({ type: "phase-start", phase: "sub" });
         const total = planResult.reviewUnitList.length;
         const reviewHandoffList: ReviewHandoff[] = [];
@@ -186,7 +197,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                         provider,
                         workspace,
                         llmSender,
-                        prompt,
+                        subPrompt,
                         prIid,
                         reviewUnit,
                         reviewHandoffList,
@@ -223,7 +234,10 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             provider,
             workspace,
             llmSender,
-            prompt,
+            writingContextPrompt,
+            plannerSummary,
+            detail.title,
+            detail.description,
             detail.author,
             prIid,
             baseSha,
@@ -235,7 +249,6 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             activityId,
             isFollowUpReview,
             priorBotSummary,
-            usePushScope,
             userPrompt,
             agentInstructionPrompt,
             emitLoop("writing"),

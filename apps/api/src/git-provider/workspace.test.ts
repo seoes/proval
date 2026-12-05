@@ -270,20 +270,31 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                         : toolList.some((tool) => tool.name === "submit_review_handoff")
                                           ? "sub"
                                           : "writing";
+                                    if (stage !== "plan") {
+                                        expect(messageList[1].content).toContain("# Planner summary");
+                                        expect(messageList[1].content).toContain("Sample change");
+                                    }
                                     const toolCallList: ToolCall[] = [];
                                     if (!stageSet.has(stage)) {
                                         stageSet.add(stage);
                                         if (stage === "plan")
-                                            toolCallList.push({
-                                                id: "plan",
-                                                name: "append_review_unit",
-                                                arguments: JSON.stringify({
-                                                    files: ["sample.txt"],
-                                                    name: "Sample",
-                                                    description: "Sample change",
-                                                    references: [],
-                                                }),
-                                            });
+                                            toolCallList.push(
+                                                {
+                                                    id: "plan",
+                                                    name: "append_review_unit",
+                                                    arguments: JSON.stringify({
+                                                        files: ["sample.txt"],
+                                                        name: "Sample",
+                                                        description: "Sample change",
+                                                        references: [],
+                                                    }),
+                                                },
+                                                {
+                                                    id: "summary",
+                                                    name: "submit_summary",
+                                                    arguments: JSON.stringify({ summary: "Sample change" }),
+                                                },
+                                            );
                                         else if (stage === "sub")
                                             toolCallList.push({
                                                 id: "handoff",

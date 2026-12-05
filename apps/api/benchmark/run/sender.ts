@@ -59,6 +59,7 @@ function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop
                             name: "unit b",
                             description: "second changed file",
                         }),
+                        call("submit_summary", { summary: "Changes two files with a small feature update." }),
                     ]);
                 }
                 return response("plan complete");

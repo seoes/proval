@@ -43,3 +43,14 @@ export const reviewUnitAppendSchema = z.object({
 export type ReviewUnitAppendInput = z.infer<typeof reviewUnitAppendSchema>;
 
 export type ReviewUnit = ReviewUnitAppendInput & { id: number };
+
+/** Payload accepted by submit_summary. */
+export const planSummarySchema = z.object({
+    summary: z
+        .string()
+        .describe(
+            "Prose summary of what this pull request changes and the intent it appears to serve. Do not judge correctness or report defects. On a follow-up review, also say what changed in this push.",
+        ),
+});
+
+export type PlanSummaryInput = z.infer<typeof planSummarySchema>;
