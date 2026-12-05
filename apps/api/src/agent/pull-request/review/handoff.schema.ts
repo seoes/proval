@@ -11,6 +11,9 @@ export const reviewHandoffGoodPointCategorySchema = z
     .enum(["design", "testing", "clarity", "safety", "maintainability"])
     .describe("Category of the good point.");
 
+export const REVIEW_HANDOFF_RELATED_CODE_MAX_ITEMS = 8;
+export const REVIEW_HANDOFF_RELATED_CODE_MAX_LINES = 300;
+
 export const reviewHandoffRelatedCodeSchema = z.object({
     path: z.string().describe("Repo-root-relative path of a file at PR head."),
     startLine: z.number().int().min(1).describe("1-based first line to attach."),
@@ -50,10 +53,14 @@ export const reviewHandoffFindingSchema = z.object({
         ),
     relatedCodeList: z
         .array(reviewHandoffRelatedCodeSchema)
+        .max(
+            REVIEW_HANDOFF_RELATED_CODE_MAX_ITEMS,
+            `At most ${REVIEW_HANDOFF_RELATED_CODE_MAX_ITEMS} related code ranges are allowed.`,
+        )
         .optional()
         .default([])
         .describe(
-            "Ranges of real workspace code that support the finding. Submit path and line range only; the server reads and attaches the text. Do not paste code yourself.",
+            `Ranges of real workspace code that support the finding. Submit path and line range only; the server reads and attaches the text. At most ${REVIEW_HANDOFF_RELATED_CODE_MAX_ITEMS} ranges, each at most ${REVIEW_HANDOFF_RELATED_CODE_MAX_LINES} lines. Do not paste code yourself.`,
         ),
 });
 

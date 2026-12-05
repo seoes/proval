@@ -1,6 +1,7 @@
 import type { AgentTool } from "../../llm/loop.js";
 import type { Workspace } from "../../../git-provider/workspace.js";
 import {
+    REVIEW_HANDOFF_RELATED_CODE_MAX_LINES,
     reviewHandoffInputSchema,
     type AttachedReviewHandoffFinding,
     type ReviewHandoff,
@@ -24,7 +25,7 @@ export function submitReviewHandoffTool(
             "A second call for the same unit replaces the previous submission.",
             "Each finding needs an inline position from the PR diff hunk and a verification summary.",
             "relatedCodeList takes path and line ranges only. The server attaches the code, so do not paste code.",
-            "The server rejects positions outside the PR diff hunk and related code paths or ranges that do not exist.",
+            `The server rejects positions outside the PR diff hunk, related code paths that do not exist, and ranges over ${REVIEW_HANDOFF_RELATED_CODE_MAX_LINES} lines.`,
         ].join(" "),
         parameters: reviewHandoffInputSchema.toJSONSchema(),
         execute: async (args) => {
@@ -42,6 +43,12 @@ export function submitReviewHandoffTool(
                     if (related.endLine < related.startLine) {
                         throw new Error(
                             `findingList[${index}].relatedCodeList[${relatedIndex}]: endLine must be >= startLine.`,
+                        );
+                    }
+                    const rangeSize = related.endLine - related.startLine + 1;
+                    if (rangeSize > REVIEW_HANDOFF_RELATED_CODE_MAX_LINES) {
+                        throw new Error(
+                            `findingList[${index}].relatedCodeList[${relatedIndex}]: range ${related.startLine}-${related.endLine} exceeds ${REVIEW_HANDOFF_RELATED_CODE_MAX_LINES} lines.`,
                         );
                     }
                     let content: string;

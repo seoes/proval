@@ -42,6 +42,8 @@ function createWorkspace(): Workspace {
         getFileDiff: async () => FILE_DIFF,
         read: async (path: string) => {
             if (path === "src/a.ts") return FILE_CONTENT;
+            if (path === "src/long.ts")
+                return Array.from({ length: 301 }, (_, index) => `line ${index + 1}`).join("\n");
             throw new Error(`File not found: ${path}`);
         },
     } as unknown as Workspace;
@@ -210,6 +212,61 @@ describe("submitReviewHandoffTool", () => {
                 goodPointList: [],
             }),
         ).rejects.toThrow("endLine 99 exceeds src/a.ts");
+        expect(reviewHandoffList).toHaveLength(0);
+    });
+
+    it("rejects related code ranges over the line cap", async () => {
+        const reviewHandoffList: ReviewHandoff[] = [];
+        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA);
+        const finding = {
+            priority: 1,
+            position: { oldPath: "src/a.ts", newPath: "src/a.ts", newLine: 3 },
+            severity: "problem",
+            verification: "Checked the caller.",
+            problem: "Missing null check.",
+            impact: "May throw at runtime.",
+            fix: "Guard before access.",
+        };
+
+        await expect(
+            tool.execute({
+                findingList: [
+                    {
+                        ...finding,
+                        relatedCodeList: [{ path: "src/long.ts", startLine: 1, endLine: 301, reason: "Large range." }],
+                    },
+                ],
+                goodPointList: [],
+            }),
+        ).rejects.toThrow("exceeds 300 lines");
+        expect(reviewHandoffList).toHaveLength(0);
+    });
+
+    it("rejects more than the maximum number of related code ranges", async () => {
+        const reviewHandoffList: ReviewHandoff[] = [];
+        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA);
+        const finding = {
+            priority: 1,
+            position: { oldPath: "src/a.ts", newPath: "src/a.ts", newLine: 3 },
+            severity: "problem",
+            verification: "Checked the caller.",
+            problem: "Missing null check.",
+            impact: "May throw at runtime.",
+            fix: "Guard before access.",
+        };
+        const relatedCodeList = Array.from({ length: 9 }, (_, index) => ({
+            path: "src/a.ts",
+            startLine: index + 1,
+            endLine: index + 1,
+            reason: "Caller.",
+        }));
+
+        await expect(
+            tool.execute({
+                findingList: [{ ...finding, relatedCodeList }],
+                goodPointList: [],
+            }),
+        ).rejects.toThrow("At most 8 related code ranges");
         expect(reviewHandoffList).toHaveLength(0);
     });
 
