@@ -87,7 +87,7 @@ build_and_push:
           when: manual
         - when: never
     before_script:
-        - apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+        - apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-certificates && rm -rf /var/lib/apt/lists/*
         - bun install --frozen-lockfile
         - bun run benchmark ready
 
