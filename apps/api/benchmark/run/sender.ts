@@ -72,7 +72,13 @@ function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop
                 if (subDelayMs > 0) {
                     await new Promise((resolvePromise) => setTimeout(resolvePromise, subDelayMs));
                 }
-                return response(null, [call("submit_review_handoff", { findingList: [], goodPointList: [] })]);
+                return response(null, [
+                    call("submit_review_handoff", {
+                        summary: "Changes two files.",
+                        findingList: [],
+                        goodPointList: [],
+                    }),
+                ]);
             }
             if (nameList.includes("post_pull_request_comment")) {
                 writingRequestCount++;

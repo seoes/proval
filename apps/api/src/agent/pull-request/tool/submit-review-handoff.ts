@@ -19,6 +19,7 @@ export function submitReviewHandoffTool(
         description: [
             "Submit this review unit's handoff for the writing agent.",
             "Call exactly once when Phase B is done.",
+            "summary is required and describes what this unit's change does, without judging it.",
             "findingList and goodPointList may be empty arrays when there are no findings or good points.",
             "Do not use comment or approval tools.",
             "Do not put the handoff in your final assistant message.",
@@ -81,6 +82,8 @@ export function submitReviewHandoffTool(
             const submitted: ReviewHandoff = {
                 unitId: reviewUnit.id,
                 unitName: reviewUnit.name,
+                files: reviewUnit.files,
+                summary: parsed.summary,
                 findingList: attachedFindingList,
                 goodPointList: parsed.goodPointList,
                 ruledOut: parsed.ruledOut,

@@ -274,6 +274,10 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                         expect(messageList[1].content).toContain("# Planner summary");
                                         expect(messageList[1].content).toContain("Sample change");
                                     }
+                                    if (stage === "writing") {
+                                        expect(messageList[1].content).toContain("# Unit summaries");
+                                        expect(messageList[1].content).toContain("Sample unit change");
+                                    }
                                     const toolCallList: ToolCall[] = [];
                                     if (!stageSet.has(stage)) {
                                         stageSet.add(stage);
@@ -299,7 +303,11 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                             toolCallList.push({
                                                 id: "handoff",
                                                 name: "submit_review_handoff",
-                                                arguments: JSON.stringify({ findingList: [], goodPointList: [] }),
+                                                arguments: JSON.stringify({
+                                                    summary: "Sample unit change",
+                                                    findingList: [],
+                                                    goodPointList: [],
+                                                }),
                                             });
                                         else {
                                             toolCallList.push({

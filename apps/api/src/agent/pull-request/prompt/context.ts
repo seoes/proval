@@ -8,19 +8,19 @@ export async function generatePullRequestPrompt(
     prIid: number,
     version: GitPullRequestVersion,
     previousHeadSha?: string | null,
-    options: { includeWorkspaceToolIntent?: boolean } = {},
+    options: { isWorkspacePromptIncluded?: boolean } = {},
 ): Promise<string> {
-    const includeWorkspaceToolIntent = options.includeWorkspaceToolIntent ?? true;
+    const isWorkspacePromptIncluded = options.isWorkspacePromptIncluded ?? true;
     const changedFileList = await workspace.changedFiles();
     const rootDirectoryTree = await workspace.list("");
 
     const paths = changedFileList.map((d) => d.newPath || d.oldPath).filter((path) => path !== "");
     const listedPaths =
         paths.length > CHANGED_FILES_PROMPT_CAP
-            ? `${paths.slice(0, CHANGED_FILES_PROMPT_CAP).join(", ")} … (+${paths.length - CHANGED_FILES_PROMPT_CAP} more${includeWorkspaceToolIntent ? "; call get_changed_file_list for the full list" : ""})`
+            ? `${paths.slice(0, CHANGED_FILES_PROMPT_CAP).join(", ")} … (+${paths.length - CHANGED_FILES_PROMPT_CAP} more${isWorkspacePromptIncluded ? "; call get_changed_file_list for the full list" : ""})`
             : paths.join(", ");
 
-    const shaLineList = includeWorkspaceToolIntent
+    const shaLineList = isWorkspacePromptIncluded
         ? [
               `head   ${version.headSha}  checkout, get_file_content / grep / glob / list`,
               `start  ${version.startSha}  get_file_diff / get_changed_file_list default (PR, against=start)`,
@@ -29,14 +29,14 @@ export async function generatePullRequestPrompt(
         : [`head   ${version.headSha}`, `start  ${version.startSha}`, `base   ${version.baseSha}`];
     if (previousHeadSha) {
         shaLineList.push(
-            includeWorkspaceToolIntent
+            isWorkspacePromptIncluded
                 ? `previous ${previousHeadSha}  get_push_file_diff / get_push_changed_file_list`
                 : `previous ${previousHeadSha}`,
         );
     }
 
     return [
-        ...(includeWorkspaceToolIntent
+        ...(isWorkspacePromptIncluded
             ? [
                   "# Workspace rules and tool intent",
                   "- The workspace is a **head-only** snapshot of this PR. There is no base tree checkout.",

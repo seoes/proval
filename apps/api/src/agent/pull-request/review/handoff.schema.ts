@@ -85,8 +85,13 @@ export const reviewHandoffGoodPointSchema = z.object({
 
 export type ReviewHandoffGoodPoint = z.infer<typeof reviewHandoffGoodPointSchema>;
 
-/** Payload accepted by submit_review_handoff; server adds unitId, unitName, ids and attached code. */
+/** Payload accepted by submit_review_handoff; server adds unitId, unitName, files, ids and attached code. */
 export const reviewHandoffInputSchema = z.object({
+    summary: z
+        .string()
+        .describe(
+            "Prose summary of what this unit's change actually does, confirmed against the code you read. Cover the changed behavior, data flow, and how the files fit together. Do not judge correctness, report defects, or suggest fixes, since those belong in findingList or ruledOut. On a follow-up review, describe what changed in this push.",
+        ),
     findingList: z
         .array(reviewHandoffFindingSchema)
         .describe("Findings in priority order. Empty array is valid when there are no findings."),
@@ -113,6 +118,8 @@ export type AttachedReviewHandoffFinding = ReviewHandoffFinding & {
 export type ReviewHandoff = {
     unitId: number;
     unitName: string;
+    files: string[];
+    summary: string;
     findingList: AttachedReviewHandoffFinding[];
     goodPointList: ReviewHandoffGoodPoint[];
     ruledOut?: string;

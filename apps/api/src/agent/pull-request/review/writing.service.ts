@@ -24,7 +24,6 @@ export async function runReviewWritingAgent(
     workspace: Workspace,
     sender: LlmSender,
     pullRequestContextPrompt: string,
-    plannerSummary: string | null,
     pullRequestTitle: string,
     pullRequestBody: string | null,
     prAuthor: string,
@@ -79,7 +78,6 @@ export async function runReviewWritingAgent(
 
     const promptPartList = [
         pullRequestContextPrompt,
-        plannerSummary ? `# Planner summary\n\n${plannerSummary}` : null,
         [
             "# Pull request overview material",
             `Title: ${pullRequestTitle}`,

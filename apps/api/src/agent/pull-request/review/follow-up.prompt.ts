@@ -7,7 +7,7 @@ export const FOLLOW_UP_REVIEW_RULE = [
     "Do not republish the same Main Issues or inline comments that prior feedback already raised when the underlying problem is unchanged.",
     "If an old finding is still true but unchanged, omit it rather than repeating it.",
     "Keep the Overview shorter than a first review. Focus on what matters now.",
-    "Use the planner summary and the prior Proval review summary to see what changed in this push. Ground new findings in the verification and attached code from this run.",
+    "Use the planner summary, the unit summaries, and the prior Proval review summary to see what changed in this push. Ground new findings in the verification and attached code from this run.",
     "Inline comments should target issues tied to this push (new or worsened), not restate settled threads.",
     "If a Prior Proval review summary is provided below, treat it as already posted feedback to avoid duplicating.",
 ].join("\n");
@@ -39,4 +39,5 @@ export const FOLLOW_UP_PUSH_SUB_HINT = [
     "For every path in this unit's files[], call get_push_file_diff FIRST (this push only).",
     "Use get_file_diff (full PR, default against=start) only if the push hunk is incomplete for a concrete suspicion (regression / consistency).",
     "Use get_file_content / grep for head context (imports, callers). Do not discuss prior comments — report findings and good points only.",
+    "In summary, describe what this push changed in this unit.",
 ].join("\n");

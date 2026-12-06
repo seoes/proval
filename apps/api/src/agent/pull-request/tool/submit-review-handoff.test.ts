@@ -55,6 +55,7 @@ describe("submitReviewHandoffTool", () => {
         const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA);
 
         const result = await tool.execute({
+            summary: "Unit summary.",
             findingList: [],
             goodPointList: [],
         });
@@ -64,6 +65,8 @@ describe("submitReviewHandoffTool", () => {
             submitted: {
                 unitId: 1,
                 unitName: "auth flow",
+                files: ["src/a.ts"],
+                summary: "Unit summary.",
                 findingList: [],
                 goodPointList: [],
                 ruledOut: undefined,
@@ -78,6 +81,7 @@ describe("submitReviewHandoffTool", () => {
         const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA);
 
         const result = (await tool.execute({
+            summary: "Unit summary.",
             findingList: [
                 {
                     priority: 1,
@@ -123,6 +127,7 @@ describe("submitReviewHandoffTool", () => {
         const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA);
 
         const result = (await tool.execute({
+            summary: "Unit summary.",
             findingList: [
                 {
                     priority: 1,
@@ -159,6 +164,7 @@ describe("submitReviewHandoffTool", () => {
 
         await expect(
             tool.execute({
+                summary: "Unit summary.",
                 findingList: [
                     {
                         priority: 1,
@@ -191,6 +197,7 @@ describe("submitReviewHandoffTool", () => {
 
         await expect(
             tool.execute({
+                summary: "Unit summary.",
                 findingList: [
                     {
                         ...finding,
@@ -203,6 +210,7 @@ describe("submitReviewHandoffTool", () => {
 
         await expect(
             tool.execute({
+                summary: "Unit summary.",
                 findingList: [
                     {
                         ...finding,
@@ -230,6 +238,7 @@ describe("submitReviewHandoffTool", () => {
 
         await expect(
             tool.execute({
+                summary: "Unit summary.",
                 findingList: [
                     {
                         ...finding,
@@ -263,6 +272,7 @@ describe("submitReviewHandoffTool", () => {
 
         await expect(
             tool.execute({
+                summary: "Unit summary.",
                 findingList: [{ ...finding, relatedCodeList }],
                 goodPointList: [],
             }),
@@ -274,9 +284,10 @@ describe("submitReviewHandoffTool", () => {
         const reviewHandoffList: ReviewHandoff[] = [];
         const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA);
 
-        await tool.execute({ findingList: [], goodPointList: [] });
+        await tool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] });
 
         const result = (await tool.execute({
+            summary: "Unit summary.",
             findingList: [
                 {
                     priority: 1,
@@ -302,8 +313,10 @@ describe("submitReviewHandoffTool", () => {
         const toolA = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA);
         const toolB = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitB);
 
-        await toolA.execute({ findingList: [], goodPointList: [] });
-        const result = (await toolB.execute({ findingList: [], goodPointList: [] })) as { total: number };
+        await toolA.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] });
+        const result = (await toolB.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] })) as {
+            total: number;
+        };
 
         expect(reviewHandoffList).toHaveLength(2);
         expect(result.total).toBe(2);

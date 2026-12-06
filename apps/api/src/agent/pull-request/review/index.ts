@@ -151,15 +151,6 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
 
         const promptPartList = [prompt, pushScopePrompt, threadContext].filter(Boolean);
         prompt = promptPartList.join("\n\n");
-        const writingContextPrompt = [
-            await generatePullRequestPrompt(workspace, prIid, version, previousShaForPrompt, {
-                includeWorkspaceToolIntent: false,
-            }),
-            pushScopePrompt,
-            threadContext,
-        ]
-            .filter(Boolean)
-            .join("\n\n");
 
         emit({ type: "phase-end", phase: "setup" });
         emit({ type: "phase-start", phase: "plan" });
@@ -229,13 +220,31 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         }
 
         const sortedHandoffList = [...reviewHandoffList].sort((a, b) => a.unitId - b.unitId);
+        const writingContextPrompt = [
+            await generatePullRequestPrompt(workspace, prIid, version, previousShaForPrompt, {
+                isWorkspacePromptIncluded: false,
+            }),
+            pushScopePrompt,
+            threadContext,
+            plannerSummary ? `# Planner summary\n\n${plannerSummary}` : null,
+            sortedHandoffList.length > 0
+                ? [
+                      "# Unit summaries",
+                      ...sortedHandoffList.map(
+                          (handoff) =>
+                              `## ${handoff.unitName}\n\nFiles: ${handoff.files.join(", ")}\n\n${handoff.summary}`,
+                      ),
+                  ].join("\n\n")
+                : null,
+        ]
+            .filter(Boolean)
+            .join("\n\n");
 
         const writingResult = await runReviewWritingAgent(
             provider,
             workspace,
             llmSender,
             writingContextPrompt,
-            plannerSummary,
             detail.title,
             detail.description,
             detail.author,
