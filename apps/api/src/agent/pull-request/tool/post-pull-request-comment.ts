@@ -2,6 +2,7 @@ import type { AgentTool } from "../../llm/loop.js";
 import type { GitProvider } from "../../../git-provider/types.js";
 import { buildCommentToolLanguageNote, buildCommentBodyDescription } from "../../shared/prompt/index.js";
 import { CommentService } from "../../../api/comment/comment.service.js";
+import { logAgentError } from "../../../util/log.js";
 
 export function postPullRequestCommentTool(
     provider: GitProvider,
@@ -41,7 +42,12 @@ export function postPullRequestCommentTool(
                 await commentService.create(activityId, "inline_review", flushed.id, flushed.body);
             }
             if (isEvaluationRequired && args.isGood === true) {
-                await provider.addEmoji({ type: "pull_request", prIid }, "👍");
+                try {
+                    await provider.addEmoji({ type: "pull_request", prIid }, "👍");
+                } catch (error) {
+                    // The summary is already posted. Failing here would make the model call this tool again and duplicate it.
+                    logAgentError(activityId, "pull request evaluation emoji failed", error, `[PR #${prIid}] Writing`);
+                }
             }
             return comment;
         },
