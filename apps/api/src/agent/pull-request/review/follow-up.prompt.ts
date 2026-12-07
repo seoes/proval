@@ -4,11 +4,10 @@ export const FOLLOW_UP_REVIEW_RULE = [
     "This is not the first review of this pull request. Prior discussion and a prior Proval review may already exist.",
     "Write as a natural follow-on for readers of the existing thread: acknowledge what changed since last time, do not restart a full first-review overview.",
     "Prefer findings that are new or clearly worsened in this push.",
-    "Do not republish the same Main Issues or inline comments that prior feedback already raised when the underlying problem is unchanged.",
+    "Do not republish Main Issues that prior feedback already raised when the underlying problem is unchanged. Do not restate settled threads.",
     "If an old finding is still true but unchanged, omit it rather than repeating it.",
     "Keep the Overview shorter than a first review. Focus on what matters now.",
     "Use the planner summary, the unit summaries, and the prior Proval review summary to see what changed in this push. Ground new findings in the verification and attached code from this run.",
-    "Inline comments should target issues tied to this push (new or worsened), not restate settled threads.",
     "If a Prior Proval review summary is provided below, treat it as already posted feedback to avoid duplicating.",
 ].join("\n");
 

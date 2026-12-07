@@ -1,40 +1,4 @@
 // #########################################################
-// # Inline Comment Mode
-// #########################################################
-
-const SORT = ["List code review findings in order of importance."];
-
-export const INLINE_ENABLED = [
-    "Tool intent for publishing:",
-    "- Call create_single_line_comment or create_multi_line_comment for each Main Issue so the finding appears on the exact diff line (why: authors act on anchored comments first).",
-    "- Call post_pull_request_comment exactly once afterward for the summary (why: one top-level overview for readers who skip the diff).",
-    ...SORT,
-    "Include minor review items in the review summary comment instead of inline comments.",
-    "Post inline comments in order of importance, highest priority first.",
-].join("\n");
-
-export const INLINE_DISABLED = [
-    "Call post_pull_request_comment exactly once to post all review items (why: inline mode is off, so the summary is the only published surface).",
-    ...SORT,
-].join("\n");
-
-// #########################################################
-// # Severity
-// #########################################################
-
-export const SEVERITY = [
-    "When posting inline reviews, follow the guidelines below.",
-    "",
-    "level: critical, problem",
-    "critical: errors that make the program unable to function, security vulnerabilities, risk of data loss — problems that must be resolved immediately for production operation",
-    "problem: other issues such as performance problems, weak error handling, edge cases that can fail under realistic conditions, etc.",
-    "",
-    "format",
-    "🚨 [CRITICAL] ...",
-    "⚫ [PROBLEM] ...",
-].join("\n");
-
-// #########################################################
 // # File Coverage Rule
 // #########################################################
 
