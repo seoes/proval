@@ -91,7 +91,7 @@ export const REVIEW_PLAN = [
     "# skip_file",
     "",
     "Call skip_file for each changed file excluded from review (lockfiles, generated output, binaries, trivial formatting-only changes, etc.).",
-    "Follow FILE_COVERAGE_RULE. Do not skip files that affect behavior, contracts, security, or data flow.",
+    "Follow the File Coverage Rule. Do not skip files that affect behavior, contracts, security, or data flow.",
     "",
     "# Constraints",
     "",
@@ -106,3 +106,18 @@ export const PR_REVIEW_PLAN_USER_PROMPT_HEADER = [
     "Keep full changed-file coverage.",
     "When the owner excludes file kinds, record them with skip_file rather than silent omission.",
 ].join("\n\n");
+
+export const FILE_COVERAGE_RULE = [
+    "# File Coverage Rule",
+    "",
+    "You must inspect changed files that are relevant to code review.",
+    "Skip files that are clearly not worth reviewing, for example:",
+    "- Lock files (package-lock.json, yarn.lock, pnpm-lock.yaml, poetry.lock, Cargo.lock, go.sum, etc.)",
+    "- Generated files (*.generated.*, *.min.*, dist/, build/, node_modules/, __generated__/)",
+    "- Binary files (images, fonts, compiled binaries, .ico, .png, .jpg, .gif, .woff, .woff2, etc.)",
+    "- Pure configuration without logic (renovate.json, .gitignore, .editorconfig, .prettierrc, .eslintrc)",
+    "- Snapshot or fixture updates with no behavioral intent",
+    "",
+    "Prioritize files that affect behavior, contracts, security, data flow, or shared state.",
+    "When unsure whether a file matters, prefer including it in review scope rather than skipping silently.",
+].join("\n");
