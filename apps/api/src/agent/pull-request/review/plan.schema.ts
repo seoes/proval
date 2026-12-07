@@ -14,7 +14,7 @@ export const reviewUnitReferenceSchema = z.object({
     path: z
         .string()
         .describe(
-            "Full repo-root-relative file path at PR head (e.g. apps/web/modules/foo.tsx). Resolve with glob or list_directory first. Not an import alias (@/…), package name, or path relative to another file.",
+            "Full repo-root-relative file path at PR head (e.g. apps/web/modules/foo.tsx). Not an import alias (@/…), package name, or path relative to another file.",
         ),
     reason: z.string().describe("Brief reason the sub-agent should read this file."),
 });
@@ -43,3 +43,14 @@ export const reviewUnitAppendSchema = z.object({
 export type ReviewUnitAppendInput = z.infer<typeof reviewUnitAppendSchema>;
 
 export type ReviewUnit = ReviewUnitAppendInput & { id: number };
+
+/** Payload accepted by submit_summary. */
+export const planSummarySchema = z.object({
+    summary: z
+        .string()
+        .describe(
+            "Prose summary of what this pull request changes and the intent it appears to serve. Do not judge correctness or report defects. On a follow-up review, also say what changed in this push.",
+        ),
+});
+
+export type PlanSummaryInput = z.infer<typeof planSummarySchema>;

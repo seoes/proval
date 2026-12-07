@@ -6,11 +6,11 @@ import type { ReviewHandoff } from "./handoff.schema.js";
 import type { ReviewUnit } from "./plan.schema.js";
 import {
     PR_REVIEW_SUB_USER_PROMPT_HEADER,
+    REVIEW_CHECKLIST,
     REVIEW_SUB_AGENT_BODY,
     REVIEW_SUB_AGENT_HANDOFF_FIELDS,
 } from "./sub.prompt.js";
 import { FOLLOW_UP_PUSH_SUB_HINT } from "./follow-up.prompt.js";
-import { REVIEW_CHECKLIST } from "../prompt";
 import { getFileDiffTool, getPushFileDiffTool, submitReviewHandoffTool } from "../tool";
 import { getFileContentTool, globTool, grepTool, listDirectoryTool } from "../../shared/tool";
 import { runAgentLoop, type AgentLoopEvent } from "../../llm/loop";
@@ -57,7 +57,7 @@ export async function runReviewSubAgent(
 
     const result = await runAgentLoop(sender, system, prompt, `[PR #${prIid}] Sub ${index}/${totalIndex}`, {
         toolList,
-        requiredToolList: [submitReviewHandoffTool(reviewHandoffList, reviewUnit)],
+        requiredToolList: [submitReviewHandoffTool(workspace, reviewHandoffList, reviewUnit)],
         endWhenRequiredToolsCalled: true,
         activityId,
         onUsage: (stepUsage) => activityService.addTokenUsage(activityId, stepUsage),

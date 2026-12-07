@@ -270,38 +270,61 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                         : toolList.some((tool) => tool.name === "submit_review_handoff")
                                           ? "sub"
                                           : "writing";
+                                    if (stage !== "plan") {
+                                        expect(messageList[1].content).toContain("# Planner summary");
+                                        expect(messageList[1].content).toContain("Sample change");
+                                    }
+                                    if (stage === "writing") {
+                                        expect(messageList[1].content).toContain("# Unit summaries");
+                                        expect(messageList[1].content).toContain("Sample unit change");
+                                    }
                                     const toolCallList: ToolCall[] = [];
                                     if (!stageSet.has(stage)) {
                                         stageSet.add(stage);
                                         if (stage === "plan")
-                                            toolCallList.push({
-                                                id: "plan",
-                                                name: "append_review_unit",
-                                                arguments: JSON.stringify({
-                                                    files: ["sample.txt"],
-                                                    name: "Sample",
-                                                    description: "Sample change",
-                                                    references: [],
-                                                }),
-                                            });
+                                            toolCallList.push(
+                                                {
+                                                    id: "plan",
+                                                    name: "append_review_unit",
+                                                    arguments: JSON.stringify({
+                                                        files: ["sample.txt"],
+                                                        name: "Sample",
+                                                        description: "Sample change",
+                                                        references: [],
+                                                    }),
+                                                },
+                                                ...[
+                                                    "AGENTS.md",
+                                                    "added/agents.md",
+                                                    "removed/agents.md",
+                                                    "renamed/AGENTS.md",
+                                                ].map((path) => ({
+                                                    id: `skip ${path}`,
+                                                    name: "skip_file",
+                                                    arguments: JSON.stringify({ path, reason: "guidance" }),
+                                                })),
+                                                {
+                                                    id: "summary",
+                                                    name: "submit_summary",
+                                                    arguments: JSON.stringify({ summary: "Sample change" }),
+                                                },
+                                            );
                                         else if (stage === "sub")
                                             toolCallList.push({
                                                 id: "handoff",
                                                 name: "submit_review_handoff",
-                                                arguments: JSON.stringify({ findingList: [], goodPointList: [] }),
+                                                arguments: JSON.stringify({
+                                                    summary: "Sample unit change",
+                                                    findingList: [],
+                                                    goodPointList: [],
+                                                }),
                                             });
                                         else {
                                             toolCallList.push({
                                                 id: "comment",
                                                 name: "post_pull_request_comment",
-                                                arguments: JSON.stringify({ body: "No issue found" }),
+                                                arguments: JSON.stringify({ body: "No issue found", isGood: true }),
                                             });
-                                            if (!isFollowUpReview)
-                                                toolCallList.push({
-                                                    id: "verdict",
-                                                    name: "evaluate_pull_request",
-                                                    arguments: JSON.stringify({ isGood: true }),
-                                                });
                                         }
                                     }
                                     return {

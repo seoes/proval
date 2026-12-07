@@ -4,9 +4,8 @@ import type { Workspace } from "../../../git-provider/workspace.js";
 import type { LlmSender } from "../../llm/loop";
 import type { ReviewUnit, SkippedFile } from "./plan.schema.js";
 import { generateUserPrompt } from "../../../util/user-prompt.js";
-import { PR_REVIEW_PLAN_USER_PROMPT_HEADER, REVIEW_PLAN } from "./plan.prompt.js";
+import { FILE_COVERAGE_RULE, PR_REVIEW_PLAN_USER_PROMPT_HEADER, REVIEW_PLAN } from "./plan.prompt.js";
 import { FOLLOW_UP_PLAN_HINT, FOLLOW_UP_PUSH_PLAN_HINT } from "./follow-up.prompt.js";
-import { FILE_COVERAGE_RULE } from "../prompt";
 import {
     appendReviewUnitTool,
     getChangedFileListTool,
@@ -18,6 +17,7 @@ import {
     getPushChangedFileListTool,
     getPushFileDiffTool,
     skipFileTool,
+    submitSummaryTool,
 } from "../tool";
 import { getFileContentTool, globTool, grepTool, listDirectoryTool } from "../../shared/tool";
 import { runAgentLoop, type AgentLoopEvent } from "../../llm/loop";
@@ -36,9 +36,18 @@ export async function runReviewPlanAgent(
     agentInstructionPrompt = "",
     onEvent?: (event: AgentLoopEvent) => void,
     unitBudget: number | null = null,
-): Promise<ActivityTokenUsage & { reviewUnitList: ReviewUnit[]; skippedFileList: SkippedFile[] }> {
+): Promise<
+    ActivityTokenUsage & {
+        reviewUnitList: ReviewUnit[];
+        skippedFileList: SkippedFile[];
+        plannerSummary: string | null;
+    }
+> {
     const reviewUnitList: ReviewUnit[] = [];
     const skippedFileList: SkippedFile[] = [];
+    const plannerSummaryState: { value: string | null } = { value: null };
+    const changedFileList = await workspace.changedFiles();
+    const coverageFileList = usePushScope ? await workspace.pushChangedFileList() : changedFileList;
 
     const system = [
         REVIEW_PLAN,
@@ -67,7 +76,7 @@ export async function runReviewPlanAgent(
         isFollowUpReview ? getPullRequestCommentTool(provider, prIid) : null,
         isFollowUpReview ? getPullRequestInlineReviewListTool(provider, prIid) : null,
         isFollowUpReview ? getPullRequestInlineReviewCommentTool(provider, prIid) : null,
-        appendReviewUnitTool(reviewUnitList, unitBudget),
+        appendReviewUnitTool(workspace, [...changedFileList, ...coverageFileList], reviewUnitList, unitBudget),
         skipFileTool(skippedFileList),
     ];
 
@@ -75,6 +84,8 @@ export async function runReviewPlanAgent(
 
     const result = await runAgentLoop(sender, system, pullRequestContextPrompt, `[PR #${prIid}] Plan`, {
         toolList,
+        requiredToolList: [submitSummaryTool(plannerSummaryState, coverageFileList, reviewUnitList, skippedFileList)],
+        endWhenRequiredToolsCalled: true,
         activityId,
         onUsage: (stepUsage) => activityService.addTokenUsage(activityId, stepUsage),
         onEvent,
@@ -83,6 +94,7 @@ export async function runReviewPlanAgent(
     return {
         reviewUnitList,
         skippedFileList,
+        plannerSummary: plannerSummaryState.value,
         ...result.usage,
     };
 }

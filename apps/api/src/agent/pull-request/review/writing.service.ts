@@ -2,24 +2,20 @@ import type { ActivityTokenUsage } from "../../llm/loop.js";
 import type { GitProvider } from "../../../git-provider/types";
 import type { Workspace } from "../../../git-provider/workspace.js";
 import { runAgentLoop, type AgentLoopEvent, type LlmSender } from "../../llm/loop";
-import { INLINE_DISABLED, INLINE_ENABLED, SEVERITY } from "../prompt";
 import { buildAuthorMentionPolicy, COMMENT_LANGUAGE_RULE } from "../../shared/prompt";
-import { PR_REVIEW_WRITING_USER_PROMPT_HEADER, WRITING_EVALUATION_RULE, WRITING_WORKFLOW } from "./writing.prompt.js";
+import {
+    INLINE_COMMENT_RULE,
+    PR_REVIEW_WRITING_USER_PROMPT_HEADER,
+    WRITING_EVALUATION_RULE,
+    WRITING_WORKFLOW,
+} from "./writing.prompt.js";
 import { FOLLOW_UP_REVIEW_RULE } from "./follow-up.prompt.js";
 import {
     createMultiLineCommentTool,
     createSingleLineCommentTool,
-    evaluatePullRequestTool,
-    getFileDiffTool,
-    getPullRequestCommentListTool,
-    getPullRequestCommentTool,
-    getPullRequestInlineReviewCommentTool,
-    getPullRequestInlineReviewListTool,
-    getPushChangedFileListTool,
-    getPushFileDiffTool,
+    getReviewFindingTool,
     postPullRequestCommentTool,
 } from "../tool";
-import { getFileContentTool, globTool, grepTool, listDirectoryTool } from "../../shared/tool";
 import { ActivityService } from "../../../api/activity/activity.service.js";
 import { generateUserPrompt } from "../../../util/user-prompt.js";
 import type { ReviewHandoff } from "./handoff.schema.js";
@@ -31,6 +27,8 @@ export async function runReviewWritingAgent(
     workspace: Workspace,
     sender: LlmSender,
     pullRequestContextPrompt: string,
+    pullRequestTitle: string,
+    pullRequestBody: string | null,
     prAuthor: string,
     prIid: number,
     baseSha: string,
@@ -42,16 +40,17 @@ export async function runReviewWritingAgent(
     activityId: number,
     isFollowUpReview = false,
     priorBotSummary: string | null = null,
-    usePushScope = false,
     userPrompt: string | null = null,
     agentInstructionPrompt = "",
     onEvent?: (event: AgentLoopEvent) => void,
 ): Promise<ActivityTokenUsage> {
+    // Only the first review judges the pull request. Follow up reviews skip the verdict.
+    const isEvaluationRequired = !isFollowUpReview;
+
     const system = [
         WRITING_WORKFLOW,
-        isFollowUpReview ? FOLLOW_UP_REVIEW_RULE : WRITING_EVALUATION_RULE,
-        SEVERITY,
-        isInlineReview ? INLINE_ENABLED : INLINE_DISABLED,
+        isEvaluationRequired ? WRITING_EVALUATION_RULE : FOLLOW_UP_REVIEW_RULE,
+        isInlineReview ? INLINE_COMMENT_RULE : null,
         COMMENT_LANGUAGE_RULE,
         buildAuthorMentionPolicy(prAuthor, "review"),
         agentInstructionPrompt,
@@ -60,34 +59,54 @@ export async function runReviewWritingAgent(
         .filter(Boolean)
         .join("\n\n");
 
+    const findingSummaryList = reviewHandoffList.flatMap((handoff) =>
+        handoff.findingList.map((finding) => {
+            const location =
+                "start" in finding.position
+                    ? `${finding.position.newPath}:${finding.position.start.newLine ?? finding.position.start.oldLine}-${finding.position.end.newLine ?? finding.position.end.oldLine}`
+                    : `${finding.position.newPath}:${finding.position.newLine ?? finding.position.oldLine}`;
+            return {
+                id: finding.id,
+                unit: handoff.unitName,
+                location,
+                severity: finding.severity,
+                summary: finding.problem.split(/(?<=[.!?])\s/)[0],
+            };
+        }),
+    );
+    const goodPointList = reviewHandoffList.flatMap((handoff) =>
+        handoff.goodPointList.map((goodPoint) => ({ unit: handoff.unitName, ...goodPoint })),
+    );
+    const ruledOutList = reviewHandoffList
+        .filter((handoff) => handoff.ruledOut?.trim())
+        .map((handoff) => ({ unit: handoff.unitName, ruledOut: handoff.ruledOut }));
+
     const promptPartList = [
         pullRequestContextPrompt,
+        [
+            "# Pull request overview material",
+            `Title: ${pullRequestTitle}`,
+            `Body:\n${pullRequestBody?.trim() || "(no description)"}`,
+        ].join("\n\n"),
         isFollowUpReview && priorBotSummary
             ? `Prior Proval review summary (already posted, do not repeat the same findings):\n\n${priorBotSummary}`
             : null,
         [
-            "Review unit handoffs as JSON (one object per sub agent; fields unitId, unitName, findingList, goodPointList, optional ruledOut).",
-            "See system instructions for severity mapping and how to turn problem/impact/fix/suggestedCode into published comments.",
-            "",
-            JSON.stringify(reviewHandoffList, null, 2),
-        ].join("\n"),
+            "# Review candidates",
+            "Finding list (id, unit, location, severity, one-line summary). Call get_review_finding with the ids you are considering.",
+            JSON.stringify(findingSummaryList, null, 2),
+            "Good points (all candidates).",
+            JSON.stringify(goodPointList, null, 2),
+            "Unit ruledOut notes (context for contradictions between units).",
+            JSON.stringify(ruledOutList, null, 2),
+        ].join("\n\n"),
     ].filter(Boolean);
 
     const activityService = new ActivityService();
 
     const result = await runAgentLoop(sender, system, promptPartList.join("\n\n"), `[PR #${prIid}] Writing`, {
         toolList: [
-            usePushScope ? getPushChangedFileListTool(workspace) : null,
-            usePushScope ? getPushFileDiffTool(workspace) : null,
-            getFileDiffTool(workspace),
-            grepTool(workspace),
-            globTool(workspace),
-            listDirectoryTool(workspace),
-            getFileContentTool(workspace),
-            isFollowUpReview ? getPullRequestCommentListTool(provider, prIid) : null,
-            isFollowUpReview ? getPullRequestCommentTool(provider, prIid) : null,
-            isFollowUpReview ? getPullRequestInlineReviewListTool(provider, prIid) : null,
-            isFollowUpReview ? getPullRequestInlineReviewCommentTool(provider, prIid) : null,
+            getReviewFindingTool(reviewHandoffList),
             isInlineReview
                 ? createSingleLineCommentTool(
                       provider,
@@ -113,10 +132,7 @@ export async function runReviewWritingAgent(
                   )
                 : null,
         ],
-        requiredToolList: [
-            postPullRequestCommentTool(provider, prIid, language, activityId),
-            isFollowUpReview ? null : evaluatePullRequestTool(provider, prIid),
-        ],
+        requiredToolList: [postPullRequestCommentTool(provider, prIid, language, activityId, isEvaluationRequired)],
         endWhenRequiredToolsCalled: true,
         activityId,
         onUsage: (stepUsage) => activityService.addTokenUsage(activityId, stepUsage),

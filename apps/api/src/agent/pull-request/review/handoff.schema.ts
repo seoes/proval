@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { diffPositionSchema } from "../schema/inline-comment.schema.js";
 
 export const reviewHandoffSeveritySchema = z
     .enum(["critical", "problem", "suggestion"])
@@ -10,6 +11,18 @@ export const reviewHandoffGoodPointCategorySchema = z
     .enum(["design", "testing", "clarity", "safety", "maintainability"])
     .describe("Category of the good point.");
 
+export const REVIEW_HANDOFF_RELATED_CODE_MAX_ITEMS = 8;
+export const REVIEW_HANDOFF_RELATED_CODE_MAX_LINES = 300;
+
+export const reviewHandoffRelatedCodeSchema = z.object({
+    path: z.string().describe("Repo-root-relative path of a file at PR head."),
+    startLine: z.number().int().min(1).describe("1-based first line to attach."),
+    endLine: z.number().int().min(1).describe("1-based last line to attach."),
+    reason: z.string().describe("What this range shows that supports the finding."),
+});
+
+export type ReviewHandoffRelatedCode = z.infer<typeof reviewHandoffRelatedCodeSchema>;
+
 export const reviewHandoffFindingSchema = z.object({
     priority: z
         .number()
@@ -18,12 +31,18 @@ export const reviewHandoffFindingSchema = z.object({
         .describe(
             "Importance within this unit. 1 = most important. Use consecutive integers starting at 1. Order findingList with priority 1 first.",
         ),
-    file: z.string().describe("Exact repo-root-relative path from the diff or workspace."),
-    line: z.number().int().min(1).describe("1-based line number on the new file side for added or changed code."),
+    position: diffPositionSchema.describe(
+        "Inline comment position on the PR diff. Use a single line (oldPath, newPath, newLine or oldLine) or start/end endpoints for a multi-line range. Lines must be in the PR diff hunk.",
+    ),
     severity: reviewHandoffSeveritySchema,
+    verification: z
+        .string()
+        .describe(
+            "2 to 4 sentences: what you checked to confirm this finding (callers, paths, conditions) and why it is not a false positive.",
+        ),
     problem: z
         .string()
-        .describe("2 to 4 sentences: what is wrong, naming concrete symbols or behavior at file and line."),
+        .describe("2 to 4 sentences: what is wrong, naming concrete symbols or behavior at the cited position."),
     impact: z.string().describe("1 to 2 sentences: why this matters in production or maintainability."),
     fix: z.string().describe("1 to 3 sentences: what should change."),
     suggestedCode: z
@@ -31,6 +50,17 @@ export const reviewHandoffFindingSchema = z.object({
         .optional()
         .describe(
             "Optional concrete improved code for the author to apply. Use a markdown fenced code block with a language tag when helpful. Focus on the fix, not a full file rewrite.",
+        ),
+    relatedCodeList: z
+        .array(reviewHandoffRelatedCodeSchema)
+        .max(
+            REVIEW_HANDOFF_RELATED_CODE_MAX_ITEMS,
+            `At most ${REVIEW_HANDOFF_RELATED_CODE_MAX_ITEMS} related code ranges are allowed.`,
+        )
+        .optional()
+        .default([])
+        .describe(
+            `Ranges of real workspace code that support the finding. Submit path and line range only; the server reads and attaches the text. At most ${REVIEW_HANDOFF_RELATED_CODE_MAX_ITEMS} ranges, each at most ${REVIEW_HANDOFF_RELATED_CODE_MAX_LINES} lines. Do not paste code yourself.`,
         ),
 });
 
@@ -55,8 +85,13 @@ export const reviewHandoffGoodPointSchema = z.object({
 
 export type ReviewHandoffGoodPoint = z.infer<typeof reviewHandoffGoodPointSchema>;
 
-/** Payload accepted by submit_review_handoff; server adds unitId and unitName from the assigned review unit. */
+/** Payload accepted by submit_review_handoff; server adds unitId, unitName, files, ids and attached code. */
 export const reviewHandoffInputSchema = z.object({
+    summary: z
+        .string()
+        .describe(
+            "Prose summary of what this unit's change actually does, confirmed against the code you read. Cover the changed behavior, data flow, and how the files fit together. Do not judge correctness, report defects, or suggest fixes, since those belong in findingList or ruledOut. On a follow-up review, describe what changed in this push.",
+        ),
     findingList: z
         .array(reviewHandoffFindingSchema)
         .describe("Findings in priority order. Empty array is valid when there are no findings."),
@@ -73,7 +108,19 @@ export const reviewHandoffInputSchema = z.object({
 
 export type ReviewHandoffInput = z.infer<typeof reviewHandoffInputSchema>;
 
-export type ReviewHandoff = ReviewHandoffInput & {
+/** Finding plus the server-attached evidence the writing agent reads. */
+export type AttachedReviewHandoffFinding = ReviewHandoffFinding & {
+    id: string;
+    excerpt: string;
+    relatedCodeList: (ReviewHandoffRelatedCode & { code: string })[];
+};
+
+export type ReviewHandoff = {
     unitId: number;
     unitName: string;
+    files: string[];
+    summary: string;
+    findingList: AttachedReviewHandoffFinding[];
+    goodPointList: ReviewHandoffGoodPoint[];
+    ruledOut?: string;
 };

@@ -169,6 +169,13 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             triage.unitBudget,
         );
         emit({ type: "phase-end", phase: "plan" });
+        const plannerSummary = planResult.plannerSummary;
+        // Sub and writing agents get the pull request facts without the planner's workspace rules and thread context.
+        const pullRequestPrompt = await generatePullRequestPrompt(workspace, prIid, version, previousShaForPrompt, {
+            isWorkspacePromptIncluded: false,
+        });
+        const plannerSummaryPrompt = plannerSummary ? `# Planner summary\n\n${plannerSummary}` : null;
+        const subPrompt = [pullRequestPrompt, plannerSummaryPrompt].filter(Boolean).join("\n\n");
         emit({ type: "phase-start", phase: "sub" });
         const total = planResult.reviewUnitList.length;
         const reviewHandoffList: ReviewHandoff[] = [];
@@ -186,7 +193,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                         provider,
                         workspace,
                         llmSender,
-                        prompt,
+                        subPrompt,
                         prIid,
                         reviewUnit,
                         reviewHandoffList,
@@ -218,12 +225,31 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         }
 
         const sortedHandoffList = [...reviewHandoffList].sort((a, b) => a.unitId - b.unitId);
+        const writingContextPrompt = [
+            pullRequestPrompt,
+            pushScopePrompt,
+            threadContext,
+            plannerSummaryPrompt,
+            sortedHandoffList.length > 0
+                ? [
+                      "# Unit summaries",
+                      ...sortedHandoffList.map(
+                          (handoff) =>
+                              `## ${handoff.unitName}\n\nFiles: ${handoff.files.join(", ")}\n\n${handoff.summary}`,
+                      ),
+                  ].join("\n\n")
+                : null,
+        ]
+            .filter(Boolean)
+            .join("\n\n");
 
         const writingResult = await runReviewWritingAgent(
             provider,
             workspace,
             llmSender,
-            prompt,
+            writingContextPrompt,
+            detail.title,
+            detail.description,
             detail.author,
             prIid,
             baseSha,
@@ -235,7 +261,6 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             activityId,
             isFollowUpReview,
             priorBotSummary,
-            usePushScope,
             userPrompt,
             agentInstructionPrompt,
             emitLoop("writing"),

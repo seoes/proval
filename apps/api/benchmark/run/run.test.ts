@@ -478,11 +478,11 @@ describe("run worker with fake sender", () => {
         expect(timing.subWallMs!).toBeGreaterThanOrEqual(350);
         expect(timing.subWallMs!).toBeLessThan(subDurationSum);
 
-        // Sender boundary accounting: plan 3 + sub 2 + writing 2 requests.
-        expect(record.sender.requestCount).toBe(7);
+        // Sender boundary accounting: plan 2 + sub 2 + writing 1 requests.
+        expect(record.sender.requestCount).toBe(5);
         expect(record.sender.retryCount ?? 0).toBe(0);
         expect(record.sender.includesConcurrencyWait).toBe(true);
-        expect(record.tokenUsage.inputToken).toBe(700);
+        expect(record.tokenUsage.inputToken).toBe(500);
         expect(record.loopStepCount).toBeGreaterThan(0);
 
         const eventRaw = await readFile(
@@ -541,14 +541,14 @@ describe("run worker with fake sender", () => {
         expect(overflowList.length).toBe(1);
         // Compression summary requests go through the sender boundary too.
         expect(record.sender.compressionCount).toBe(compressionEventList.length);
-        expect(record.sender.requestCount).toBe(7 + compressionEventList.length);
+        expect(record.sender.requestCount).toBe(5 + compressionEventList.length);
         expect(record.tokenUsage).toEqual({
             inputToken: record.sender.inputToken,
             outputToken: record.sender.outputToken,
             cachedInputToken: record.sender.cachedInputToken,
         });
-        expect(record.tokenUsage.inputToken).toBe((7 + compressionEventList.length) * 100);
-        expect(record.tokenUsage.outputToken).toBe((7 + compressionEventList.length) * 10);
+        expect(record.tokenUsage.inputToken).toBe((5 + compressionEventList.length) * 100);
+        expect(record.tokenUsage.outputToken).toBe((5 + compressionEventList.length) * 10);
     }, 120_000);
 
     test("a renamed file is also covered by its old path", async () => {
@@ -563,7 +563,7 @@ describe("run worker with fake sender", () => {
         expect(record.coverageMissList).toEqual([]);
     }, 120_000);
 
-    test("an unassigned changed file still makes the review incomplete", async () => {
+    test("an unassigned changed file keeps the plan from finishing", async () => {
         const path = await writeChangedManifest("unassigned", async () => {
             await writeFile(join(repoDir, "src", "c.ts"), "export const c = 1;\n");
         });
@@ -572,7 +572,7 @@ describe("run worker with fake sender", () => {
         expect(exitCode).toBe(0);
         expect(record.error).toBeNull();
         expect(record.status).toBe("incomplete");
-        expect(record.statusReason).toBe("coverage-miss");
+        expect(record.statusReason).toBe("max-steps");
         expect(record.coverageMissList).toEqual(["src/c.ts"]);
     }, 120_000);
 

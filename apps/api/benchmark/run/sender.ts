@@ -28,7 +28,6 @@ function call(name: string, args: Record<string, unknown>): ToolCall {
 
 function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop-forever" | "no-handoff"): LlmSender {
     let planRequestCount = 0;
-    let writingRequestCount = 0;
     let compressThrown = false;
     const subDelayMs = Number.parseInt(process.env.BENCHMARK_FAKE_SUB_DELAY_MS ?? "0", 10) || 0;
     return {
@@ -59,9 +58,13 @@ function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop
                             name: "unit b",
                             description: "second changed file",
                         }),
+                        call("submit_summary", { summary: "Changes two files with a small feature update." }),
                     ]);
                 }
-                return response("plan complete");
+                // submit_summary keeps failing while a changed file is unassigned, like a model that never fixes it.
+                return response(null, [
+                    call("submit_summary", { summary: "Changes two files with a small feature update." }),
+                ]);
             }
             if (nameList.includes("submit_review_handoff")) {
                 if (variant === "no-handoff") {
@@ -71,14 +74,18 @@ function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop
                 if (subDelayMs > 0) {
                     await new Promise((resolvePromise) => setTimeout(resolvePromise, subDelayMs));
                 }
-                return response(null, [call("submit_review_handoff", { findingList: [], goodPointList: [] })]);
+                return response(null, [
+                    call("submit_review_handoff", {
+                        summary: "Changes two files.",
+                        findingList: [],
+                        goodPointList: [],
+                    }),
+                ]);
             }
             if (nameList.includes("post_pull_request_comment")) {
-                writingRequestCount++;
-                if (writingRequestCount === 1) {
-                    return response(null, [call("post_pull_request_comment", { body: "fake summary comment" })]);
-                }
-                return response(null, [call("evaluate_pull_request", { isGood: true })]);
+                return response(null, [
+                    call("post_pull_request_comment", { body: "fake summary comment", isGood: true }),
+                ]);
             }
             return response("done");
         },
