@@ -130,4 +130,84 @@ describe("SymbolGraph", () => {
             await rm(dir, { recursive: true, force: true });
         }
     });
+
+    it("rates a usage high only when the caller imports the defining module, per language", async () => {
+        const dir = await mkdtemp(join(tmpdir(), "proval-symbol-graph-import-"));
+        try {
+            await git(dir, ["init", "-q"]);
+            const startSha = await commit(dir, {
+                "routers/a/list.handler.ts": "export const listHandler = (input: number) => input;",
+                "routers/b/_router.ts":
+                    'import { listHandler } from "./list.handler";\nexport const b = listHandler(1);',
+                "web/router.ts":
+                    'import { listHandler } from "@app/routers/a/list.handler";\nexport const c = listHandler(1);',
+                "pkg/auth/session.go": "package auth\n\nfunc CreateSession(a int) int { return a }",
+                "pkg/api/login.go":
+                    'package api\n\nimport (\n\t"example.com/app/pkg/auth"\n)\n\nfunc Run() int { return auth.CreateSession(1) }',
+                "pkg/other/use.go": "package other\n\nfunc Use() int { return CreateSession(1) }",
+                "app/auth/session.py": "def create_session(a):\n    return a",
+                "app/api/login.py": "from app.auth.session import create_session\n\ncreate_session(1)",
+                "scripts/run.py": "create_session(1)",
+                "src/main/java/com/x/auth/SessionService.java":
+                    "package com.x.auth;\nclass SessionService { int createSession(int a) { return a; } }",
+                "src/main/java/com/x/api/Login.java":
+                    "package com.x.api;\nimport com.x.auth.SessionService;\nclass Login { int run(SessionService s) { return s.createSession(1); } }",
+                "src/main/java/com/y/Other.java":
+                    "package com.y;\nclass Other { int run(Object s) { return s.createSession(1); } }",
+                "app/services/session_service.rb":
+                    "class SessionService\n  def self.start_session(a)\n    a\n  end\nend",
+                "app/controllers/login_controller.rb":
+                    "class LoginController\n  def create\n    SessionService.start_session(1)\n  end\nend",
+                "lib/tasks/run.rb": "start_session(1)",
+            });
+            const headSha = await commit(dir, {
+                "routers/a/list.handler.ts": "export const listHandler = (input: number, scope: string) => input;",
+                "pkg/auth/session.go": "package auth\n\nfunc CreateSession(a int, b int) int { return a }",
+                "app/auth/session.py": "def create_session(a, b):\n    return a",
+                "src/main/java/com/x/auth/SessionService.java":
+                    "package com.x.auth;\nclass SessionService { int createSession(int a, int b) { return a; } }",
+                "app/services/session_service.rb":
+                    "class SessionService\n  def self.start_session(a, b)\n    a\n  end\nend",
+            });
+
+            const workspace = new Workspace({} as GitProvider);
+            await workspace.adopt(dir);
+            workspace.setVersion({ headSha, startSha, baseSha: startSha });
+            await workspace.checkout(headSha);
+            const symbolGraph = new SymbolGraph(workspace);
+            await symbolGraph.load();
+
+            const confidenceOf = async (path: string, symbol: string) => {
+                const result = (await symbolGraph.query(path, symbol)) as {
+                    symbolList: { usageList: { path: string; confidence: string }[] }[];
+                };
+                return Object.fromEntries(
+                    result.symbolList[0].usageList.map((usage) => [usage.path, usage.confidence]),
+                );
+            };
+            // A same named file in another directory is not the imported module, while an alias import is.
+            expect(await confidenceOf("routers/a/list.handler.ts", "listHandler")).toEqual({
+                "routers/b/_router.ts": "low",
+                "web/router.ts": "high",
+            });
+            expect(await confidenceOf("pkg/auth/session.go", "CreateSession")).toEqual({
+                "pkg/api/login.go": "high",
+                "pkg/other/use.go": "low",
+            });
+            expect(await confidenceOf("app/auth/session.py", "create_session")).toEqual({
+                "app/api/login.py": "high",
+                "scripts/run.py": "low",
+            });
+            expect(await confidenceOf("src/main/java/com/x/auth/SessionService.java", "createSession")).toEqual({
+                "src/main/java/com/x/api/Login.java": "high",
+                "src/main/java/com/y/Other.java": "low",
+            });
+            expect(await confidenceOf("app/services/session_service.rb", "start_session")).toEqual({
+                "app/controllers/login_controller.rb": "high",
+                "lib/tasks/run.rb": "low",
+            });
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
 });

@@ -6,8 +6,16 @@ import coreWasm from "web-tree-sitter/web-tree-sitter.wasm" with { type: "file" 
 import typescriptWasm from "tree-sitter-wasm/typescript/tree-sitter-typescript.wasm" with { type: "file" };
 import tsxWasm from "tree-sitter-wasm/tsx/tree-sitter-tsx.wasm" with { type: "file" };
 import javascriptWasm from "tree-sitter-wasm/javascript/tree-sitter-javascript.wasm" with { type: "file" };
+import pythonWasm from "tree-sitter-wasm/python/tree-sitter-python.wasm" with { type: "file" };
+import goWasm from "tree-sitter-wasm/go/tree-sitter-go.wasm" with { type: "file" };
+import javaWasm from "tree-sitter-wasm/java/tree-sitter-java.wasm" with { type: "file" };
+import rubyWasm from "tree-sitter-wasm/ruby/tree-sitter-ruby.wasm" with { type: "file" };
 import typescriptTag from "tree-sitter-wasm/typescript/tags.scm" with { type: "text" };
 import javascriptTag from "tree-sitter-wasm/javascript/tags.scm" with { type: "text" };
+import pythonTag from "tree-sitter-wasm/python/tags.scm" with { type: "text" };
+import goTag from "tree-sitter-wasm/go/tags.scm" with { type: "text" };
+import javaTag from "tree-sitter-wasm/java/tags.scm" with { type: "text" };
+import rubyTag from "tree-sitter-wasm/ruby/tags.scm" with { type: "text" };
 
 // The upstream tags queries skip plain variables, so these add module level variables and class fields.
 // Function local variables stay out on purpose because they would flood the changed definition list.
@@ -27,9 +35,35 @@ const TYPESCRIPT_TAG = [
     "(enum_declaration name: (identifier) @name) @definition.enum",
 ].join("\n");
 
+/** True when the last two segments of an import path match the module path, so a same named file elsewhere does not count. */
+function isSameModuleTail(importPath: string, modulePath: string): boolean {
+    const importList = importPath.split("/").filter(Boolean);
+    const moduleList = modulePath.split("/").filter(Boolean);
+    const count = Math.min(2, moduleList.length);
+    return importList.length >= count && importList.slice(-count).join("/") === moduleList.slice(-count).join("/");
+}
+
+// Each language says which module path a definition file is imported as, and whether a caller file imports it.
+// ponytail: import statements are matched with regular expressions and compared by their last two path segments,
+// not resolved through tsconfig paths, package roots or build files.
+const JAVASCRIPT_MODULE = {
+    modulePathOf: (path: string) => {
+        const modulePath = path.slice(0, path.length - extname(path).length);
+        return posix.basename(modulePath) === "index" ? posix.dirname(modulePath) : modulePath;
+    },
+    isImported: (callerPath: string, content: string, modulePath: string) =>
+        [...content.matchAll(/(?:\bfrom|\bimport|\brequire)\s*\(?\s*["'`]([^"'`\n]+)["'`]/g)].some(([, specifier]) => {
+            const importPath = specifier.replace(/\.[cm]?[jt]sx?$/, "").replace(/\/index$/, "");
+            return isSameModuleTail(
+                importPath.startsWith(".") ? posix.join(posix.dirname(callerPath), importPath) : importPath,
+                modulePath,
+            );
+        }),
+};
+
 const LANGUAGE_LIST = [
-    { extList: [".ts", ".mts", ".cts"], wasm: typescriptWasm, tag: TYPESCRIPT_TAG },
-    { extList: [".tsx"], wasm: tsxWasm, tag: TYPESCRIPT_TAG },
+    { extList: [".ts", ".mts", ".cts"], wasm: typescriptWasm, tag: TYPESCRIPT_TAG, ...JAVASCRIPT_MODULE },
+    { extList: [".tsx"], wasm: tsxWasm, tag: TYPESCRIPT_TAG, ...JAVASCRIPT_MODULE },
     {
         extList: [".js", ".jsx", ".mjs", ".cjs"],
         wasm: javascriptWasm,
@@ -38,6 +72,107 @@ const LANGUAGE_LIST = [
             JAVASCRIPT_VARIABLE_TAG,
             "(field_definition property: (property_identifier) @name) @definition.variable",
         ].join("\n"),
+        ...JAVASCRIPT_MODULE,
+    },
+    {
+        extList: [".py"],
+        wasm: pythonWasm,
+        // The upstream query already covers module level assignments as constants.
+        tag: pythonTag,
+        modulePathOf: (path: string) => {
+            const modulePath = path.slice(0, -".py".length);
+            return posix.basename(modulePath) === "__init__" ? posix.dirname(modulePath) : modulePath;
+        },
+        isImported: (callerPath: string, content: string, modulePath: string) => {
+            const importPathList: string[] = [];
+            // `from ..auth.session import create, close` also imports submodules named like the imported names.
+            for (const [, dot, module, groupText, lineText] of content.matchAll(
+                /^[ \t]*from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+(?:\(([^)]*)\)|([^\n#]+))/gm,
+            )) {
+                const base = dot
+                    ? posix.join(posix.dirname(callerPath), ...Array<string>(dot.length - 1).fill(".."))
+                    : "";
+                const root = posix.join(base, module.replaceAll(".", "/"));
+                importPathList.push(root);
+                for (const name of (groupText ?? lineText).split(",")) {
+                    const imported = name.trim().split(/\s+/)[0];
+                    if (imported) importPathList.push(posix.join(root, imported));
+                }
+            }
+            for (const [, module] of content.matchAll(/^[ \t]*import[ \t]+([\w.]+)/gm)) {
+                importPathList.push(module.replaceAll(".", "/"));
+            }
+            return importPathList.some((importPath) => isSameModuleTail(importPath, modulePath));
+        },
+    },
+    {
+        extList: [".go"],
+        wasm: goWasm,
+        tag: [
+            goTag,
+            "(source_file (const_declaration (const_spec name: (identifier) @name) @definition.variable))",
+            "(source_file (var_declaration (var_spec name: (identifier) @name) @definition.variable))",
+            "(source_file (var_declaration (var_spec_list (var_spec name: (identifier) @name) @definition.variable)))",
+        ].join("\n"),
+        // A Go package is its directory, and callers import the directory path.
+        modulePathOf: (path: string) => posix.dirname(path),
+        isImported: (_callerPath: string, content: string, modulePath: string) =>
+            [
+                ...[...content.matchAll(/\bimport\s*\(([^)]*)\)/g)].flatMap(([, block]) =>
+                    [...block.matchAll(/"([^"]+)"/g)].map(([, importPath]) => importPath),
+                ),
+                ...[...content.matchAll(/\bimport\s+(?:[\w.]+\s+)?"([^"]+)"/g)].map(([, importPath]) => importPath),
+            ].some((importPath) => isSameModuleTail(importPath, modulePath)),
+    },
+    {
+        extList: [".java"],
+        wasm: javaWasm,
+        tag: [
+            javaTag,
+            "(field_declaration declarator: (variable_declarator name: (identifier) @name)) @definition.variable",
+            "(constant_declaration declarator: (variable_declarator name: (identifier) @name)) @definition.variable",
+        ].join("\n"),
+        modulePathOf: (path: string) => path.slice(0, -".java".length),
+        // Covers `import a.b.Class;`, `import static a.b.Class.member;` and `import a.b.*;`.
+        isImported: (_callerPath: string, content: string, modulePath: string) =>
+            [...content.matchAll(/^[ \t]*import[ \t]+(?:static[ \t]+)?([\w.]+?)(\.\*)?[ \t]*;/gm)].some(
+                ([, name, wildcard]) => {
+                    const importPath = name.replaceAll(".", "/");
+                    return (
+                        isSameModuleTail(importPath, modulePath) ||
+                        isSameModuleTail(posix.dirname(importPath), modulePath) ||
+                        (wildcard !== undefined && isSameModuleTail(importPath, posix.dirname(modulePath)))
+                    );
+                },
+            ),
+    },
+    {
+        extList: [".rb"],
+        wasm: rubyWasm,
+        tag: [rubyTag, "(assignment left: (constant) @name) @definition.variable"].join("\n"),
+        modulePathOf: (path: string) => path.slice(0, -".rb".length),
+        // Rails autoloads `session_service.rb` as `SessionService` without any require, so the constant counts too.
+        isImported: (callerPath: string, content: string, modulePath: string) => {
+            const constant = posix
+                .basename(modulePath)
+                .split("_")
+                .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+                .join("");
+            return (
+                new RegExp(`\\b${constant}\\b`).test(content) ||
+                [...content.matchAll(/\b(require_relative|require|load)\s*\(?\s*["']([^"']+)["']/g)].some(
+                    ([, method, specifier]) => {
+                        const importPath = specifier.replace(/\.rb$/, "");
+                        return isSameModuleTail(
+                            method === "require_relative"
+                                ? posix.join(posix.dirname(callerPath), importPath)
+                                : importPath,
+                            modulePath,
+                        );
+                    },
+                )
+            );
+        },
     },
 ];
 
@@ -181,7 +316,11 @@ async function parseSource(path: string, content: string): Promise<ParsedFile | 
         try {
             walk: while (true) {
                 if (cursor.gotoFirstChild()) continue;
-                if (cursor.nodeType.includes("identifier") && !nameIndexSet.has(cursor.startIndex)) {
+                // Ruby class and module names are constant nodes.
+                if (
+                    (cursor.nodeType.includes("identifier") || cursor.nodeType === "constant") &&
+                    !nameIndexSet.has(cursor.startIndex)
+                ) {
                     const index = cursor.startIndex;
                     const enclosing = definitionList.findLast(
                         (definition) => definition.startIndex <= index && index < definition.endIndex,
@@ -452,21 +591,19 @@ export class SymbolGraph {
         const pathSet = new Set(matchList.map((match) => match.path).filter((path) => findLanguage(path)));
         if (symbol.name.length >= 3 && matchList.length < GREP_MATCH_LIMIT && pathSet.size <= CANDIDATE_FILE_LIMIT) {
             usageList = [];
-            const ext = extname(symbol.path);
-            let stem = posix.basename(symbol.path, ext);
-            if (stem === "index") stem = posix.basename(posix.dirname(symbol.path));
+            const modulePath = findLanguage(symbol.path)?.modulePathOf(symbol.path);
             for (const path of pathSet) {
                 const file = await this.loadFile(path);
                 const occurrenceList = file?.identifierMap.get(symbol.name);
                 if (!file || !occurrenceList) continue;
                 const lineList = file.content.split("\n");
-                // ponytail: a name match plus same directory or a module stem mention, not real import resolution.
+                // A same named definition in the caller wins over an import, since the caller most likely uses its own.
                 const confidence =
                     path === symbol.path || posix.dirname(path) === posix.dirname(symbol.path)
                         ? "high"
                         : file.definitionList.some((definition) => definition.name === symbol.name)
                           ? "low"
-                          : file.content.includes(stem)
+                          : modulePath && findLanguage(path)?.isImported(path, file.content, modulePath)
                             ? "high"
                             : "low";
                 for (const occurrence of occurrenceList) {

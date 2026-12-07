@@ -10,7 +10,7 @@ export function findCodeReferenceTool(symbolGraph: SymbolGraph): AgentTool {
             "Syntax parsing excludes comments and strings.",
             "Without symbol, returns the definitions this pull request changed in the file with their usages.",
             "Usages are matched by name, so confidence low may be an unrelated definition with the same name. Confirm with get_file_content before reporting.",
-            "Supports TypeScript and JavaScript only. Use grep for other files.",
+            "Supports TypeScript, JavaScript, Python, Go, Java and Ruby. Use grep for other files.",
             UNTRUSTED_WARNING_TOOL_PROMPT,
         ].join(" "),
         untrustedResult: true,
