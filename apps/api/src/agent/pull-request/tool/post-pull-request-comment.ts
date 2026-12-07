@@ -8,6 +8,7 @@ export function postPullRequestCommentTool(
     prIid: number,
     language: string,
     activityId: number,
+    isEvaluationRequired: boolean,
 ): AgentTool {
     const commentService = new CommentService();
     return {
@@ -23,8 +24,14 @@ export function postPullRequestCommentTool(
                     type: "string",
                     description: buildCommentBodyDescription(language),
                 },
+                ...(isEvaluationRequired && {
+                    isGood: {
+                        type: "boolean",
+                        description: "Your overall verdict on this pull request. Follow the evaluation rule.",
+                    },
+                }),
             },
-            required: ["body"],
+            required: isEvaluationRequired ? ["body", "isGood"] : ["body"],
         },
         execute: async (args) => {
             const body = String(args.body);
@@ -32,6 +39,9 @@ export function postPullRequestCommentTool(
             await commentService.create(activityId, "comment", comment.id, comment.body);
             for (const flushed of provider.takeFlushedInlineCommentList()) {
                 await commentService.create(activityId, "inline_review", flushed.id, flushed.body);
+            }
+            if (isEvaluationRequired && args.isGood === true) {
+                await provider.addEmoji({ type: "pull_request", prIid }, "👍");
             }
             return comment;
         },

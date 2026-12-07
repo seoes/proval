@@ -9,7 +9,6 @@ import { FOLLOW_UP_REVIEW_RULE } from "./follow-up.prompt.js";
 import {
     createMultiLineCommentTool,
     createSingleLineCommentTool,
-    evaluatePullRequestTool,
     getReviewFindingTool,
     postPullRequestCommentTool,
 } from "../tool";
@@ -41,9 +40,12 @@ export async function runReviewWritingAgent(
     agentInstructionPrompt = "",
     onEvent?: (event: AgentLoopEvent) => void,
 ): Promise<ActivityTokenUsage> {
+    // Only the first review judges the pull request. Follow up reviews skip the verdict.
+    const isEvaluationRequired = !isFollowUpReview;
+
     const system = [
         WRITING_WORKFLOW,
-        isFollowUpReview ? FOLLOW_UP_REVIEW_RULE : WRITING_EVALUATION_RULE,
+        isEvaluationRequired ? WRITING_EVALUATION_RULE : FOLLOW_UP_REVIEW_RULE,
         SEVERITY,
         isInlineReview ? INLINE_ENABLED : INLINE_DISABLED,
         COMMENT_LANGUAGE_RULE,
@@ -127,10 +129,7 @@ export async function runReviewWritingAgent(
                   )
                 : null,
         ],
-        requiredToolList: [
-            postPullRequestCommentTool(provider, prIid, language, activityId),
-            isFollowUpReview ? null : evaluatePullRequestTool(provider, prIid),
-        ],
+        requiredToolList: [postPullRequestCommentTool(provider, prIid, language, activityId, isEvaluationRequired)],
         endWhenRequiredToolsCalled: true,
         activityId,
         onUsage: (stepUsage) => activityService.addTokenUsage(activityId, stepUsage),

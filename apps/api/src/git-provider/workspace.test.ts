@@ -313,14 +313,8 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                             toolCallList.push({
                                                 id: "comment",
                                                 name: "post_pull_request_comment",
-                                                arguments: JSON.stringify({ body: "No issue found" }),
+                                                arguments: JSON.stringify({ body: "No issue found", isGood: true }),
                                             });
-                                            if (!isFollowUpReview)
-                                                toolCallList.push({
-                                                    id: "verdict",
-                                                    name: "evaluate_pull_request",
-                                                    arguments: JSON.stringify({ isGood: true }),
-                                                });
                                         }
                                     }
                                     return {

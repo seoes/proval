@@ -131,7 +131,7 @@ export const WRITING_WORKFLOW = [
 export const WRITING_EVALUATION_RULE = [
     "## Pull request evaluation (first review only)",
     "",
-    "After post_pull_request_comment, call evaluate_pull_request exactly once.",
+    "Set isGood on post_pull_request_comment as your verdict.",
     "Set isGood true only when this review has no Main Issues.",
     "Set isGood false if you posted any create_single_line_comment or create_multi_line_comment.",
     "Set isGood false if the summary lists any Main Issue (lines prefixed with 🚨 or ⚫️), including when inline review mode is off.",

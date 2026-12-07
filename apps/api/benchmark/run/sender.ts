@@ -28,7 +28,6 @@ function call(name: string, args: Record<string, unknown>): ToolCall {
 
 function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop-forever" | "no-handoff"): LlmSender {
     let planRequestCount = 0;
-    let writingRequestCount = 0;
     let compressThrown = false;
     const subDelayMs = Number.parseInt(process.env.BENCHMARK_FAKE_SUB_DELAY_MS ?? "0", 10) || 0;
     return {
@@ -81,11 +80,9 @@ function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop
                 ]);
             }
             if (nameList.includes("post_pull_request_comment")) {
-                writingRequestCount++;
-                if (writingRequestCount === 1) {
-                    return response(null, [call("post_pull_request_comment", { body: "fake summary comment" })]);
-                }
-                return response(null, [call("evaluate_pull_request", { isGood: true })]);
+                return response(null, [
+                    call("post_pull_request_comment", { body: "fake summary comment", isGood: true }),
+                ]);
             }
             return response("done");
         },
