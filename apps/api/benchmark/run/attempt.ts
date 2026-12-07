@@ -222,7 +222,13 @@ async function main(): Promise<void> {
     } catch (error) {
         record.status = "failed";
         record.statusReason = "runner-error";
-        record.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
+        // Bun can drop the message line from a stack read after a GC, so keep the message explicitly.
+        record.error =
+            error instanceof Error
+                ? error.stack?.includes(error.message)
+                    ? error.stack
+                    : `${error.message}\n${error.stack ?? ""}`
+                : String(error);
     } finally {
         clearInterval(heartbeat);
         record.phase = collector.currentPhase();
@@ -421,7 +427,13 @@ async function runAttempt(
             record.status = "failed";
             record.statusReason = "review-error";
         }
-        record.error = reviewError instanceof Error ? (reviewError.stack ?? reviewError.message) : String(reviewError);
+        // Bun can drop the message line from a stack read after a GC, so keep the message explicitly.
+        record.error =
+            reviewError instanceof Error
+                ? reviewError.stack?.includes(reviewError.message)
+                    ? reviewError.stack
+                    : `${reviewError.message}\n${reviewError.stack ?? ""}`
+                : String(reviewError);
         return;
     }
 

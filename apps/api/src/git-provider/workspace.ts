@@ -339,6 +339,14 @@ export class Workspace {
         }
     }
 
+    /** File content at the pull request start commit, the version before the change. */
+    public async readStart(relPath: string): Promise<string> {
+        this.isWorkspaceLoaded();
+        if (!this.startSha) throw new Error("Workspace startSha is not loaded.");
+        const { stdout } = await runCommand(["git", "show", `${this.startSha}:${relPath}`], { cwd: this.rootDir! });
+        return stdout;
+    }
+
     public async loadAgentInstructionList(
         changedFileList: GitChangedFile[],
         activityId: number,

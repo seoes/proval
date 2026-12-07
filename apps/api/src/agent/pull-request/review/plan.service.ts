@@ -16,12 +16,14 @@ import {
     getPullRequestInlineReviewListTool,
     getPushChangedFileListTool,
     getPushFileDiffTool,
+    findCodeReferenceTool,
     skipFileTool,
     submitSummaryTool,
 } from "../tool";
 import { getFileContentTool, globTool, grepTool, listDirectoryTool } from "../../shared/tool";
 import { runAgentLoop, type AgentLoopEvent } from "../../llm/loop";
 import { ActivityService } from "../../../api/activity/activity.service.js";
+import type { SymbolGraph } from "../../../git-provider/symbol-graph.js";
 
 export async function runReviewPlanAgent(
     provider: GitProvider,
@@ -36,6 +38,7 @@ export async function runReviewPlanAgent(
     agentInstructionPrompt = "",
     onEvent?: (event: AgentLoopEvent) => void,
     unitBudget: number | null = null,
+    symbolGraph: SymbolGraph | null = null,
 ): Promise<
     ActivityTokenUsage & {
         reviewUnitList: ReviewUnit[];
@@ -69,6 +72,7 @@ export async function runReviewPlanAgent(
         usePushScope ? getPushFileDiffTool(workspace) : null,
         usePushScope ? getChangedFileListTool(workspace) : null,
         grepTool(workspace),
+        symbolGraph ? findCodeReferenceTool(symbolGraph) : null,
         globTool(workspace),
         listDirectoryTool(workspace),
         getFileContentTool(workspace),
