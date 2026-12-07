@@ -25,7 +25,7 @@ export const FOLLOW_UP_PUSH_PLAN_HINT = [
     "# Follow-up push planning (push-scoped)",
     "",
     "Coverage and unit files[] MUST be based on get_push_changed_file_list (this push), NOT the full PR changed-file list.",
-    "Every path from the push changed-file list must be in some append_review_unit files[] or skip_file before DONE.",
+    "Every path from the push changed-file list must be in some append_review_unit files[] or skip_file before submit_summary.",
     "Call get_push_file_diff when inspecting what actually changed in this push.",
     "Use get_changed_file_list / get_file_diff (against=start, or against=base for merge-target drift) only when a boundary or regression check needs older PR hunks.",
     "Call get_file_content / grep / glob / list_directory for head context (imports, callers, surrounding code).",

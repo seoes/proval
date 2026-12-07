@@ -61,7 +61,10 @@ function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop
                         call("submit_summary", { summary: "Changes two files with a small feature update." }),
                     ]);
                 }
-                return response("plan complete");
+                // submit_summary keeps failing while a changed file is unassigned, like a model that never fixes it.
+                return response(null, [
+                    call("submit_summary", { summary: "Changes two files with a small feature update." }),
+                ]);
             }
             if (nameList.includes("submit_review_handoff")) {
                 if (variant === "no-handoff") {

@@ -46,6 +46,8 @@ export async function runReviewPlanAgent(
     const reviewUnitList: ReviewUnit[] = [];
     const skippedFileList: SkippedFile[] = [];
     const plannerSummaryState: { value: string | null } = { value: null };
+    const changedFileList = await workspace.changedFiles();
+    const coverageFileList = usePushScope ? await workspace.pushChangedFileList() : changedFileList;
 
     const system = [
         REVIEW_PLAN,
@@ -74,7 +76,7 @@ export async function runReviewPlanAgent(
         isFollowUpReview ? getPullRequestCommentTool(provider, prIid) : null,
         isFollowUpReview ? getPullRequestInlineReviewListTool(provider, prIid) : null,
         isFollowUpReview ? getPullRequestInlineReviewCommentTool(provider, prIid) : null,
-        appendReviewUnitTool(reviewUnitList, unitBudget),
+        appendReviewUnitTool(workspace, [...changedFileList, ...coverageFileList], reviewUnitList, unitBudget),
         skipFileTool(skippedFileList),
     ];
 
@@ -82,7 +84,8 @@ export async function runReviewPlanAgent(
 
     const result = await runAgentLoop(sender, system, pullRequestContextPrompt, `[PR #${prIid}] Plan`, {
         toolList,
-        requiredToolList: [submitSummaryTool(plannerSummaryState)],
+        requiredToolList: [submitSummaryTool(plannerSummaryState, coverageFileList, reviewUnitList, skippedFileList)],
+        endWhenRequiredToolsCalled: true,
         activityId,
         onUsage: (stepUsage) => activityService.addTokenUsage(activityId, stepUsage),
         onEvent,

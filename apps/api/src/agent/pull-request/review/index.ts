@@ -170,7 +170,12 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         );
         emit({ type: "phase-end", phase: "plan" });
         const plannerSummary = planResult.plannerSummary;
-        const subPrompt = plannerSummary ? [prompt, `# Planner summary\n\n${plannerSummary}`].join("\n\n") : prompt;
+        // Sub and writing agents get the pull request facts without the planner's workspace rules and thread context.
+        const pullRequestPrompt = await generatePullRequestPrompt(workspace, prIid, version, previousShaForPrompt, {
+            isWorkspacePromptIncluded: false,
+        });
+        const plannerSummaryPrompt = plannerSummary ? `# Planner summary\n\n${plannerSummary}` : null;
+        const subPrompt = [pullRequestPrompt, plannerSummaryPrompt].filter(Boolean).join("\n\n");
         emit({ type: "phase-start", phase: "sub" });
         const total = planResult.reviewUnitList.length;
         const reviewHandoffList: ReviewHandoff[] = [];
@@ -221,12 +226,10 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
 
         const sortedHandoffList = [...reviewHandoffList].sort((a, b) => a.unitId - b.unitId);
         const writingContextPrompt = [
-            await generatePullRequestPrompt(workspace, prIid, version, previousShaForPrompt, {
-                isWorkspacePromptIncluded: false,
-            }),
+            pullRequestPrompt,
             pushScopePrompt,
             threadContext,
-            plannerSummary ? `# Planner summary\n\n${plannerSummary}` : null,
+            plannerSummaryPrompt,
             sortedHandoffList.length > 0
                 ? [
                       "# Unit summaries",

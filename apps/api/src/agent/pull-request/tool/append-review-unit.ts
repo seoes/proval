@@ -1,4 +1,6 @@
 import type { AgentTool } from "../../llm/loop.js";
+import type { GitChangedFile } from "../../../git-provider/types.js";
+import type { Workspace } from "../../../git-provider/workspace.js";
 import { reviewUnitAppendSchema, type ReviewUnit } from "../review/plan.schema.js";
 
 /**
@@ -6,7 +8,13 @@ import { reviewUnitAppendSchema, type ReviewUnit } from "../review/plan.schema.j
  * request, so the tool enforces it: once the plan is full a further unit is merged into the
  * last one instead of being dropped, so every file the planner placed is still reviewed.
  */
-export function appendReviewUnitTool(reviewUnitList: ReviewUnit[], maxUnitCount: number | null = null): AgentTool {
+export function appendReviewUnitTool(
+    workspace: Workspace,
+    changedFileList: GitChangedFile[],
+    reviewUnitList: ReviewUnit[],
+    maxUnitCount: number | null = null,
+): AgentTool {
+    const changedPathSet = new Set(changedFileList.flatMap((file) => [file.newPath, file.oldPath]).filter(Boolean));
     return {
         name: "append_review_unit",
         description: [
@@ -17,13 +25,26 @@ export function appendReviewUnitTool(reviewUnitList: ReviewUnit[], maxUnitCount:
             "references: { path, reason } entries for context beyond this unit's files[] (unchanged repo files or changed files from other units).",
             "Include references whenever the unit is incomplete without neighboring call sites, shared contracts, or files that may now own logic removed from this unit — a direct import is not required if runtime flow connects them.",
             "reason should tell the sub-agent what to verify at that path.",
-            "For each reference path, resolve the full repo-root file path with glob or list_directory before calling — never use import aliases, package names, or paths relative to another file.",
-            "The canonical plan is built only through tool calls; do not output a JSON plan in your final message.",
+            "The server rejects files outside the changed file list and reference paths that do not exist at head. Fix the path and call again when that happens.",
             "IDs are assigned by the server.",
         ].join(" "),
         parameters: reviewUnitAppendSchema.toJSONSchema(),
         execute: async (args) => {
             const parsed = reviewUnitAppendSchema.parse(args);
+            const unknownFileList = parsed.files.filter((path) => !changedPathSet.has(path));
+            if (unknownFileList.length > 0) {
+                throw new Error(`files not in the changed file list: ${unknownFileList.join(", ")}`);
+            }
+            const missingReferenceList: string[] = [];
+            for (const { path } of parsed.references) {
+                if (changedPathSet.has(path)) continue;
+                await workspace.read(path).catch(() => missingReferenceList.push(path));
+            }
+            if (missingReferenceList.length > 0) {
+                throw new Error(
+                    `reference paths not found at head: ${missingReferenceList.join(", ")}. Use full repo-root paths resolved with glob or list_directory.`,
+                );
+            }
             const last = reviewUnitList[reviewUnitList.length - 1];
             if (maxUnitCount !== null && last && reviewUnitList.length >= maxUnitCount) {
                 last.files = [...new Set([...last.files, ...parsed.files])];

@@ -293,6 +293,16 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                                         references: [],
                                                     }),
                                                 },
+                                                ...[
+                                                    "AGENTS.md",
+                                                    "added/agents.md",
+                                                    "removed/agents.md",
+                                                    "renamed/AGENTS.md",
+                                                ].map((path) => ({
+                                                    id: `skip ${path}`,
+                                                    name: "skip_file",
+                                                    arguments: JSON.stringify({ path, reason: "guidance" }),
+                                                })),
                                                 {
                                                     id: "summary",
                                                     name: "submit_summary",
