@@ -80,7 +80,13 @@ export async function runReviewPlanAgent(
         isFollowUpReview ? getPullRequestCommentTool(provider, prIid) : null,
         isFollowUpReview ? getPullRequestInlineReviewListTool(provider, prIid) : null,
         isFollowUpReview ? getPullRequestInlineReviewCommentTool(provider, prIid) : null,
-        appendReviewUnitTool(workspace, [...changedFileList, ...coverageFileList], reviewUnitList, unitBudget),
+        appendReviewUnitTool(
+            workspace,
+            [...changedFileList, ...coverageFileList],
+            reviewUnitList,
+            unitBudget,
+            symbolGraph,
+        ),
         skipFileTool(skippedFileList),
     ];
 

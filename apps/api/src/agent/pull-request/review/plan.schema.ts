@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CodeReference } from "../../../git-provider/symbol-graph.js";
 
 export const skipFileSchema = z.object({
     path: z.string().describe("Repo-relative path from the changed file list."),
@@ -10,16 +11,14 @@ export type SkippedFile = z.infer<typeof skipFileSchema>;
 const REVIEW_UNIT_DESCRIPTION_HELP =
     "Why these changed files belong together — architecture, data flow, contracts. No bug hypotheses or review findings.";
 
-export const reviewUnitReferenceSchema = z.object({
+export const reviewUnitRelatedSchema = z.object({
     path: z
         .string()
         .describe(
             "Full repo-root-relative file path at PR head (e.g. apps/web/modules/foo.tsx). Not an import alias (@/…), package name, or path relative to another file.",
         ),
-    reason: z.string().describe("Brief reason the sub-agent should read this file."),
+    reason: z.string().describe("What the sub-agent should verify in this file."),
 });
-
-export type ReviewUnitReference = z.infer<typeof reviewUnitReferenceSchema>;
 
 /** Payload accepted by append_review_unit; server assigns monotonic id. */
 export const reviewUnitAppendSchema = z.object({
@@ -31,18 +30,19 @@ export const reviewUnitAppendSchema = z.object({
         ),
     name: z.string().describe("Short label for this review unit."),
     description: z.string().describe(REVIEW_UNIT_DESCRIPTION_HELP),
-    references: z
-        .array(reviewUnitReferenceSchema)
+    related: z
+        .array(reviewUnitRelatedSchema)
         .optional()
         .default([])
         .describe(
-            "Optional context files beyond this unit's files[] — unchanged repo files or changed files assigned to other units. Each path must be a resolved full repo-root file path and must not duplicate this unit's files[].",
+            "Optional files related by meaning rather than by code reference, such as data schemas and columns, contracts, config, similar existing patterns, or files that now own moved logic. The server adds code references itself. Each path must be a resolved full repo-root file path and must not duplicate this unit's files[].",
         ),
 });
 
 export type ReviewUnitAppendInput = z.infer<typeof reviewUnitAppendSchema>;
 
-export type ReviewUnit = ReviewUnitAppendInput & { id: number };
+/** references are filled by the server from the symbol graph, not by the planner. */
+export type ReviewUnit = ReviewUnitAppendInput & { id: number; references: CodeReference[] };
 
 /** Payload accepted by submit_summary. */
 export const planSummarySchema = z.object({

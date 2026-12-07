@@ -132,7 +132,9 @@ function renderMarkdown(doc: ResultDocument): string {
             lines.push(`### Unit ${unit.id}: ${unit.name}`, "");
             lines.push(unit.description, "");
             lines.push("```json");
-            lines.push(JSON.stringify({ files: unit.files, references: unit.references ?? [] }, null, 2));
+            lines.push(
+                JSON.stringify({ files: unit.files, related: unit.related, references: unit.references }, null, 2),
+            );
             lines.push("```", "");
         }
     }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { ReviewUnit } from "../review/plan.schema.js";
 import type { GitChangedFile } from "../../../git-provider/types.js";
 import type { Workspace } from "../../../git-provider/workspace.js";
+import type { CodeReference, SymbolGraph } from "../../../git-provider/symbol-graph.js";
 import { appendReviewUnitTool } from "./append-review-unit.js";
 
 const workspace = {
@@ -32,9 +33,10 @@ describe("appendReviewUnitTool", () => {
                 files: ["src/a.ts", "src/b.ts"],
                 name: "auth flow",
                 description: "Scope: handler and service changed together.\nReferences:",
-                references: [],
+                related: [],
             },
             total: 1,
+            referencePathList: [],
         });
         expect(reviewUnitList).toHaveLength(1);
     });
@@ -62,9 +64,10 @@ describe("appendReviewUnitTool", () => {
                 files: ["src/a.ts", "src/b.ts"],
                 name: "unit 2",
                 description: "Scope: shared contract with b.",
-                references: [],
+                related: [],
             },
             total: 2,
+            referencePathList: [],
         });
         expect(reviewUnitList).toHaveLength(2);
     });
@@ -78,17 +81,17 @@ describe("appendReviewUnitTool", () => {
             files: ["b.ts", "c.ts"],
             name: "three",
             description: "third",
-            references: [{ path: "d.ts", reason: "caller" }],
+            related: [{ path: "d.ts", reason: "schema" }],
         })) as { merged?: boolean; mergedInto?: number; total: number };
 
         expect(result.merged).toBe(true);
         expect(result.mergedInto).toBe(2);
         expect(reviewUnitList).toHaveLength(2);
         expect(reviewUnitList[1]?.files).toEqual(["b.ts", "c.ts"]);
-        expect(reviewUnitList[1]?.references.map((r) => r.path)).toEqual(["d.ts"]);
+        expect(reviewUnitList[1]?.related.map((r) => r.path)).toEqual(["d.ts"]);
     });
 
-    it("rejects files outside the changed file list and references missing at head", async () => {
+    it("rejects files outside the changed file list and related paths missing at head", async () => {
         const reviewUnitList: ReviewUnit[] = [];
         const tool = appendReviewUnitTool(workspace, changedFileList, reviewUnitList);
 
@@ -98,9 +101,41 @@ describe("appendReviewUnitTool", () => {
                 files: ["a.ts"],
                 name: "ref",
                 description: "x",
-                references: [{ path: "missing.ts", reason: "caller" }],
+                related: [{ path: "missing.ts", reason: "schema" }],
             }),
         ).rejects.toThrow("missing.ts");
         expect(reviewUnitList).toHaveLength(0);
+    });
+
+    it("fills references from the symbol graph for the unit files and recomputes them on merge", async () => {
+        const reference = (path: string): CodeReference => ({
+            path,
+            inPullRequest: false,
+            usageList: [{ line: 3, symbol: "run", change: "signature", enclosing: null }],
+            omittedCount: 0,
+        });
+        const calledList: string[][] = [];
+        const symbolGraph = {
+            referenceOf: (pathList: string[]) => {
+                calledList.push(pathList);
+                return { referenceList: pathList.map((path) => reference(`caller-of-${path}`)), omittedFileCount: 2 };
+            },
+        } as unknown as SymbolGraph;
+        const reviewUnitList: ReviewUnit[] = [];
+        const tool = appendReviewUnitTool(workspace, changedFileList, reviewUnitList, 1, symbolGraph);
+
+        const result = (await tool.execute({ files: ["a.ts"], name: "one", description: "first" })) as {
+            appended: Record<string, unknown>;
+            referencePathList: string[];
+            referenceNote: string;
+        };
+        expect(result.appended.references).toBeUndefined();
+        expect(result.referencePathList).toEqual(["caller-of-a.ts"]);
+        expect(result.referenceNote).toContain("2 more referencing file(s)");
+        expect(reviewUnitList[0]?.references).toEqual([reference("caller-of-a.ts")]);
+
+        await tool.execute({ files: ["b.ts"], name: "two", description: "second" });
+        expect(calledList.at(-1)).toEqual(["a.ts", "b.ts"]);
+        expect(reviewUnitList[0]?.references.map((r) => r.path)).toEqual(["caller-of-a.ts", "caller-of-b.ts"]);
     });
 });

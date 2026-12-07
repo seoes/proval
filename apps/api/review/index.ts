@@ -249,7 +249,7 @@ function printResult(provider: MockProvider, review: PullRequestReviewResult): v
                 [
                     unit.description,
                     "",
-                    JSON.stringify({ files: unit.files, references: unit.references ?? [] }, null, 2),
+                    JSON.stringify({ files: unit.files, related: unit.related, references: unit.references }, null, 2),
                 ].join("\n"),
             );
         }

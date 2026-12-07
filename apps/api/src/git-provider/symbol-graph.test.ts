@@ -119,6 +119,25 @@ describe("SymbolGraph", () => {
             expect(summary).toContain("formatDate (function) removed");
             expect(summary).toContain("used outside this PR at 2 place(s), plus 1 uncertain match(es)");
 
+            // The unrelated file defines its own createSession, so only the high confidence caller is a reference.
+            expect(symbolGraph.referenceOf(["src/auth/session.ts"])).toEqual({
+                referenceList: [
+                    {
+                        path: "src/api/login.ts",
+                        inPullRequest: false,
+                        usageList: [
+                            { line: 1, symbol: "createSession", change: "signature", enclosing: null },
+                            { line: 4, symbol: "createSession", change: "signature", enclosing: "run" },
+                            { line: 1, symbol: "formatDate", change: "removed", enclosing: null },
+                            { line: 4, symbol: "formatDate", change: "removed", enclosing: "run" },
+                            { line: 5, symbol: "SESSION_FLAG", change: "modified", enclosing: "enabled" },
+                        ],
+                        omittedCount: 0,
+                    },
+                ],
+                omittedFileCount: 0,
+            });
+
             // Function local variables are not definitions.
             expect(await symbolGraph.query("src/auth/session.ts", "local")).toMatchObject({
                 error: expect.stringContaining("No definition named local"),

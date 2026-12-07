@@ -17,7 +17,7 @@ describe("submitSummaryTool", () => {
         await expect(tool.execute({ summary: "s" })).rejects.toThrow("src/new.ts, yarn.lock");
         expect(summaryState.value).toBeNull();
 
-        reviewUnitList.push({ id: 1, files: ["src/old.ts"], name: "n", description: "d", references: [] });
+        reviewUnitList.push({ id: 1, files: ["src/old.ts"], name: "n", description: "d", related: [], references: [] });
         skippedFileList.push({ path: "yarn.lock", reason: "lockfile" });
         expect(await tool.execute({ summary: "s" })).toEqual({ ok: true });
         expect(summaryState.value).toBe("s");

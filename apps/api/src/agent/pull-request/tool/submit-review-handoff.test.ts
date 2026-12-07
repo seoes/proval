@@ -10,6 +10,7 @@ const unitA: ReviewUnit = {
     name: "auth flow",
     files: ["src/a.ts"],
     description: "Scope: handler.",
+    related: [],
     references: [],
 };
 
@@ -18,6 +19,7 @@ const unitB: ReviewUnit = {
     name: "api layer",
     files: ["src/b.ts"],
     description: "Scope: routes.",
+    related: [],
     references: [],
 };
 

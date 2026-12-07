@@ -188,6 +188,8 @@ const CANDIDATE_FILE_LIMIT = 100;
 const SUMMARY_LINE_LIMIT = 40;
 const RESULT_USAGE_LIMIT = 20;
 const RESULT_SYMBOL_LIMIT = 20;
+const REFERENCE_FILE_LIMIT = 30;
+const REFERENCE_USAGE_LIMIT = 5;
 const CHANGE_ORDER = ["signature", "removed", "modified", "added"] as const;
 const CHANGE_LABEL = {
     signature: "signature changed",
@@ -212,6 +214,14 @@ type CodeDefinition = {
 type CodeSymbol = Pick<CodeDefinition, "name" | "qualifiedName" | "kind" | "line"> & {
     path: string;
     change: CodeChange;
+};
+
+/** A file that uses definitions changed in a review unit, with the using lines. */
+export type CodeReference = {
+    path: string;
+    inPullRequest: boolean;
+    usageList: { line: number; symbol: string; change: CodeChange; enclosing: string | null }[];
+    omittedCount: number;
 };
 
 type SymbolUsage = {
@@ -561,6 +571,54 @@ export class SymbolGraph {
             });
         }
         return { path: normalizedPath, symbolList: symbolResultList };
+    }
+
+    /**
+     * High confidence usages of the definitions changed in pathList, grouped by the using file outside pathList.
+     * Stronger changes and files outside the pull request come first, capped at REFERENCE_FILE_LIMIT files.
+     */
+    public referenceOf(pathList: string[]): { referenceList: CodeReference[]; omittedFileCount: number } {
+        this.isGraphLoaded();
+        const pathSet = new Set(pathList);
+        const entryList = this.symbolList
+            .filter((symbol) => pathSet.has(symbol.path))
+            .flatMap((symbol) =>
+                (this.usageMap.get(`${symbol.path}:${symbol.name}`) ?? [])
+                    .filter((usage) => usage.confidence === "high" && !pathSet.has(usage.path))
+                    .map((usage) => ({ symbol, usage, inPullRequest: this.changedPathSet.has(usage.path) })),
+            )
+            .sort(
+                (a, b) =>
+                    CHANGE_ORDER.indexOf(a.symbol.change) - CHANGE_ORDER.indexOf(b.symbol.change) ||
+                    Number(a.inPullRequest) - Number(b.inPullRequest) ||
+                    a.usage.path.localeCompare(b.usage.path) ||
+                    a.usage.line - b.usage.line,
+            );
+
+        const referenceMap = new Map<string, CodeReference>();
+        const omittedPathSet = new Set<string>();
+        for (const { symbol, usage, inPullRequest } of entryList) {
+            let reference = referenceMap.get(usage.path);
+            if (!reference) {
+                if (referenceMap.size >= REFERENCE_FILE_LIMIT) {
+                    omittedPathSet.add(usage.path);
+                    continue;
+                }
+                reference = { path: usage.path, inPullRequest, usageList: [], omittedCount: 0 };
+                referenceMap.set(usage.path, reference);
+            }
+            if (reference.usageList.length >= REFERENCE_USAGE_LIMIT) {
+                reference.omittedCount++;
+                continue;
+            }
+            reference.usageList.push({
+                line: usage.line,
+                symbol: symbol.qualifiedName,
+                change: symbol.change,
+                enclosing: usage.enclosing,
+            });
+        }
+        return { referenceList: [...referenceMap.values()], omittedFileCount: omittedPathSet.size };
     }
 
     /** Head file parse, cached for the review. Null for an unsupported, generated or oversized file. */
