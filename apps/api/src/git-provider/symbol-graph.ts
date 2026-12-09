@@ -221,7 +221,7 @@ export type CodeReference = {
     path: string;
     inPullRequest: boolean;
     usageList: { line: number; symbol: string; change: CodeChange; enclosing: string | null }[];
-    omittedCount: number;
+    omittedUsageCount: number;
 };
 
 type SymbolUsage = {
@@ -577,7 +577,7 @@ export class SymbolGraph {
      * High confidence usages of the definitions changed in pathList, grouped by the using file outside pathList.
      * Stronger changes and files outside the pull request come first, capped at REFERENCE_FILE_LIMIT files.
      */
-    public referenceOf(pathList: string[]): { referenceList: CodeReference[]; omittedFileCount: number } {
+    public referenceOf(pathList: string[]): CodeReference[] {
         this.isGraphLoaded();
         const pathSet = new Set(pathList);
         const entryList = this.symbolList
@@ -596,19 +596,15 @@ export class SymbolGraph {
             );
 
         const referenceMap = new Map<string, CodeReference>();
-        const omittedPathSet = new Set<string>();
         for (const { symbol, usage, inPullRequest } of entryList) {
             let reference = referenceMap.get(usage.path);
             if (!reference) {
-                if (referenceMap.size >= REFERENCE_FILE_LIMIT) {
-                    omittedPathSet.add(usage.path);
-                    continue;
-                }
-                reference = { path: usage.path, inPullRequest, usageList: [], omittedCount: 0 };
+                if (referenceMap.size >= REFERENCE_FILE_LIMIT) continue;
+                reference = { path: usage.path, inPullRequest, usageList: [], omittedUsageCount: 0 };
                 referenceMap.set(usage.path, reference);
             }
             if (reference.usageList.length >= REFERENCE_USAGE_LIMIT) {
-                reference.omittedCount++;
+                reference.omittedUsageCount++;
                 continue;
             }
             reference.usageList.push({
@@ -618,7 +614,7 @@ export class SymbolGraph {
                 enclosing: usage.enclosing,
             });
         }
-        return { referenceList: [...referenceMap.values()], omittedFileCount: omittedPathSet.size };
+        return [...referenceMap.values()];
     }
 
     /** Head file parse, cached for the review. Null for an unsupported, generated or oversized file. */

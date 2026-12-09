@@ -36,7 +36,6 @@ describe("appendReviewUnitTool", () => {
                 related: [],
             },
             total: 1,
-            referencePathList: [],
         });
         expect(reviewUnitList).toHaveLength(1);
     });
@@ -67,7 +66,6 @@ describe("appendReviewUnitTool", () => {
                 related: [],
             },
             total: 2,
-            referencePathList: [],
         });
         expect(reviewUnitList).toHaveLength(2);
     });
@@ -107,35 +105,47 @@ describe("appendReviewUnitTool", () => {
         expect(reviewUnitList).toHaveLength(0);
     });
 
-    it("fills references from the symbol graph for the unit files and recomputes them on merge", async () => {
+    it("merges planner references with the symbol graph by path and keeps them on merge", async () => {
         const reference = (path: string): CodeReference => ({
             path,
             inPullRequest: false,
             usageList: [{ line: 3, symbol: "run", change: "signature", enclosing: null }],
-            omittedCount: 0,
+            omittedUsageCount: 0,
         });
         const calledList: string[][] = [];
         const symbolGraph = {
             referenceOf: (pathList: string[]) => {
                 calledList.push(pathList);
-                return { referenceList: pathList.map((path) => reference(`caller-of-${path}`)), omittedFileCount: 2 };
+                return pathList.map((path) => reference(`caller-of-${path}`));
             },
         } as unknown as SymbolGraph;
+        const graphWorkspace = { read: async () => "" } as unknown as Workspace;
         const reviewUnitList: ReviewUnit[] = [];
-        const tool = appendReviewUnitTool(workspace, changedFileList, reviewUnitList, 1, symbolGraph);
+        const tool = appendReviewUnitTool(graphWorkspace, changedFileList, reviewUnitList, 1, symbolGraph);
 
-        const result = (await tool.execute({ files: ["a.ts"], name: "one", description: "first" })) as {
-            appended: Record<string, unknown>;
-            referencePathList: string[];
-            referenceNote: string;
-        };
+        const result = (await tool.execute({
+            files: ["a.ts"],
+            name: "one",
+            description: "first",
+            related: [{ path: "caller-of-a.ts", reason: "duplicate" }, { path: "schema.ts", reason: "columns" }],
+            references: [
+                { path: "caller-of-a.ts", reason: "old argument form" },
+                { path: "dynamic.ts", reason: "string lookup" },
+            ],
+        })) as { appended: Record<string, unknown> };
         expect(result.appended.references).toBeUndefined();
-        expect(result.referencePathList).toEqual(["caller-of-a.ts"]);
-        expect(result.referenceNote).toContain("2 more referencing file(s)");
-        expect(reviewUnitList[0]?.references).toEqual([reference("caller-of-a.ts")]);
+        expect(reviewUnitList[0]?.related.map((r) => r.path)).toEqual(["schema.ts"]);
+        expect(reviewUnitList[0]?.references).toEqual([
+            { ...reference("caller-of-a.ts"), reason: "old argument form" },
+            { path: "dynamic.ts", inPullRequest: false, usageList: [], omittedUsageCount: 0, reason: "string lookup" },
+        ]);
 
         await tool.execute({ files: ["b.ts"], name: "two", description: "second" });
         expect(calledList.at(-1)).toEqual(["a.ts", "b.ts"]);
-        expect(reviewUnitList[0]?.references.map((r) => r.path)).toEqual(["caller-of-a.ts", "caller-of-b.ts"]);
+        expect(reviewUnitList[0]?.references.map((r) => [r.path, r.reason])).toEqual([
+            ["caller-of-a.ts", "old argument form"],
+            ["caller-of-b.ts", undefined],
+            ["dynamic.ts", "string lookup"],
+        ]);
     });
 });

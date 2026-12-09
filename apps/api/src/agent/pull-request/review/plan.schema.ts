@@ -35,14 +35,24 @@ export const reviewUnitAppendSchema = z.object({
         .optional()
         .default([])
         .describe(
-            "Optional files related by meaning rather than by code reference, such as data schemas and columns, contracts, config, similar existing patterns, or files that now own moved logic. The server adds code references itself. Each path must be a resolved full repo-root file path and must not duplicate this unit's files[].",
+            "Optional files related by meaning rather than by code reference, such as data schemas and columns, contracts, config, similar existing patterns, or files that now own moved logic. Each path must be a resolved full repo-root file path and must not duplicate this unit's files[].",
+        ),
+    references: z
+        .array(reviewUnitRelatedSchema)
+        .optional()
+        .default([])
+        .describe(
+            "Optional files that call, import, or otherwise use code changed in this unit's files[]. The server merges them with callers found by syntax parsing. Each path must be a resolved full repo-root file path and must not duplicate this unit's files[].",
         ),
 });
 
 export type ReviewUnitAppendInput = z.infer<typeof reviewUnitAppendSchema>;
 
-/** references are filled by the server from the symbol graph, not by the planner. */
-export type ReviewUnit = ReviewUnitAppendInput & { id: number; references: CodeReference[] };
+/** references merge the planner's paths with the symbol graph, so an entry may have usages, a reason, or both. */
+export type ReviewUnit = Omit<ReviewUnitAppendInput, "references"> & {
+    id: number;
+    references: (CodeReference & { reason?: string })[];
+};
 
 /** Payload accepted by submit_summary. */
 export const planSummarySchema = z.object({
