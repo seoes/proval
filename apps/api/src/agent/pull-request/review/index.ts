@@ -11,6 +11,7 @@ import { buildFollowUpThreadContext, buildPushScopeContext } from "./follow-up.c
 import { logAgent, logAgentError } from "../../../util/log.js";
 import { ActivityService } from "../../../api/activity/activity.service.js";
 import { triagePullRequestReview } from "../triage/triage.service.js";
+import { SymbolGraph } from "../../../git-provider/symbol-graph.js";
 
 async function loadPriorBotSummary(
     provider: Parameters<PullRequestReview>[0]["provider"],
@@ -132,6 +133,16 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             }
         }
 
+        let symbolGraph: SymbolGraph | null = new SymbolGraph(workspace);
+        try {
+            await symbolGraph.load();
+            logAgent(activityId, `symbol graph ready (${symbolGraph.symbolList.length} changed definitions)`, label);
+        } catch (error) {
+            symbolGraph = null;
+            logAgentError(activityId, "symbol graph failed, reviewing without it", error, label);
+        }
+        const symbolGraphPrompt = symbolGraph?.summary() ?? null;
+
         logAgent(activityId, "building pull request prompt", label);
         let prompt = await generatePullRequestPrompt(workspace, prIid, version, previousShaForPrompt);
         const agentInstructionPrompt = await buildAgentInstructionPrompt(workspace, activityId, label);
@@ -149,7 +160,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             }
         }
 
-        const promptPartList = [prompt, pushScopePrompt, threadContext].filter(Boolean);
+        const promptPartList = [prompt, pushScopePrompt, threadContext, symbolGraphPrompt].filter(Boolean);
         prompt = promptPartList.join("\n\n");
 
         emit({ type: "phase-end", phase: "setup" });
@@ -167,6 +178,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             agentInstructionPrompt,
             emitLoop("plan"),
             triage.unitBudget,
+            symbolGraph,
         );
         emit({ type: "phase-end", phase: "plan" });
         const plannerSummary = planResult.plannerSummary;

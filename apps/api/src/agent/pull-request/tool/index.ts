@@ -19,3 +19,4 @@ export { skipFileTool } from "./skip-file.js";
 export { submitSummaryTool } from "./submit-summary.js";
 export { submitReviewHandoffTool } from "./submit-review-handoff.js";
 export { getReviewFindingTool } from "./get-review-finding.js";
+export { findCodeReferenceTool } from "./find-code-reference.js";

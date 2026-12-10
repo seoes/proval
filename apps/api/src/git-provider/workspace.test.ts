@@ -290,7 +290,7 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                                         files: ["sample.txt"],
                                                         name: "Sample",
                                                         description: "Sample change",
-                                                        references: [],
+                                                        related: [],
                                                     }),
                                                 },
                                                 ...[
