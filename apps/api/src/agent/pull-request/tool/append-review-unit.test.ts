@@ -127,7 +127,10 @@ describe("appendReviewUnitTool", () => {
             files: ["a.ts"],
             name: "one",
             description: "first",
-            related: [{ path: "caller-of-a.ts", reason: "duplicate" }, { path: "schema.ts", reason: "columns" }],
+            related: [
+                { path: "caller-of-a.ts", reason: "duplicate" },
+                { path: "schema.ts", reason: "columns" },
+            ],
             references: [
                 { path: "caller-of-a.ts", reason: "old argument form" },
                 { path: "dynamic.ts", reason: "string lookup" },
