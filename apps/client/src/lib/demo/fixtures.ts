@@ -864,8 +864,6 @@ export function buildActivitySummary(
     const range = parseDashboardRange(rangeInput);
     const now = new Date();
     const { since, bucket } = resolveSince(range, now);
-    const reviewTypes = new Set(["pr_review", "issue_open"]);
-    const replyTypes = new Set(["pr_reply", "issue_reply"]);
 
     const finished = activityList.filter(
         (a) =>
@@ -881,8 +879,9 @@ export function buildActivitySummary(
         stats: {
             totalActivity: finished.length,
             errors: finished.filter((a) => a.status === "failed").length,
-            reviews: finished.filter((a) => reviewTypes.has(a.type)).length,
-            replies: finished.filter((a) => replyTypes.has(a.type)).length,
+            prReviews: finished.filter((a) => a.type === "pr_review").length,
+            prReplies: finished.filter((a) => a.type === "pr_reply").length,
+            issueReplies: finished.filter((a) => a.type === "issue_reply").length,
         },
         recent: [...finished]
             .sort((a, b) => {

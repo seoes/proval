@@ -52,7 +52,7 @@
 
 <DefaultLayout title="Model Provider" actions={addModelProviderAction}>
     {#if modelProviderList.length === 0}
-        <div class="rounded-lg border border-border bg-card px-6 py-14 text-center">
+        <div class="rounded-xl bg-card px-6 py-14 text-center elevated">
             <p class="text-sm text-muted-foreground">No model providers connected yet.</p>
             <Button primary onclick={() => (addModelProviderModalOpen = true)} size="sm" class="mt-4 gap-1.5">
                 <PlusIcon class="size-4" />
@@ -95,7 +95,7 @@
                     <ResourceCard
                         href="/model-provider/{modelProvider.id}"
                         class={modelProvider.rateLimitResetAt
-                            ? "border-destructive/40 bg-destructive-muted pr-24 hover:border-destructive/50 hover:bg-destructive-muted"
+                            ? "bg-destructive-muted pr-24 hover:bg-destructive-muted"
                             : undefined}
                         {header}
                         {badge} />

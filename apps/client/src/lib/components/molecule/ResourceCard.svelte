@@ -19,10 +19,9 @@
     const cardClass = $derived(
         twMerge(
             "block bg-card text-card-foreground transition-colors",
-            embedded ? "border-b border-border last:border-b-0" : "rounded-lg border border-border",
+            embedded ? "border-b border-border last:border-b-0" : "elevated rounded-xl",
             compact ? "px-4 py-2.5" : "p-4",
-            href && !embedded && "hover:border-border-strong hover:bg-accent",
-            href && embedded && "hover:bg-accent",
+            href && "hover:bg-accent",
             className,
         ),
     );

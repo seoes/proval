@@ -5,8 +5,9 @@ export type DashboardRange = "24h" | "7d" | "30d" | "mtd" | "year";
 export type ActivityStats = {
     totalActivity: number;
     errors: number;
-    reviews: number;
-    replies: number;
+    prReviews: number;
+    prReplies: number;
+    issueReplies: number;
 };
 
 export type TokenSeriesPoint = {

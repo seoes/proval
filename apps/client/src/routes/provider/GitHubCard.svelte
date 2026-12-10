@@ -160,7 +160,7 @@
     }
 </script>
 
-<Card title="GitHub" border>
+<Card title="GitHub" shadow>
     {#if app}
         <div class="space-y-5">
             <div class="flex items-start justify-between gap-3">
@@ -185,10 +185,10 @@
                 </button>
             </div>
 
-            <div class="border-t border-border pt-4">
+            <div>
                 <h4 class="mb-3 text-sm font-medium text-foreground">Connected Accounts</h4>
                 {#if installationList.length > 0}
-                    <div class="divide-y divide-border">
+                    <div class="space-y-2">
                         {#each installationList as installation (installation.id)}
                             <GitHubInstallationItem
                                 {installation}

@@ -130,6 +130,14 @@
     --color-sidebar-ring: var(--sidebar-ring);
 }
 
+@utility elevated {
+    @apply shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_16px_rgb(0_0_0/0.04)] dark:shadow-none;
+}
+
+@utility surface {
+    @apply rounded-xl bg-card p-2 elevated;
+}
+
 @layer base {
     * {
         @apply border-border outline-ring/50;

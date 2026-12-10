@@ -172,10 +172,10 @@
 
 <DefaultLayout title="Git Provider">
     <div class="space-y-6">
-        <Card title="GitLab" border>
+        <Card title="GitLab" shadow>
             <div class="space-y-4">
                 {#if gitlabList.length > 0}
-                    <div class="divide-y divide-border">
+                    <div class="space-y-2">
                         {#each gitlabList as item (item.id)}
                             <AccessItem
                                 {item}
@@ -206,10 +206,10 @@
             </div>
         </Card>
 
-        <Card title="Forgejo" border>
+        <Card title="Forgejo" shadow>
             <div class="space-y-4">
                 {#if forgejoList.length > 0}
-                    <div class="divide-y divide-border">
+                    <div class="space-y-2">
                         {#each forgejoList as item (item.id)}
                             <AccessItem
                                 {item}

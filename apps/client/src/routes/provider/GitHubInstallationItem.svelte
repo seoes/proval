@@ -12,9 +12,9 @@
     } = $props();
 </script>
 
-<div class="flex items-start justify-between gap-3 py-4 first:pt-0 last:pb-0">
+<div class="flex items-start justify-between gap-3 rounded-lg bg-muted/60 p-4">
     <div class="flex min-w-0 items-center gap-3">
-        <GitProviderIcon provider="github" boxed />
+        <GitProviderIcon provider="github" boxed class="bg-card" />
         <div class="min-w-0">
             <p class="truncate font-medium text-foreground">
                 {installation.accountName || `Account #${installation.installationId}`}

@@ -46,8 +46,6 @@ const FINISHED_STATUSES = ["completed", "failed", "canceled"] as const;
 
 const { logs: _, ...activityWithoutLogs } = getTableColumns(activityTable);
 
-const REVIEW_TYPES = ["pr_review", "issue_open"] as const;
-const REPLY_TYPES = ["pr_reply", "issue_reply"] as const;
 
 const DASHBOARD_RANGES = ["24h", "7d", "30d", "mtd", "year"] as const;
 
@@ -391,21 +389,23 @@ export class ActivityService {
             repositoryId,
         );
 
-        const [[{ total: totalActivity }], [{ total: errors }], [{ total: reviews }], [{ total: replies }]] =
-            await Promise.all([
-                db.select({ total: count() }).from(activityTable).where(finished),
-                db.select({ total: count() }).from(activityTable).where(failedSince),
-                db
-                    .select({ total: count() })
-                    .from(activityTable)
-                    .where(and(finished, inArray(activityTable.type, [...REVIEW_TYPES]))),
-                db
-                    .select({ total: count() })
-                    .from(activityTable)
-                    .where(and(finished, inArray(activityTable.type, [...REPLY_TYPES]))),
-            ]);
+        const [[{ total: errors }], typeCountList] = await Promise.all([
+            db.select({ total: count() }).from(activityTable).where(failedSince),
+            db
+                .select({ type: activityTable.type, total: count() })
+                .from(activityTable)
+                .where(finished)
+                .groupBy(activityTable.type),
+        ]);
+        const typeCount = (type: Activity["type"]) => typeCountList.find((row) => row.type === type)?.total ?? 0;
 
-        return { totalActivity, errors, reviews, replies };
+        return {
+            totalActivity: typeCountList.reduce((sum, row) => sum + row.total, 0),
+            errors,
+            prReviews: typeCount("pr_review"),
+            prReplies: typeCount("pr_reply"),
+            issueReplies: typeCount("issue_reply"),
+        };
     }
 
     public async findRecent(since: Date, limit = 5, repositoryId?: number): Promise<ActivityResponse[]> {

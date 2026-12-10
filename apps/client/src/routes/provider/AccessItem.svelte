@@ -7,7 +7,7 @@
     type TestResult = { id: number; success: boolean; message: string };
 
     const iconButtonClass =
-        "inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-secondary-foreground transition-colors hover:bg-accent";
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-card text-secondary-foreground transition-colors hover:bg-accent";
 
     let {
         item,
@@ -26,10 +26,10 @@
     } = $props();
 </script>
 
-<div class="py-4 first:pt-0 last:pb-0">
+<div class="rounded-lg bg-muted/60 p-4">
     <div class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 items-center gap-3">
-            <GitProviderIcon provider={item.provider} boxed />
+            <GitProviderIcon provider={item.provider} boxed class="bg-card" />
             <div class="min-w-0">
                 <div class="flex items-center gap-2">
                     <p class="truncate font-medium text-foreground">
@@ -47,7 +47,7 @@
             </a>
             <button
                 type="button"
-                class="{iconButtonClass} hover:border-destructive hover:bg-destructive-muted hover:text-destructive"
+                class="{iconButtonClass} hover:bg-destructive-muted hover:text-destructive"
                 aria-label="Delete connection"
                 onclick={onDelete}>
                 <TrashIcon class="size-4" />
