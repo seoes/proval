@@ -56,7 +56,7 @@
                 <button
                     type="button"
                     {id}
-                    class="flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-input-background px-4 text-left text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    class="flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg bg-muted px-4 text-left text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                     aria-haspopup="dialog"
                     aria-expanded={open}
                     onclick={(event) => {

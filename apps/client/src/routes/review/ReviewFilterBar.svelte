@@ -101,7 +101,7 @@
     });
 </script>
 
-<div class="mb-4">
+<div class="mb-2 surface px-4 py-3">
     <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
         <div class="min-w-0 flex-1 sm:max-w-[11rem]">
             <Select
@@ -109,7 +109,8 @@
                 options={statusSelectOptionList}
                 bind:value={statusValue}
                 onValueChange={onStatusValueChange}
-                placeholder="All" />
+                placeholder="All"
+                class="border-0 bg-muted" />
         </div>
         <div class="min-w-0 flex-1 sm:max-w-[11rem]">
             <Select
@@ -117,7 +118,8 @@
                 options={typeSelectOptionList}
                 bind:value={typeValue}
                 onValueChange={onTypeValueChange}
-                placeholder="All" />
+                placeholder="All"
+                class="border-0 bg-muted" />
         </div>
         <div class="min-w-0 flex-1 sm:max-w-xs">
             <FormField label="Repository">
@@ -126,7 +128,7 @@
                         <button
                             type="button"
                             {id}
-                            class="flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-input-background px-4 text-left text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                            class="flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg bg-muted px-4 text-left text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             aria-haspopup="listbox"
                             aria-expanded={repositoryOpen}
                             onclick={toggleRepositoryMenu}>
