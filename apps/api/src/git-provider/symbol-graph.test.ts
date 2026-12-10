@@ -157,24 +157,44 @@ describe("SymbolGraph", () => {
                     'import { listHandler } from "./list.handler";\nexport const b = listHandler(1);',
                 "web/router.ts":
                     'import { listHandler } from "@app/routers/a/list.handler";\nexport const c = listHandler(1);',
+                "routers/c/cjs.js": "var listHandler = require('../a/list.handler').listHandler;\nlistHandler(1);",
                 "pkg/auth/session.go": "package auth\n\nfunc CreateSession(a int) int { return a }",
+                "pkg/auth/helper.go": "package auth\n\nfunc helper() int { return CreateSession(1) }",
+                "pkg/auth/disk.go":
+                    "package auth\n\ntype Disk struct{}\n\nfunc (d Disk) CreateSession(a int) int { return a }\n\nfunc use(d Disk) int { return d.CreateSession(1) }",
+                "root.go": "package app\n\nfunc RootHelper(a int) int { return a }",
+                "cmd/run/main.go": 'package main\n\nimport "example.com/app/v2"\n\nfunc main() { app.RootHelper(1) }',
+                "cmd/other/main.go": "package main\n\nfunc main() { RootHelper(1) }",
                 "pkg/api/login.go":
                     'package api\n\nimport (\n\t"example.com/app/pkg/auth"\n)\n\nfunc Run() int { return auth.CreateSession(1) }',
                 "pkg/other/use.go": "package other\n\nfunc Use() int { return CreateSession(1) }",
                 "app/auth/session.py": "def create_session(a):\n    return a",
                 "app/api/login.py": "from app.auth.session import create_session\n\ncreate_session(1)",
                 "scripts/run.py": "create_session(1)",
+                "scripts/util.py": "def make_thing(a):\n    return a",
+                "scripts/main.py": "import util\n\nutil.make_thing(1)",
+                "tools/main.py": "make_thing(1)",
                 "src/main/java/com/x/auth/SessionService.java":
                     "package com.x.auth;\nclass SessionService { int createSession(int a) { return a; } }",
                 "src/main/java/com/x/api/Login.java":
                     "package com.x.api;\nimport com.x.auth.SessionService;\nclass Login { int run(SessionService s) { return s.createSession(1); } }",
                 "src/main/java/com/y/Other.java":
                     "package com.y;\nclass Other { int run(Object s) { return s.createSession(1); } }",
+                "src/test/java/com/x/auth/SessionServiceTest.java":
+                    "package com.x.auth;\nclass SessionServiceTest { int run(SessionService s) { return s.createSession(1); } }",
+                "src/main/java/com/x/auth/TokenService.java":
+                    "package com.x.auth;\nclass TokenService { int createSession(int a) { return a; } int run() { return createSession(1); } }",
                 "app/services/session_service.rb":
                     "class SessionService\n  def self.start_session(a)\n    a\n  end\nend",
                 "app/controllers/login_controller.rb":
                     "class LoginController\n  def create\n    SessionService.start_session(1)\n  end\nend",
                 "lib/tasks/run.rb": "start_session(1)",
+                "lib/shop/base.rb":
+                    "module Shop\n  class Base\n    def self.ship_order(a)\n      a\n    end\n  end\nend",
+                "lib/shop/order.rb":
+                    "module Shop\n  class Order < Base\n    def x\n      ship_order(1)\n    end\n  end\nend",
+                "lib/rack/guard.rb":
+                    "# Shop Base is unrelated\nmodule Rack\n  class Guard < Base\n    def x\n      ship_order(1)\n    end\n  end\nend",
             });
             const headSha = await commit(dir, {
                 "routers/a/list.handler.ts": "export const listHandler = (input: number, scope: string) => input;",
@@ -184,6 +204,10 @@ describe("SymbolGraph", () => {
                     "package com.x.auth;\nclass SessionService { int createSession(int a, int b) { return a; } }",
                 "app/services/session_service.rb":
                     "class SessionService\n  def self.start_session(a, b)\n    a\n  end\nend",
+                "root.go": "package app\n\nfunc RootHelper(a int, b int) int { return a }",
+                "scripts/util.py": "def make_thing(a, b):\n    return a",
+                "lib/shop/base.rb":
+                    "module Shop\n  class Base\n    def self.ship_order(a, b)\n      a\n    end\n  end\nend",
             });
 
             const workspace = new Workspace({} as GitProvider);
@@ -202,25 +226,47 @@ describe("SymbolGraph", () => {
                 );
             };
             // A same named file in another directory is not the imported module, while an alias import is.
+            // A CommonJS binding of the import is not a definition of its own.
             expect(await confidenceOf("routers/a/list.handler.ts", "listHandler")).toEqual({
                 "routers/b/_router.ts": "low",
+                "routers/c/cjs.js": "high",
                 "web/router.ts": "high",
             });
+            // The same package shares scope, unless the caller has its own method of that name.
             expect(await confidenceOf("pkg/auth/session.go", "CreateSession")).toEqual({
                 "pkg/api/login.go": "high",
+                "pkg/auth/disk.go": "low",
+                "pkg/auth/helper.go": "high",
                 "pkg/other/use.go": "low",
+            });
+            // A root package is imported by its module path, here with a major version suffix.
+            expect(await confidenceOf("root.go", "RootHelper")).toEqual({
+                "cmd/other/main.go": "low",
+                "cmd/run/main.go": "high",
             });
             expect(await confidenceOf("app/auth/session.py", "create_session")).toEqual({
                 "app/api/login.py": "high",
                 "scripts/run.py": "low",
             });
+            expect(await confidenceOf("scripts/util.py", "make_thing")).toEqual({
+                "scripts/main.py": "high",
+                "tools/main.py": "low",
+            });
+            // A Java package spans source roots, and a same package caller with its own method uses that one.
             expect(await confidenceOf("src/main/java/com/x/auth/SessionService.java", "createSession")).toEqual({
                 "src/main/java/com/x/api/Login.java": "high",
+                "src/main/java/com/x/auth/TokenService.java": "low",
                 "src/main/java/com/y/Other.java": "low",
+                "src/test/java/com/x/auth/SessionServiceTest.java": "high",
             });
             expect(await confidenceOf("app/services/session_service.rb", "start_session")).toEqual({
                 "app/controllers/login_controller.rb": "high",
                 "lib/tasks/run.rb": "low",
+            });
+            // Ruby needs the whole constant path, and a comment naming it does not count.
+            expect(await confidenceOf("lib/shop/base.rb", "ship_order")).toEqual({
+                "lib/rack/guard.rb": "low",
+                "lib/shop/order.rb": "high",
             });
         } finally {
             await rm(dir, { recursive: true, force: true });
