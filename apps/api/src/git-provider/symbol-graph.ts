@@ -120,7 +120,8 @@ const LANGUAGE_LIST = [
         tag: [
             goTag,
             "(method_elem name: (field_identifier) @name) @definition.method",
-            "(field_declaration name: (field_identifier) @name) @definition.variable",
+            // Only fields of top level struct types, so a table test's anonymous struct is not a definition.
+            "(source_file (type_declaration (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @name) @definition.variable)))))",
             "(source_file (const_declaration (const_spec name: (identifier) @name) @definition.variable))",
             "(source_file (var_declaration (var_spec name: (identifier) @name) @definition.variable))",
             "(source_file (var_declaration (var_spec_list (var_spec name: (identifier) @name) @definition.variable)))",
@@ -139,7 +140,10 @@ const LANGUAGE_LIST = [
                 ...[...caller.content.matchAll(/\bimport\s+(?:[\w.]+\s+)?"([^"]+)"/g)].map(
                     ([, importPath]) => importPath,
                 ),
-            ].some((importPath) => isSameModuleTail(importPath.replace(/\/v\d+$/, ""), modulePath));
+            ].some((importPath) =>
+                // A major version suffix only follows the module path, while `api/v2` elsewhere is a real directory.
+                isSameModuleTail(directory === "." ? importPath.replace(/\/v\d+$/, "") : importPath, modulePath),
+            );
         },
     },
     {
@@ -572,7 +576,18 @@ export class SymbolGraph {
                 return { error: error instanceof Error ? error.message : String(error) };
             }
             if (!file) return { error: `${normalizedPath} is generated or too large to parse. Use grep instead.` };
-            const definedSymbolList = [...new Set(file.definitionList.map((definition) => definition.qualifiedName))];
+            // Functions and types come before fields and variables, so a large struct does not push methods past the limit.
+            const definedSymbolList = [
+                ...new Set(
+                    file.definitionList
+                        .toSorted(
+                            (a, b) =>
+                                Number(VARIABLE_KIND_LIST.includes(a.kind)) -
+                                Number(VARIABLE_KIND_LIST.includes(b.kind)),
+                        )
+                        .map((definition) => definition.qualifiedName),
+                ),
+            ];
             if (!symbol) {
                 return {
                     path: normalizedPath,

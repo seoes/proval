@@ -189,6 +189,8 @@ describe("SymbolGraph", () => {
                 "pkg/api/login.go":
                     'package api\n\nimport (\n\t"example.com/app/pkg/auth"\n)\n\nfunc Run() int { return auth.CreateSession(1) }',
                 "pkg/other/use.go": "package other\n\nfunc Use() int { return CreateSession(1) }",
+                "api/v2/store.go": "package store\n\nfunc OpenStore(a int) int { return a }",
+                "app/main.go": 'package main\n\nimport "example.com/mod/api/v2"\n\nfunc main() { store.OpenStore(1) }',
                 "app/auth/session.py": "def create_session(a):\n    return a",
                 "app/api/login.py": "from app.auth.session import create_session\n\ncreate_session(1)",
                 "scripts/run.py": "create_session(1)",
@@ -226,6 +228,7 @@ describe("SymbolGraph", () => {
                 "app/services/session_service.rb":
                     "class SessionService\n  def self.start_session(a, b)\n    a\n  end\nend",
                 "root.go": "package app\n\nfunc RootHelper(a int, b int) int { return a }",
+                "api/v2/store.go": "package store\n\nfunc OpenStore(a int, b int) int { return a }",
                 "scripts/util.py": "def make_thing(a, b):\n    return a",
                 "lib/shop/base.rb":
                     "module Shop\n  class Base\n    def self.ship_order(a, b)\n      a\n    end\n  end\nend",
@@ -266,6 +269,8 @@ describe("SymbolGraph", () => {
                 "cmd/other/main.go": "low",
                 "cmd/run/main.go": "high",
             });
+            // Outside the root, a version like directory is part of the import path.
+            expect(await confidenceOf("api/v2/store.go", "OpenStore")).toEqual({ "app/main.go": "high" });
             expect(await confidenceOf("app/auth/session.py", "create_session")).toEqual({
                 "app/api/login.py": "high",
                 "scripts/run.py": "low",
@@ -289,6 +294,52 @@ describe("SymbolGraph", () => {
             expect(await confidenceOf("lib/shop/base.rb", "ship_order")).toEqual({
                 "lib/rack/guard.rb": "low",
                 "lib/shop/order.rb": "high",
+            });
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("tracks Go and Java members, but not fields of a function local struct", async () => {
+        const dir = await mkdtemp(join(tmpdir(), "proval-symbol-graph-member-"));
+        try {
+            await git(dir, ["init", "-q"]);
+            const goSource = (field: string, read: string, input: string) =>
+                [
+                    "package store",
+                    `type Store struct {\n\tLabel ${field}\n}`,
+                    `type Reader interface {\n\tRead(${read}) int\n}`,
+                    `func TestParse(t int) {\n\tcaseList := []struct {\n\t\tinput ${input}\n\t}{}\n\t_ = caseList\n}`,
+                ].join("\n\n");
+            const javaSource = (size: number, param: string, level: number) =>
+                `package com.x;\nclass Pool {\n    int size = ${size};\n    Pool(${param}) {}\n}\nenum Mode {\n    FAST(${level});\n    Mode(int a) {}\n}`;
+            const startSha = await commit(dir, {
+                "store/store.go": goSource("string", "p []byte", "string"),
+                "src/com/x/Pool.java": javaSource(1, "int a", 1),
+            });
+            const headSha = await commit(dir, {
+                "store/store.go": goSource("int", "p []byte, n int", "int"),
+                "src/com/x/Pool.java": javaSource(2, "int a, int b", 2),
+            });
+
+            const workspace = new Workspace({} as GitProvider);
+            await workspace.adopt(dir);
+            workspace.setVersion({ headSha, startSha, baseSha: startSha });
+            await workspace.checkout(headSha);
+            const symbolGraph = new SymbolGraph(workspace);
+            await symbolGraph.load();
+
+            expect(
+                Object.fromEntries(
+                    symbolGraph.symbolList.map((symbol) => [`${symbol.qualifiedName} ${symbol.kind}`, symbol.change]),
+                ),
+            ).toEqual({
+                "Reader.Read method": "signature",
+                "Pool.Pool method": "signature",
+                "Store.Label variable": "modified",
+                "TestParse function": "modified",
+                "Pool.size variable": "modified",
+                "Mode.FAST constant": "modified",
             });
         } finally {
             await rm(dir, { recursive: true, force: true });
