@@ -20,7 +20,7 @@
 
 <div class="mx-auto {containerClass}">
     <div class="flex items-center justify-between gap-4">
-        <h2 class="text-lg font-semibold">{title}</h2>
+        <h2 class="text-2xl font-semibold tracking-tight">{title}</h2>
         {#if actions}
             <div class="shrink-0">
                 {@render actions()}

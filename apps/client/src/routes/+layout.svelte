@@ -85,7 +85,7 @@
         {/if}
 
         <aside
-            class="fixed inset-y-0 left-0 z-50 w-84 border-r border-sidebar-border lg:static {sidebarAnimate
+            class="fixed inset-y-0 left-0 z-50 w-64 border-r border-sidebar-border lg:static {sidebarAnimate
                 ? 'max-lg:transition-transform max-lg:duration-200 max-lg:ease-in-out'
                 : ''} {sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}">
             <Sidebar />
@@ -105,7 +105,7 @@
                 </div>
             {/if}
 
-            <div class="px-4 pt-0 lg:pt-8">
+            <div class="px-4 pt-0 lg:px-8 lg:pt-8">
                 <header class="relative flex h-16 items-center justify-between lg:hidden">
                     <button
                         type="button"
@@ -134,7 +134,7 @@
                     <div class="size-10" aria-hidden="true"></div>
                 </header>
                 <main class="">
-                    <div class="mx-auto mb-10 max-w-6xl">
+                    <div class="mb-10">
                         {@render children?.()}
                     </div>
                 </main>

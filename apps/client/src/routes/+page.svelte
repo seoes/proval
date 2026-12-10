@@ -6,8 +6,6 @@
         type SetupStepStatus,
     } from "$lib/components/organism/SetupCheckList.svelte";
     import SummaryPannel from "$lib/components/molecule/SummaryPannel.svelte";
-    import InfoStackPanel from "$lib/components/molecule/InfoStackPanel.svelte";
-    import type { InfoStackItem } from "$lib/components/molecule/InfoStackPanel.svelte";
     import TokenUsagePanel from "$lib/components/molecule/TokenUsagePanel.svelte";
     import DashboardRangeToggle from "$lib/components/molecule/DashboardRangeToggle.svelte";
     import ResourceCard from "$lib/components/molecule/ResourceCard.svelte";
@@ -151,17 +149,6 @@
     );
 
     const stats = $derived(activitySummary.stats);
-    const statsItemList = $derived<InfoStackItem[]>([
-        { label: "Total activity", value: stats.totalActivity, href: "/review" },
-        {
-            label: "Errors",
-            value: stats.errors,
-            error: stats.errors > 0,
-            href: "/review?status=failed",
-        },
-        { label: "Reviews", value: stats.reviews },
-        { label: "Replies", value: stats.replies },
-    ]);
     const recentList = $derived(activitySummary.recent);
     const tokenSeries = $derived(activitySummary.tokenSeries);
     const tokensByModel = $derived(activitySummary.tokensByModel);
@@ -218,11 +205,22 @@
     <DashboardRangeToggle value={selectedRange} onchange={onRangeChange} />
 {/snippet}
 
-<DefaultLayout title="Dashboard" asideLayout actions={rangeActions}>
+<DefaultLayout title="Dashboard" actions={rangeActions}>
     <div class="space-y-8 {summaryLoading ? 'opacity-70 transition-opacity' : ''}">
         {#if !isSetupComplete}
             <SetupCheckList steps={setupSteps} completedCount={completedSetupCount} totalCount={SETUP_TOTAL} />
         {/if}
+
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <SummaryPannel label="Total activity" value={stats.totalActivity} navHref="/review" />
+            <SummaryPannel
+                label="Errors"
+                value={stats.errors}
+                status={stats.errors > 0 ? "error" : "neutral"}
+                navHref="/review?status=failed" />
+            <SummaryPannel label="Reviews" value={stats.reviews} />
+            <SummaryPannel label="Replies" value={stats.replies} />
+        </div>
 
         {#if inProgressList.length > 0}
             <div>
@@ -244,72 +242,53 @@
             </div>
         {/if}
 
-        <div class="xl:grid xl:grid-cols-[1fr_17rem] xl:items-start xl:gap-8">
-            <div class="min-w-0 space-y-8">
-                <div class="grid grid-cols-2 gap-3 xl:hidden">
-                    <SummaryPannel label="Total activity" value={stats.totalActivity} navHref="/review" />
-                    <SummaryPannel
-                        label="Errors"
-                        value={stats.errors}
-                        status={stats.errors > 0 ? "error" : "neutral"}
-                        navHref="/review?status=failed" />
-                    <SummaryPannel label="Reviews" value={stats.reviews} />
-                    <SummaryPannel label="Replies" value={stats.replies} />
+            <div>
+                <div class="mb-3 pl-1">
+                    <h3 class="text-base font-medium text-foreground">Token Usage</h3>
                 </div>
-
-                <div>
-                    <div class="mb-3 pl-1">
-                        <h3 class="text-base font-medium text-foreground">Token Usage</h3>
-                    </div>
-                    <TokenUsagePanel
-                        series={tokenSeries}
-                        range={selectedRange}
-                        byModel={tokensByModel}
-                        byRepository={tokensByRepository} />
-                </div>
-
-                <div>
-                    <div class="mb-3 flex items-center justify-between gap-4 pl-1">
-                        <h3 class="text-base font-medium text-foreground">Recent Activity</h3>
-                        <a
-                            href="/review"
-                            class="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
-                            View all →
-                        </a>
-                    </div>
-                    {#if recentList.length === 0}
-                        <div class="rounded-lg border border-border bg-card px-6 py-10 text-center">
-                            <p class="text-sm text-muted-foreground">No activity in this period.</p>
-                        </div>
-                    {:else}
-                        <div class="overflow-hidden rounded-lg border border-border bg-card">
-                            {#each recentList as activity (activity.id)}
-                                {@render activityRow(activity)}
-                            {/each}
-                        </div>
-                    {/if}
-                </div>
-
-                <div class="hidden sm:block">
-                    <div class="mb-3 pl-1">
-                        <h3 class="text-base font-medium text-foreground">Connection</h3>
-                    </div>
-                    <div class="grid gap-3 sm:grid-cols-3">
-                        <SummaryPannel label="Model Providers" value={modelCount} />
-                        <SummaryPannel label="Git Providers" value={providerCount} />
-                        <SummaryPannel
-                            label="Repositories"
-                            value={repositoryCount}
-                            sublabel={repositoryCount > 0
-                                ? `${activeReviewCount} with PR review enabled`
-                                : undefined} />
-                    </div>
-                </div>
+                <TokenUsagePanel
+                    series={tokenSeries}
+                    range={selectedRange}
+                    byModel={tokensByModel}
+                    byRepository={tokensByRepository} />
             </div>
 
-            <aside class="hidden xl:block">
-                <InfoStackPanel itemList={statsItemList} />
-            </aside>
-        </div>
+            <div>
+                <div class="mb-3 flex items-center justify-between gap-4 pl-1">
+                    <h3 class="text-base font-medium text-foreground">Recent Activity</h3>
+                    <a
+                        href="/review"
+                        class="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+                        View all →
+                    </a>
+                </div>
+                {#if recentList.length === 0}
+                    <div class="rounded-lg border border-border bg-card px-6 py-10 text-center">
+                        <p class="text-sm text-muted-foreground">No activity in this period.</p>
+                    </div>
+                {:else}
+                    <div class="overflow-hidden rounded-lg border border-border bg-card">
+                        {#each recentList as activity (activity.id)}
+                            {@render activityRow(activity)}
+                        {/each}
+                    </div>
+                {/if}
+            </div>
+
+            <div class="hidden sm:block">
+                <div class="mb-3 pl-1">
+                    <h3 class="text-base font-medium text-foreground">Connection</h3>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-3">
+                    <SummaryPannel label="Model Providers" value={modelCount} />
+                    <SummaryPannel label="Git Providers" value={providerCount} />
+                    <SummaryPannel
+                        label="Repositories"
+                        value={repositoryCount}
+                        sublabel={repositoryCount > 0
+                            ? `${activeReviewCount} with PR review enabled`
+                            : undefined} />
+                </div>
+            </div>
     </div>
 </DefaultLayout>
