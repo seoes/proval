@@ -110,6 +110,8 @@ const LANGUAGE_LIST = [
         wasm: goWasm,
         tag: [
             goTag,
+            "(method_elem name: (field_identifier) @name) @definition.method",
+            "(field_declaration name: (field_identifier) @name) @definition.variable",
             "(source_file (const_declaration (const_spec name: (identifier) @name) @definition.variable))",
             "(source_file (var_declaration (var_spec name: (identifier) @name) @definition.variable))",
             "(source_file (var_declaration (var_spec_list (var_spec name: (identifier) @name) @definition.variable)))",
@@ -301,9 +303,11 @@ async function parseSource(path: string, content: string): Promise<ParsedFile | 
             seenSet.add(key);
             nameIndexSet.add(nameNode.startIndex);
             const body = node.childForFieldName("body");
+            // A Go method sits outside its type, so the receiver type qualifies it. `(s *Stack[T])` gives Stack.
+            const receiver = node.childForFieldName("receiver")?.text.match(/(\w+)(?:\[[^\]]*\])?\s*\)$/)?.[1];
             definitionList.push({
                 name: nameNode.text,
-                qualifiedName: nameNode.text,
+                qualifiedName: receiver ? `${receiver}.${nameNode.text}` : nameNode.text,
                 kind,
                 line: nameNode.startPosition.row + 1,
                 startIndex: node.startIndex,
