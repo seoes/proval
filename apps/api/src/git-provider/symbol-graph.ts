@@ -129,6 +129,12 @@ const LANGUAGE_LIST = [
         wasm: javaWasm,
         tag: [
             javaTag,
+            "(enum_declaration name: (identifier) @name) @definition.enum",
+            "(record_declaration name: (identifier) @name) @definition.class",
+            "(annotation_type_declaration name: (identifier) @name) @definition.interface",
+            "(annotation_type_element_declaration name: (identifier) @name) @definition.method",
+            "(constructor_declaration name: (identifier) @name) @definition.method",
+            "(enum_constant name: (identifier) @name) @definition.constant",
             "(field_declaration declarator: (variable_declarator name: (identifier) @name)) @definition.variable",
             "(constant_declaration declarator: (variable_declarator name: (identifier) @name)) @definition.variable",
         ].join("\n"),
