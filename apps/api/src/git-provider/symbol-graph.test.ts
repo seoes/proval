@@ -60,6 +60,9 @@ describe("SymbolGraph", () => {
                     "function createSession() { return 0; }",
                     "export const value = createSession();",
                 ].join("\n"),
+                "src/legacy/old.ts": "export function legacyHelper(a: number) {\n    return a;\n}",
+                "src/api/report.ts":
+                    'import { legacyHelper } from "../legacy/old";\nexport const report = legacyHelper(1);',
             });
             const headSha = await commit(dir, {
                 "src/auth/session.ts": [
@@ -75,6 +78,7 @@ describe("SymbolGraph", () => {
                     "    save() { return 3; }",
                     "}",
                 ].join("\n"),
+                "src/legacy/old.ts": null,
             });
 
             const workspace = new Workspace({} as GitProvider);
@@ -95,6 +99,7 @@ describe("SymbolGraph", () => {
                 SESSION_FLAG: "modified",
                 "Store.ttl": "modified",
                 "Store.save": "modified",
+                legacyHelper: "removed",
             });
 
             const result = (await symbolGraph.query("src/auth/session.ts", "createSession")) as {
@@ -118,6 +123,21 @@ describe("SymbolGraph", () => {
             expect(summary).toContain("toKey (function) signature changed at line 2");
             expect(summary).toContain("formatDate (function) removed");
             expect(summary).toContain("used outside this PR at 2 place(s), plus 1 uncertain match(es)");
+            // A deleted file is judged from its base content, so its importers still count.
+            expect(summary).toContain(
+                "legacyHelper (function) removed at line 1\n    used outside this PR at 2 place(s)",
+            );
+            expect(symbolGraph.referenceOf(["src/legacy/old.ts"])).toEqual([
+                {
+                    path: "src/api/report.ts",
+                    inPullRequest: false,
+                    usageList: [
+                        { line: 1, symbol: "legacyHelper", change: "removed", enclosing: null },
+                        { line: 2, symbol: "legacyHelper", change: "removed", enclosing: "report" },
+                    ],
+                    omittedUsageCount: 0,
+                },
+            ]);
 
             // The unrelated file defines its own createSession, so only the high confidence caller is a reference.
             expect(symbolGraph.referenceOf(["src/auth/session.ts"])).toEqual([
