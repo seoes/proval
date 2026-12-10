@@ -225,6 +225,7 @@ const CANDIDATE_FILE_LIMIT = 100;
 const SUMMARY_LINE_LIMIT = 40;
 const RESULT_USAGE_LIMIT = 20;
 const RESULT_SYMBOL_LIMIT = 20;
+const DEFINED_SYMBOL_LIMIT = 100;
 const REFERENCE_FILE_LIMIT = 30;
 const REFERENCE_USAGE_LIMIT = 5;
 const CHANGE_ORDER = ["signature", "removed", "modified", "added"] as const;
@@ -526,7 +527,7 @@ export class SymbolGraph {
                     : CHANGE_LABEL[symbol.change];
             lineList.push(`  ${symbol.qualifiedName} (${symbol.kind}) ${changeLabel} at line ${symbol.line}`);
             if (insidePathList.length > 0) lineList.push(`    used in this PR by ${insidePathList.join(", ")}`);
-            if (usageList === null) lineList.push("    name is too common to trace, use grep");
+            if (usageList === null) lineList.push("    name is too short or too common to trace, use grep");
             else if (outsideCount > 0 || lowCount > 0) {
                 lineList.push(
                     `    used outside this PR at ${outsideCount} place(s)${lowCount > 0 ? `, plus ${lowCount} uncertain match(es)` : ""}`,
@@ -575,7 +576,8 @@ export class SymbolGraph {
             if (!symbol) {
                 return {
                     path: normalizedPath,
-                    definedSymbolList: definedSymbolList.slice(0, 100),
+                    definedSymbolList: definedSymbolList.slice(0, DEFINED_SYMBOL_LIMIT),
+                    omittedCount: Math.max(0, definedSymbolList.length - DEFINED_SYMBOL_LIMIT),
                     message:
                         "This pull request changes no definition in this file. Call again with one of these symbols.",
                 };
@@ -592,7 +594,7 @@ export class SymbolGraph {
                 }));
             if (targetList.length === 0) {
                 return {
-                    error: `No definition named ${symbol} in ${normalizedPath}. Defined symbols: ${definedSymbolList.slice(0, 100).join(", ")}`,
+                    error: `No definition named ${symbol} in ${normalizedPath}. Defined symbols: ${definedSymbolList.slice(0, DEFINED_SYMBOL_LIMIT).join(", ")}${definedSymbolList.length > DEFINED_SYMBOL_LIMIT ? ` … and ${definedSymbolList.length - DEFINED_SYMBOL_LIMIT} more` : ""}`,
                 };
             }
         }
@@ -610,7 +612,9 @@ export class SymbolGraph {
                     inPullRequest: this.changedPathSet.has(usage.path),
                 })),
                 omittedCount: Math.max(0, (usageList?.length ?? 0) - RESULT_USAGE_LIMIT),
-                ...(usageList === null ? { note: "Name is too common to trace. Use grep with more context." } : {}),
+                ...(usageList === null
+                    ? { note: "Name is too short or too common to trace. Use grep with more context." }
+                    : {}),
             });
         }
         return { path: normalizedPath, symbolList: symbolResultList };
@@ -692,6 +696,20 @@ export class SymbolGraph {
             if (!definitionFile) throw new Error(`${symbol.path} is not parsed, but ${symbol.name} was found in it`);
             for (const path of pathSet) {
                 const file = await this.loadFile(path);
+                // A file too large to parse keeps its grep lines as uncertain matches, since comments and strings count there.
+                if (!file && !isGeneratedPath(path)) {
+                    for (const match of matchList) {
+                        if (match.path !== path) continue;
+                        usageList.push({
+                            path,
+                            line: match.line,
+                            text: match.text.trim().slice(0, 200),
+                            enclosing: null,
+                            confidence: "low",
+                        });
+                    }
+                    continue;
+                }
                 const occurrenceList = file?.identifierMap.get(symbol.name);
                 if (!file || !occurrenceList) continue;
                 const lineList = file.content.split("\n");

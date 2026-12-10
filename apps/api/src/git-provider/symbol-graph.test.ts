@@ -158,6 +158,7 @@ describe("SymbolGraph", () => {
                 "web/router.ts":
                     'import { listHandler } from "@app/routers/a/list.handler";\nexport const c = listHandler(1);',
                 "routers/c/cjs.js": "var listHandler = require('../a/list.handler').listHandler;\nlistHandler(1);",
+                "routers/d/huge.ts": `import { listHandler } from "../a/list.handler";\nlistHandler(1);\n${"// padding\n".repeat(60_000)}`,
                 "pkg/auth/session.go": "package auth\n\nfunc CreateSession(a int) int { return a }",
                 "pkg/auth/helper.go": "package auth\n\nfunc helper() int { return CreateSession(1) }",
                 "pkg/auth/disk.go":
@@ -226,10 +227,11 @@ describe("SymbolGraph", () => {
                 );
             };
             // A same named file in another directory is not the imported module, while an alias import is.
-            // A CommonJS binding of the import is not a definition of its own.
+            // A CommonJS binding of the import is not a definition of its own, and a file too large to parse stays uncertain.
             expect(await confidenceOf("routers/a/list.handler.ts", "listHandler")).toEqual({
                 "routers/b/_router.ts": "low",
                 "routers/c/cjs.js": "high",
+                "routers/d/huge.ts": "low",
                 "web/router.ts": "high",
             });
             // The same package shares scope, unless the caller has its own method of that name.
