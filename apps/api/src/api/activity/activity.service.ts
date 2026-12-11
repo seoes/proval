@@ -16,6 +16,7 @@ import db, {
     type SQL,
     type Activity,
 } from "@proval/db";
+import { isValidMaxRetries } from "@proval/types";
 import type {
     ActivityLogEntry,
     ActivityLogResponse,
@@ -34,13 +35,14 @@ import { runPullRequestReply, runPullRequestReview } from "../../agent/pull-requ
 import { runIssueReply, runIssueReplyOnOpen } from "../../agent/issue/index.js";
 import type { GitEmojiTarget } from "../../git-provider/types.js";
 import { Workspace } from "../../git-provider/workspace.js";
-import { logError } from "../../util/log.js";
+import { logAgent, logError } from "../../util/log.js";
 import { ModelProviderService } from "../model/model.service.js";
 import { RepositoryService } from "../repository/repository.service.js";
 import { runWithActivity } from "./activity.runner.js";
 import { activityQueue } from "./activity.queue.js";
 
 const RETRY_TYPES = ["pr_review", "pr_reply", "issue_open", "issue_reply"] as const;
+const AUTO_RETRY_DELAY_MS = [10_000, 30_000, 60_000] as const;
 
 const FINISHED_STATUSES = ["completed", "failed", "canceled"] as const;
 
@@ -795,22 +797,66 @@ export class ActivityService {
         activityQueue.drain();
     }
 
-    public async fail(id: number, errorMessage: string): Promise<void> {
-        const result = await db
-            .update(activityTable)
-            .set({
-                status: "failed",
-                errorMessage,
-                completedAt: new Date(),
-            })
-            .where(and(eq(activityTable.id, id), eq(activityTable.status, "started")))
-            .returning({ id: activityTable.id });
+    /** Returns whether repository retry policy owns the next attempt, including an exhausted budget. */
+    public async fail(id: number, errorMessage: string): Promise<boolean> {
+        let retryMessage = "";
+        const retryPolicyHandled = db.transaction((tx) => {
+            const failed = tx
+                .update(activityTable)
+                .set({ status: "failed", errorMessage, completedAt: new Date() })
+                .where(and(eq(activityTable.id, id), eq(activityTable.status, "started")))
+                .returning()
+                .get();
+            if (!failed) throw new Error("Activity not found");
+            if (failed.repositoryId == null) return false;
 
-        if (result.length === 0) {
-            throw new Error("Activity not found");
-        }
+            const repository = tx
+                .select({
+                    autoRetry: repositoryTable.autoRetry,
+                    maxRetries: repositoryTable.maxRetries,
+                    modelProviderId: repositoryTable.modelProviderId,
+                    modelName: repositoryTable.modelName,
+                    reasoningEffort: repositoryTable.reasoningEffort,
+                })
+                .from(repositoryTable)
+                .where(eq(repositoryTable.id, failed.repositoryId))
+                .get();
+            if (!repository?.autoRetry || !isValidMaxRetries(repository.maxRetries)) return false;
+            if (failed.retryCount >= repository.maxRetries || repository.modelProviderId == null) return true;
+
+            const delayMs = AUTO_RETRY_DELAY_MS[failed.retryCount];
+            const retryCount = failed.retryCount + 1;
+            const inserted = tx
+                .insert(activityTable)
+                .values({
+                    repositoryId: failed.repositoryId,
+                    repositoryPath: failed.repositoryPath,
+                    provider: failed.provider,
+                    modelProviderId: repository.modelProviderId,
+                    modelName: repository.modelName,
+                    reasoningEffort: repository.reasoningEffort,
+                    type: failed.type,
+                    targetIid: failed.targetIid,
+                    targetCommentId: failed.targetCommentId,
+                    targetInlineReviewId: failed.targetInlineReviewId,
+                    headSha: failed.headSha,
+                    status: "queued",
+                    logVersion: "1",
+                    retryCount,
+                    retryAt: new Date(Date.now() + delayMs),
+                })
+                .onConflictDoNothing()
+                .returning({ id: activityTable.id })
+                .get();
+            if (inserted) {
+                retryMessage = `Automatic retry ${retryCount} of ${repository.maxRetries} scheduled in ${delayMs / 1000}s.`;
+            }
+            return true;
+        });
+        if (retryMessage) logAgent(id, retryMessage, `Activity #${id}`);
         void this.removeEyesEmoji(id).catch((error) => logError("remove emoji failed", error));
         activityQueue.drain();
+        return retryPolicyHandled;
     }
 
     public async findInFlightPullRequestReviewList(
@@ -870,6 +916,15 @@ export class ActivityService {
         try {
             const repositoryService = new RepositoryService();
             const repository = await repositoryService.findById(activity.repositoryId);
+            if (
+                activity.retryCount > 0 &&
+                (!repository.autoRetry ||
+                    !isValidMaxRetries(repository.maxRetries) ||
+                    activity.retryCount > repository.maxRetries)
+            ) {
+                await this.cancel(id, "Automatic retry is disabled or its limit was reduced");
+                return;
+            }
             const modelProvider = await new ModelProviderService().findById(activity.modelProviderId);
             const gitProvider = await repositoryService.createGitProvider(activity.repositoryId);
             const workspace = new Workspace(gitProvider);
@@ -1023,7 +1078,8 @@ export class ActivityService {
 
         for (const activity of activityList) {
             try {
-                await this.fail(activity.id, message);
+                // Keep the legacy cooldown requeue only when repository retries are disabled.
+                if (await this.fail(activity.id, message)) continue;
             } catch (error) {
                 if (!(error instanceof Error) || error.message !== "Activity not found") throw error;
                 continue;
@@ -1047,6 +1103,7 @@ export class ActivityService {
                         headSha: activity.headSha,
                         logVersion: "1",
                         queuedAt: activity.queuedAt,
+                        retryCount: activity.retryCount,
                     })
                     .returning({ id: activityTable.id });
                 await this.addEyesEmoji(created.id);

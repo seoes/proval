@@ -144,6 +144,121 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             releaseReview = null;
         });
 
+        for (const type of ["pr_review", "pr_reply", "issue_open", "issue_reply"] as const) {
+            it(`schedules at most three automatic retries for ${type}`, async () => {
+                const { modelProvider, repository } = await insertProvider();
+                await db
+                    .update(repositoryTable)
+                    .set({ autoRetry: true, maxRetries: 3 })
+                    .where(eq(repositoryTable.id, repository.id));
+                const service = new ActivityService();
+                const input = {
+                    ...reviewInput(repository.id, modelProvider.id, 12, "head"),
+                    type,
+                    targetCommentId: 17,
+                    targetInlineReviewId: "discussion",
+                };
+                const [original] = await db
+                    .insert(activityTable)
+                    .values({
+                        ...input,
+                        provider: "gitlab",
+                        repositoryPath: "group/repo",
+                        status: "started",
+                    })
+                    .returning();
+                let id = original.id;
+                for (const [index, delay] of [10000, 30000, 60000].entries()) {
+                    const before = Date.now();
+                    await service.fail(id, "Unauthorized");
+                    await expect(service.fail(id, "Repeated failure")).rejects.toThrow("Activity not found");
+                    const failed = db.select().from(activityTable).where(eq(activityTable.id, id)).get();
+                    expect(failed?.logs?.map((entry) => entry.message)).toEqual([
+                        `Automatic retry ${index + 1} of 3 scheduled in ${delay / 1000} seconds.`,
+                    ]);
+                    const queued = await db.select().from(activityTable).where(eq(activityTable.status, "queued"));
+                    expect(queued).toHaveLength(1);
+                    const [retry] = queued;
+                    expect(retry).toMatchObject({ ...input, retryCount: index + 1 });
+                    expect(retry.retryAt!.getTime()).toBeGreaterThanOrEqual(before + delay);
+                    expect(retry.retryAt!.getTime()).toBeLessThanOrEqual(Date.now() + delay);
+                    id = retry.id;
+                    await db.update(activityTable).set({ status: "started" }).where(eq(activityTable.id, id));
+                }
+                await service.fail(id, "Another failure");
+                expect(db.select().from(activityTable).where(eq(activityTable.id, id)).get()?.logs).toEqual([]);
+                expect(await db.select().from(activityTable).where(eq(activityTable.status, "queued"))).toHaveLength(0);
+            });
+        }
+
+        it("treats an invalid stored maximum as disabled", async () => {
+            const { modelProvider, repository } = await insertProvider();
+            db.$client.run("PRAGMA ignore_check_constraints = ON");
+            try {
+                await db
+                    .update(repositoryTable)
+                    .set({ autoRetry: true, maxRetries: 4 })
+                    .where(eq(repositoryTable.id, repository.id));
+            } finally {
+                db.$client.run("PRAGMA ignore_check_constraints = OFF");
+            }
+            const [activity] = await db
+                .insert(activityTable)
+                .values({
+                    ...reviewInput(repository.id, modelProvider.id, 12, "head"),
+                    provider: "gitlab",
+                    repositoryPath: "group/repo",
+                    status: "started",
+                })
+                .returning();
+            await new ActivityService().fail(activity.id, "Network failure");
+            expect(await db.select().from(activityTable).where(eq(activityTable.status, "queued"))).toHaveLength(0);
+        });
+
+        it("wakes for a persisted retry without a second drain request", async () => {
+            const { modelProvider, repository } = await insertProvider();
+            await db.update(repositoryTable).set({ autoRetry: true }).where(eq(repositoryTable.id, repository.id));
+            const retryAt = new Date(Date.now() + 250);
+            const [activity] = await db
+                .insert(activityTable)
+                .values({
+                    ...reviewInput(repository.id, modelProvider.id, 12, "head"),
+                    provider: "gitlab",
+                    repositoryPath: "group/repo",
+                    type: "issue_open",
+                    status: "queued",
+                    retryAt,
+                    retryCount: 1,
+                })
+                .returning();
+            await drainSettled();
+            expect((await new ActivityService().findById(activity.id))?.status).toBe("queued");
+            await waitForStatus(activity.id, "completed", 3000);
+            expect(Date.now()).toBeGreaterThanOrEqual(retryAt.getTime());
+        });
+
+        it("cancels a queued retry when the repository turns automatic retries off", async () => {
+            const { modelProvider, repository } = await insertProvider();
+            await db.update(repositoryTable).set({ autoRetry: true }).where(eq(repositoryTable.id, repository.id));
+            runIssueReplyOnOpenMock.mockRejectedValueOnce(new Error("Invalid credentials"));
+            const id = await activityQueue.push({
+                ...reviewInput(repository.id, modelProvider.id, 42, "head"),
+                type: "issue_open",
+            });
+            activityQueue.drain();
+            await waitForStatus(id, "failed");
+            const [retry] = await db.select().from(activityTable).where(eq(activityTable.status, "queued"));
+            await db.update(repositoryTable).set({ autoRetry: false }).where(eq(repositoryTable.id, repository.id));
+            await db
+                .update(activityTable)
+                .set({ retryAt: new Date(0) })
+                .where(eq(activityTable.id, retry.id));
+            const calls = runIssueReplyOnOpenMock.mock.calls.length;
+            activityQueue.drain();
+            await waitForStatus(retry.id, "canceled");
+            expect(runIssueReplyOnOpenMock.mock.calls.length).toBe(calls);
+        });
+
         it("coalesces duplicate pr_review push into one queued row", async () => {
             const { modelProvider, repository } = await insertProvider();
             const firstId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 1, "sha-a"));

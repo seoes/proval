@@ -13,6 +13,7 @@
     import fetchApi from "$lib/utils";
     import { openAlert } from "$lib/store/modal";
     import { goto } from "$app/navigation";
+    import { isValidMaxRetries } from "@proval/types";
     import type {
         AccessResponse,
         AccessUpdateInput,
@@ -130,7 +131,7 @@
         if (!autoCreateEnabled) {
             return true;
         }
-        if (autoRetry && (maxRetryCount === undefined || !Number.isSafeInteger(maxRetryCount) || maxRetryCount < 1)) {
+        if (autoRetry && !isValidMaxRetries(maxRetryCount)) {
             return false;
         }
         const useSigningToken = item.provider === "gitlab" && webhookTokenType === "signing";
@@ -163,8 +164,8 @@
         selectedModelProviderId = item.defaultModelProviderId != null ? String(item.defaultModelProviderId) : "";
         modelName = item.defaultModelName ?? "";
         language = item.defaultLanguage ?? "English";
-        autoRetry = (item.defaultPrReviewMaxRetryCount ?? 0) > 0;
-        maxRetryCount = item.defaultPrReviewMaxRetryCount || 1;
+        autoRetry = item.defaultAutoRetry;
+        maxRetryCount = item.defaultMaxRetries;
         prEnabled = item.defaultPrEnabled ?? true;
         prMinAccessLevel = String(item.defaultPrMinAccessLevel ?? 0);
         prInlineReview = item.defaultPrInlineReview ?? true;
@@ -244,7 +245,8 @@
                 body.defaultModelProviderId = Number(selectedModelProviderId);
                 body.defaultModelName = modelName.trim();
                 body.defaultLanguage = language.trim();
-                body.defaultPrReviewMaxRetryCount = autoRetry ? maxRetryCount : 0;
+                body.defaultAutoRetry = autoRetry;
+                body.defaultMaxRetries = isValidMaxRetries(maxRetryCount) ? maxRetryCount : item.defaultMaxRetries;
                 body.defaultPrEnabled = prEnabled;
                 body.defaultPrMinAccessLevel = Number(prMinAccessLevel);
                 body.defaultPrInlineReview = prInlineReview;
@@ -432,17 +434,20 @@
                 <div class="flex items-center justify-between gap-2">
                     <div class="ml-1">
                         <FieldTitle>Auto retry</FieldTitle>
-                        <Description class="mb-0">Automatically retry failed pull request reviews</Description>
+                        <Description class="mb-0">Automatically retry failed agent tasks</Description>
                     </div>
                     <ToggleSwitch label="Auto retry" bind:checked={autoRetry} />
                 </div>
                 {#if autoRetry}
-                    <FormField label="Max retry times" description="Number of additional attempts after the first failure">
+                    <FormField
+                        label="Max retry times"
+                        description="Number of additional attempts after the first failure (1 to 3)">
                         {#snippet children({ id })}
                             <input
                                 {id}
                                 type="number"
                                 min="1"
+                                max="3"
                                 step="1"
                                 required
                                 bind:value={maxRetryCount}

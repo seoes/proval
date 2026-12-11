@@ -1,4 +1,5 @@
 import db, { gitProviderAccessTable, repositoryTable, count, eq, getTableColumns, type Access } from "@proval/db";
+import { isValidMaxRetries } from "@proval/types";
 import type { AccessProvider, AccessResponse, AccessUpdateInput } from "@proval/types";
 import { decrypt, encrypt } from "../../util/encrypt.js";
 import {
@@ -136,6 +137,12 @@ export class GitLabAccessService {
 
     public async updateById(id: number, input: AccessUpdateInput & { accessToken?: string }): Promise<AccessResponse> {
         const existing = await this.findByIdRaw(id);
+        if (input.defaultAutoRetry !== undefined && typeof input.defaultAutoRetry !== "boolean") {
+            throw new Error("A boolean is required for defaultAutoRetry");
+        }
+        if (input.defaultMaxRetries !== undefined && !isValidMaxRetries(input.defaultMaxRetries)) {
+            throw new Error("An integer from 1 to 3 is required for defaultMaxRetries");
+        }
         const name = input.name?.trim();
         const baseUrl = input.baseUrl?.trim();
         if (!name) {
@@ -166,7 +173,11 @@ export class GitLabAccessService {
                     .filter((key) => key.startsWith("default"))
                     .map((key) => [key, null]),
             );
-            Object.assign(patch, { autoCreateEnabled: false, ...clearedDefaultConfigPatch });
+            Object.assign(patch, clearedDefaultConfigPatch, {
+                autoCreateEnabled: false,
+                defaultAutoRetry: false,
+                defaultMaxRetries: 1,
+            });
         } else {
             const secretInput = normalizeWebhookSecret(input.defaultWebhookSecret);
             const existingSecret = existing.defaultWebhookSecret ? decrypt(existing.defaultWebhookSecret).trim() : "";
@@ -191,6 +202,7 @@ export class GitLabAccessService {
                 ) {
                     continue;
                 }
+                if ((key === "defaultAutoRetry" || key === "defaultMaxRetries") && input[key] === undefined) continue;
                 const value = input[key as keyof typeof input];
                 if (isAccessAutoCreateDefaultConfigValueMissing(value)) {
                     throw new Error(`${key} is required when auto create is enabled`);

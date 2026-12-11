@@ -3,7 +3,7 @@
     import InputCombobox from "../atom/InputCombobox.svelte";
     import { repositoryLanguageList } from "$lib/repositoryLanguageList";
     import fetchApi from "$lib/utils";
-    import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
+    import { isValidMaxRetries, USER_PROMPT_MAX_LENGTH } from "@proval/types";
     import type {
         ModelProviderModelListResponse,
         ModelProviderResponse,
@@ -37,7 +37,8 @@
 
         description: string | null;
         language: string | null;
-        prReviewMaxRetryCount?: number;
+        autoRetry?: boolean;
+        maxRetries?: number;
         prEnabled: boolean;
         prMinAccessLevel: number;
         prInlineReview: boolean;
@@ -178,8 +179,8 @@
 
     let description = $state<string>(config.description ?? "");
     let language = $state<string>(config.language ?? "English");
-    let autoRetry = $state((config.prReviewMaxRetryCount ?? 0) > 0);
-    let maxRetryCount = $state<number | undefined>(config.prReviewMaxRetryCount || 1);
+    let autoRetry = $state(config.autoRetry ?? false);
+    let maxRetryCount = $state<number | undefined>(config.maxRetries ?? 1);
 
     // Pull Request Configuration
     let prEnabled = $state<boolean>(config.prEnabled);
@@ -366,13 +367,8 @@
             await openAlert("Repository is required");
             return;
         }
-        const prReviewMaxRetryCount = autoRetry ? maxRetryCount : 0;
-        if (
-            prReviewMaxRetryCount === undefined ||
-            !Number.isSafeInteger(prReviewMaxRetryCount) ||
-            (autoRetry && prReviewMaxRetryCount < 1)
-        ) {
-            await openAlert("Enter a positive whole number for Max retry times");
+        if (autoRetry && !isValidMaxRetries(maxRetryCount)) {
+            await openAlert("Enter 1, 2 or 3 for Max retry times");
             return;
         }
 
@@ -395,7 +391,8 @@
             description: description.trim() || null,
             provider: provider.type,
             language,
-            prReviewMaxRetryCount,
+            autoRetry,
+            maxRetries: isValidMaxRetries(maxRetryCount) ? maxRetryCount : (config.maxRetries ?? 1),
             modelProviderId: Number(selectedModelProviderId),
             modelName: modelName.trim(),
             reasoningEffort: reasoningEffort === "" ? null : reasoningEffort,
@@ -634,17 +631,20 @@
         <div class="flex items-center justify-between gap-2">
             <div class="ml-1">
                 <FieldTitle>Auto retry</FieldTitle>
-                <Description class="mb-0">Automatically retry failed pull request reviews</Description>
+                <Description class="mb-0">Automatically retry failed agent tasks</Description>
             </div>
             <ToggleSwitch label="Auto retry" bind:checked={autoRetry} />
         </div>
         {#if autoRetry}
-            <FormField label="Max retry times" description="Number of additional attempts after the first failure">
+            <FormField
+                label="Max retry times"
+                description="Number of additional attempts after the first failure (1 to 3)">
                 {#snippet children({ id })}
                     <input
                         {id}
                         type="number"
                         min="1"
+                        max="3"
                         step="1"
                         required
                         bind:value={maxRetryCount}

@@ -118,6 +118,8 @@ export const accessList: AccessResponse[] = [
         defaultPrMinAccessLevel: null,
         defaultPrInlineReview: null,
         defaultPrReviewOnPush: null,
+        defaultAutoRetry: false,
+        defaultMaxRetries: 1,
         defaultPrReviewOnTrigger: null,
         defaultPrReviewOnClose: null,
         defaultPrIgnoreDraft: null,
@@ -176,6 +178,8 @@ export const repositoryList: RepositoryResponse[] = [
         prReviewOnTrigger: true,
         prReviewOnClose: "continue",
         prIgnoreDraft: true,
+        autoRetry: false,
+        maxRetries: 1,
         prTriageEnabled: false,
         prAllowedTargetBranchList: [],
         userPrompt: null,
@@ -211,6 +215,8 @@ export const repositoryList: RepositoryResponse[] = [
         prReviewOnTrigger: true,
         prReviewOnClose: "continue",
         prIgnoreDraft: true,
+        autoRetry: false,
+        maxRetries: 1,
         prTriageEnabled: false,
         prAllowedTargetBranchList: [],
         userPrompt: null,
@@ -246,6 +252,8 @@ export const repositoryList: RepositoryResponse[] = [
         prReviewOnTrigger: true,
         prReviewOnClose: "continue",
         prIgnoreDraft: false,
+        autoRetry: false,
+        maxRetries: 1,
         prTriageEnabled: false,
         prAllowedTargetBranchList: [],
         userPrompt: null,
@@ -356,13 +364,18 @@ function pickType(rng: () => number): ActivityResponse["type"] {
     return "issue_open";
 }
 
-type DemoActivity = Omit<ActivityResponse, "targetCommentId" | "targetInlineReviewId" | "reasoningEffort" | "queuedAt">;
+type DemoActivity = Omit<
+    ActivityResponse,
+    "targetCommentId" | "targetInlineReviewId" | "reasoningEffort" | "queuedAt" | "retryAt" | "retryCount"
+>;
 
 function withReplyTarget(activity: DemoActivity): ActivityResponse {
     const isReply = activity.type === "pr_reply" || activity.type === "issue_reply";
     return {
         ...activity,
         queuedAt: activity.createdAt,
+        retryCount: 0,
+        retryAt: null,
         reasoningEffort: null,
         targetCommentId: isReply ? 700000000 + activity.id : null,
         targetInlineReviewId:
