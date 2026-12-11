@@ -177,7 +177,14 @@
                                 {/if}
                             </p>
                         </div>
-                        <Button secondary size="sm" disabled={isBusy} onclick={() => onRevoke(token)}>Revoke</Button>
+                        <Button
+                            secondary
+                            size="sm"
+                            class="border-0 bg-muted hover:bg-neutral-200 dark:hover:bg-neutral-600"
+                            disabled={isBusy}
+                            onclick={() => onRevoke(token)}>
+                            Revoke
+                        </Button>
                     </li>
                 {/each}
             </ul>

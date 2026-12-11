@@ -163,22 +163,18 @@
 <Card title="GitHub" shadow>
     {#if app}
         <div class="space-y-5">
-            <div class="flex items-start justify-between gap-3">
-                <div class="flex min-w-0 items-center gap-3">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex min-w-0 items-center gap-2">
                     <GitProviderIcon provider="github" boxed />
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2">
-                            <p class="truncate font-medium text-foreground">{app.slug}</p>
-                            <span
-                                class="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-secondary-foreground uppercase">
-                                github
-                            </span>
-                        </div>
-                        <p class="truncate text-sm text-muted-foreground">App ID: {app.appId}</p>
+                    <div class="ml-1.5 min-w-0">
+                        <p class="truncate text-sm font-medium text-foreground">{app.slug}</p>
+                        <p class="truncate text-xs text-muted-foreground">App ID: {app.appId}</p>
                     </div>
                 </div>
                 <button
-                    class="rounded p-1.5 text-muted-foreground transition-colors hover:bg-destructive-muted hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50"
+                    type="button"
+                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive-muted hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50"
+                    aria-label="Delete GitHub App"
                     onclick={deleteApp}
                     disabled={isDeletingApp}>
                     <TrashIcon class="size-4" />
@@ -186,16 +182,16 @@
             </div>
 
             <div>
-                <h4 class="mb-3 text-sm font-medium text-foreground">Connected Accounts</h4>
+                <h4 class="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Connected Accounts</h4>
                 {#if installationList.length > 0}
-                    <div class="space-y-2">
+                    <div class="-mx-3 space-y-1">
                         {#each installationList as installation (installation.id)}
                             <GitHubInstallationItem
                                 {installation}
                                 onDelete={() => deleteInstallation(installation.id)} />
                         {/each}
                     </div>
-                    <div class="mt-8 flex items-center justify-center">
+                    <div class="mt-3 flex items-center justify-center">
                         <Button text onclick={getInstallUrl} disabled={isAddingInstallation}>
                             {isAddingInstallation ? "Opening..." : "Connect GitHub account"}
                         </Button>

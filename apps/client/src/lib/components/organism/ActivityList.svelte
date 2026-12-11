@@ -34,7 +34,7 @@
             {/if}
         </div>
     {:else}
-        <div class="space-y-0.5 surface">
+        <div class="space-y-1 surface">
             {#each activityList as activity (activity.id)}
                 {@const status = activityStatusBadge(activity.status)}
                 {@const target = activityTargetLabel(activity.type, activity.targetIid)}
@@ -48,7 +48,7 @@
                             <span class="font-normal {isFailed ? 'text-destructive' : 'text-muted-foreground'}">
                                 {#if showRepository}· {target}{/if}
                                 · {activityTypeLabel(activity.type)}{#if activity.headSha}
-                                    · <span class="font-mono">{activity.headSha.slice(0, 7)}</span>{/if}
+                                    · {activity.headSha.slice(0, 7)}{/if}
                             </span>
                         </p>
                         {#if (isFailed || isCanceled) && activity.errorMessage}
@@ -75,7 +75,7 @@
                     provider={activity.provider}
                     class="rounded-lg border-b-0 {isFailed
                         ? 'bg-destructive-muted/60 hover:bg-destructive-muted'
-                        : 'bg-transparent hover:bg-muted'}"
+                        : 'bg-muted/50 hover:bg-muted'}"
                     {header}
                     {badge} />
             {/each}

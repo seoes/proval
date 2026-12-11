@@ -3,10 +3,10 @@
     import Modal from "$lib/components/atom/Modal.svelte";
     import { KeyIcon, OpenAiLogoIcon, PlusIcon } from "phosphor-svelte";
     import Badge from "$lib/components/atom/Badge.svelte";
+    import ResourceCard from "$lib/components/molecule/ResourceCard.svelte";
     import { truncateUrl } from "$lib/utils/label";
     import { openAlert, openConfirm } from "$lib/store/modal";
     import fetchApi from "$lib/utils";
-    import { formatLocalDateTime } from "$lib/utils/date.js";
     import type { ModelProviderResponse } from "@proval/types";
     import type { PageProps } from "./$types";
     import DefaultLayout from "$lib/components/layout/DefaultLayout.svelte";
@@ -60,11 +60,6 @@
 {/snippet}
 
 {#snippet providerBadgeList(modelProvider: ModelProviderResponse)}
-    {@const earlyLimitList = [
-        ["5h", modelProvider.earlyLimitFiveHourPercent],
-        ["Week", modelProvider.earlyLimitWeeklyPercent],
-        ["Month", modelProvider.earlyLimitMonthlyPercent],
-    ].filter(([, percent]) => percent !== null)}
     <Badge variant="primary">
         {modelProvider.authMethod === "xai_oauth"
             ? "xAI OAuth"
@@ -82,10 +77,17 @@
     {#if modelProvider.rateLimitResetAt}
         <Badge variant="danger">Rate limited</Badge>
     {/if}
-    {#if earlyLimitList.length}
-        <Badge variant="neutral">
-            Early stop {earlyLimitList.map(([label, percent]) => `${label} ${percent}%`).join(" · ")}
-        </Badge>
+    {#if modelProvider.requestConcurrency !== null}
+        <Badge variant="warning">Max Request {modelProvider.requestConcurrency}</Badge>
+    {/if}
+    {#if modelProvider.activityConcurrency !== null}
+        <Badge variant="warning">Max Activity {modelProvider.activityConcurrency}</Badge>
+    {/if}
+    {#if modelProvider.reviewUnitCap !== null}
+        <Badge variant="warning">Max Review Unit {modelProvider.reviewUnitCap}</Badge>
+    {/if}
+    {#if modelProvider.earlyLimitFiveHourPercent !== null || modelProvider.earlyLimitWeeklyPercent !== null || modelProvider.earlyLimitMonthlyPercent !== null}
+        <Badge variant="neutral">Early Limit</Badge>
     {/if}
 {/snippet}
 
@@ -109,31 +111,28 @@
             </Button>
         </div>
     {:else}
-        <div class="space-y-6">
-            <div class="space-y-0.5 surface">
-                {#each modelProviderList as modelProvider (modelProvider.id)}
-                    <div
-                        class="relative flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors {modelProvider.rateLimitResetAt
-                            ? 'bg-destructive-muted/60 hover:bg-destructive-muted'
-                            : 'hover:bg-muted'}">
-                        <div
-                            class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-                            {@render providerIcon(modelProvider, "size-5")}
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <a
-                                href="/model-provider/{modelProvider.id}"
-                                class="block truncate text-sm font-medium text-foreground after:absolute after:inset-0">
-                                {modelProvider.label}
-                            </a>
-                            <p
-                                class="truncate font-mono text-[11px] text-muted-foreground"
-                                title={modelProvider.baseUrl}>
-                                {truncateUrl(modelProvider.baseUrl)}
-                            </p>
-                        </div>
-                        <div class="hidden shrink-0 flex-wrap justify-end gap-1.5 sm:flex">
-                            {@render providerBadgeList(modelProvider)}
+        <div class="space-y-1 surface">
+            {#each modelProviderList as modelProvider (modelProvider.id)}
+                {#snippet header()}
+                    <div class="flex items-center justify-between gap-3">
+                        <div class="flex min-w-0 items-center gap-2">
+                            <div
+                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+                                {@render providerIcon(modelProvider, "size-5")}
+                            </div>
+                            <div class="ml-1.5 flex min-w-0 flex-col gap-0.5">
+                                <!-- Link covers the whole card so the Reset button can stay outside the anchor -->
+                                <a
+                                    href="/model-provider/{modelProvider.id}"
+                                    class="truncate text-sm font-medium text-foreground after:absolute after:inset-0">
+                                    {modelProvider.label}
+                                </a>
+                                <p
+                                    class="truncate text-xs text-muted-foreground"
+                                    title={modelProvider.baseUrl}>
+                                    {truncateUrl(modelProvider.baseUrl)}
+                                </p>
+                            </div>
                         </div>
                         {#if modelProvider.rateLimitResetAt}
                             <div class="relative z-10 shrink-0">
@@ -143,54 +142,18 @@
                             </div>
                         {/if}
                     </div>
-                {/each}
-            </div>
-
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {#each modelProviderList as modelProvider (modelProvider.id)}
-                    {@const limited = modelProvider.rateLimitResetAt !== null}
-                    <div class="relative">
-                        <a
-                            href="/model-provider/{modelProvider.id}"
-                            class="flex aspect-[8/5] flex-col rounded-2xl p-5 text-card-foreground elevated transition-transform hover:-translate-y-0.5 {limited
-                                ? 'bg-destructive-muted'
-                                : 'bg-card'}">
-                            <div class="flex size-11 items-center justify-center rounded-xl bg-muted text-foreground">
-                                {@render providerIcon(modelProvider, "size-6")}
-                            </div>
-
-                            <div class="mt-auto min-w-0 pt-4">
-                                <p class="truncate text-base font-semibold tracking-tight text-foreground">
-                                    {modelProvider.label}
-                                </p>
-                                <p
-                                    class="mt-1 truncate font-mono text-[11px] text-muted-foreground"
-                                    title={modelProvider.baseUrl}>
-                                    {truncateUrl(modelProvider.baseUrl)}
-                                </p>
-                                <div class="mt-3 flex flex-wrap gap-1.5">
-                                    {@render providerBadgeList(modelProvider)}
-                                </div>
-                            </div>
-
-                            {#if modelProvider.rateLimitResetAt}
-                                <p class="mt-3 line-clamp-3 text-xs text-destructive">
-                                    {modelProvider.rateLimitDescription ?? "Quota is exhausted"}. Resets at {formatLocalDateTime(
-                                        new Date(modelProvider.rateLimitResetAt),
-                                    )}
-                                </p>
-                            {/if}
-                        </a>
-                        {#if limited}
-                            <div class="absolute top-4 right-4 z-10">
-                                <Button size="sm" secondary onclick={() => onResetRateLimit(modelProvider)}>
-                                    Reset
-                                </Button>
-                            </div>
-                        {/if}
-                    </div>
-                {/each}
-            </div>
+                {/snippet}
+                {#snippet badge()}
+                    {@render providerBadgeList(modelProvider)}
+                {/snippet}
+                <ResourceCard
+                    embedded
+                    class="relative rounded-lg border-b-0 {modelProvider.rateLimitResetAt
+                        ? 'bg-destructive-muted/60 hover:bg-destructive-muted'
+                        : 'bg-transparent hover:bg-muted'}"
+                    {header}
+                    {badge} />
+            {/each}
         </div>
     {/if}
 </DefaultLayout>

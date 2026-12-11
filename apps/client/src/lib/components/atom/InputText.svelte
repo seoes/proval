@@ -46,7 +46,7 @@
     {required}
     {disabled}
     class={twMerge(
-        "h-10 w-full rounded-lg border border-input bg-input-background px-4 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        "h-10 w-full rounded-lg bg-input-background px-4 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         disabled ? "cursor-not-allowed opacity-60" : "",
         className,
     )}

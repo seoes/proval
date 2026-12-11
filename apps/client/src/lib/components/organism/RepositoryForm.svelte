@@ -270,7 +270,7 @@
     });
 
     const selectClass =
-        "h-10 w-full rounded-lg border border-input bg-input-background px-4 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50";
+        "h-10 w-full rounded-lg bg-input-background px-4 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50";
 
     const sectionTitleClass = "ml-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase";
 
@@ -626,7 +626,7 @@
                     maxlength={USER_PROMPT_MAX_LENGTH}
                     placeholder="Ignore the lack of test coverage."
                     rows={4}
-                    class="w-full resize-y rounded-lg border border-input bg-input-background px-4 py-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                    class="w-full resize-y rounded-lg bg-input-background px-4 py-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 </textarea>
                 <p class="mt-1 text-right text-xs text-muted-foreground">
                     {userPromptLength}/{USER_PROMPT_MAX_LENGTH}

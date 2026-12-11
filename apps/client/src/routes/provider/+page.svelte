@@ -175,7 +175,7 @@
         <Card title="GitLab" shadow>
             <div class="space-y-4">
                 {#if gitlabList.length > 0}
-                    <div class="space-y-2">
+                    <div class="-mx-3 space-y-1">
                         {#each gitlabList as item (item.id)}
                             <AccessItem
                                 {item}
@@ -199,7 +199,7 @@
                 {/if}
 
                 {#if gitlabList.length > 0}
-                    <div class="mt-8 flex items-center justify-center">
+                    <div class="mt-3 flex items-center justify-center">
                         <Button text onclick={() => openAddModal("gitlab")}>Add GitLab connection</Button>
                     </div>
                 {/if}
@@ -209,7 +209,7 @@
         <Card title="Forgejo" shadow>
             <div class="space-y-4">
                 {#if forgejoList.length > 0}
-                    <div class="space-y-2">
+                    <div class="-mx-3 space-y-1">
                         {#each forgejoList as item (item.id)}
                             <AccessItem
                                 {item}
@@ -233,7 +233,7 @@
                 {/if}
 
                 {#if forgejoList.length > 0}
-                    <div class="mt-8 flex items-center justify-center">
+                    <div class="mt-3 flex items-center justify-center">
                         <Button text onclick={() => openAddModal("forgejo")}>Add Forgejo connection</Button>
                     </div>
                 {/if}

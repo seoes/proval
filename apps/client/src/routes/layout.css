@@ -24,7 +24,7 @@
     --border: var(--color-neutral-200);
     --border-strong: var(--color-neutral-300);
     --input: var(--border);
-    --input-background: var(--color-neutral-50);
+    --input-background: var(--color-neutral-100);
     --ring: var(--primary);
     --overlay: var(--color-black);
     --switch-thumb: var(--color-white);

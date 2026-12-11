@@ -206,7 +206,11 @@
                         <p class="text-sm text-foreground">{data.auth.user.email}</p>
                         <p class="mt-1 text-xs text-muted-foreground capitalize">{data.auth.user.role}</p>
                     </div>
-                    <Button secondary disabled={isLoggingOut} onclick={onLogout}>
+                    <Button
+                        secondary
+                        class="border-0 bg-muted hover:bg-neutral-200 dark:hover:bg-neutral-600"
+                        disabled={isLoggingOut}
+                        onclick={onLogout}>
                         {isLoggingOut ? "Signing out…" : "Sign out"}
                     </Button>
                 </div>
