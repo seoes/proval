@@ -172,9 +172,20 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
                     const before = Date.now();
                     await service.fail(id, "Unauthorized");
                     await expect(service.fail(id, "Repeated failure")).rejects.toThrow("Activity not found");
-                    const failed = db.select().from(activityTable).where(eq(activityTable.id, id)).get();
-                    expect(failed?.logs?.map((entry) => entry.message)).toEqual([
-                        `Automatic retry ${index + 1} of 3 scheduled in ${delay / 1000} seconds.`,
+                    const readLog = () =>
+                        db
+                            .select({ logs: activityTable.logs })
+                            .from(activityTable)
+                            .where(eq(activityTable.id, id))
+                            .get()?.logs;
+                    const deadline = Date.now() + 1000;
+                    let log = readLog();
+                    while (!log?.length && Date.now() < deadline) {
+                        await Bun.sleep(10);
+                        log = readLog();
+                    }
+                    expect(log?.map((entry) => entry.message)).toEqual([
+                        `Automatic retry ${index + 1} of 3 scheduled in ${delay / 1000}s.`,
                     ]);
                     const queued = await db.select().from(activityTable).where(eq(activityTable.status, "queued"));
                     expect(queued).toHaveLength(1);
