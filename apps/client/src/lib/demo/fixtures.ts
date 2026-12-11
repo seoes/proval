@@ -806,10 +806,22 @@ function buildTokenSeries(
 ): TokenSeriesPoint[] {
     const bucketStarts = buildBucketStarts(since, bucket, now);
     const rowLowerBound = bucketStarts[0] ?? since;
-    type BucketTotals = { inputToken: number; outputToken: number; cachedInputToken: number };
+    type BucketTotals = {
+        inputToken: number;
+        outputToken: number;
+        cachedInputToken: number;
+        byModel: Record<string, number>;
+        byRepository: Record<string, number>;
+    };
     const totals = new Map<number, BucketTotals>();
     for (const start of bucketStarts) {
-        totals.set(start.getTime(), { inputToken: 0, outputToken: 0, cachedInputToken: 0 });
+        totals.set(start.getTime(), {
+            inputToken: 0,
+            outputToken: 0,
+            cachedInputToken: 0,
+            byModel: {},
+            byRepository: {},
+        });
     }
 
     for (const activity of activities) {
@@ -825,17 +837,18 @@ function buildTokenSeries(
         bucketTotals.inputToken += activity.inputToken ?? 0;
         bucketTotals.outputToken += activity.outputToken ?? 0;
         bucketTotals.cachedInputToken += activity.cachedInputToken ?? 0;
+        const tokens = (activity.inputToken ?? 0) + (activity.outputToken ?? 0);
+        bucketTotals.byModel[activity.modelName] = (bucketTotals.byModel[activity.modelName] ?? 0) + tokens;
+        bucketTotals.byRepository[activity.repositoryPath] =
+            (bucketTotals.byRepository[activity.repositoryPath] ?? 0) + tokens;
     }
 
     return bucketStarts.map((start) => {
-        const bucketTotals = totals.get(start.getTime()) ?? { inputToken: 0, outputToken: 0, cachedInputToken: 0 };
-        const tokens = bucketTotals.inputToken + bucketTotals.outputToken;
+        const bucketTotals = totals.get(start.getTime())!;
         return {
             bucketStart: start.toISOString(),
-            tokens,
-            inputToken: bucketTotals.inputToken,
-            outputToken: bucketTotals.outputToken,
-            cachedInputToken: bucketTotals.cachedInputToken,
+            tokens: bucketTotals.inputToken + bucketTotals.outputToken,
+            ...bucketTotals,
         };
     });
 }

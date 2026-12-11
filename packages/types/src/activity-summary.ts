@@ -16,6 +16,8 @@ export type TokenSeriesPoint = {
     inputToken: number;
     outputToken: number;
     cachedInputToken: number;
+    byModel: Record<string, number>;
+    byRepository: Record<string, number>;
 };
 
 export type TokenBreakdownItem = {

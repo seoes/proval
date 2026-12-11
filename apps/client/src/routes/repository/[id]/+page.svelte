@@ -231,7 +231,7 @@
         </div>
 
         <div class="space-y-3">
-            <TokenUsagePanel series={tokenSeries} range={selectedRange} byModel={tokensByModel} byRepository={[]} />
+            <TokenUsagePanel series={tokenSeries} range={selectedRange} byModel={tokensByModel} />
             <MetricPanel class="lg:grid-cols-5" itemList={statsItemList} />
         </div>
 

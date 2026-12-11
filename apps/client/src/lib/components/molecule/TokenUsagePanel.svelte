@@ -5,10 +5,11 @@
         series: TokenSeriesPoint[];
         range: DashboardRange;
         byModel?: TokenBreakdownItem[];
+        /** Omit to hide the repository section, as on a single repository page. */
         byRepository?: TokenBreakdownItem[];
     }
 
-    const { series, range, byModel = [], byRepository = [] }: Props = $props();
+    const { series, range, byModel = [], byRepository }: Props = $props();
 
     const WIDTH = 720;
     const HEIGHT = 256;
@@ -19,16 +20,18 @@
     const COLOR_INPUT = "var(--chart-1)";
     const COLOR_OUTPUT = "var(--chart-2)";
     const COLOR_CACHE = "var(--chart-3)";
-
-    const RANGE_SUBTITLE: Record<DashboardRange, string> = {
-        "24h": "last 24 hours",
-        "7d": "last 7 days",
-        "30d": "last 30 days",
-        mtd: "month to date",
-        year: "year to date",
-    };
+    const SERIES_COLOR_LIST = ["var(--series-1)", "var(--series-2)", "var(--series-3)"];
+    const OTHER_KEY = "\u0000other";
 
     type SegmentKey = "input" | "output" | "cache";
+    type ChartMode = "type" | "model" | "repository";
+    type Group = {
+        key: string;
+        label: string;
+        color: string;
+        tokens: number;
+        value: (point: TokenSeriesPoint) => number;
+    };
 
     const SEGMENT_META: { key: SegmentKey; label: string; color: string }[] = [
         { key: "input", label: "Input Tokens", color: COLOR_INPUT },
@@ -60,10 +63,6 @@
         return point.cachedInputToken;
     }
 
-    function stackHeight(point: Pick<TokenSeriesPoint, "inputToken" | "outputToken" | "cachedInputToken">): number {
-        return segmentValue(point, "input") + segmentValue(point, "output") + segmentValue(point, "cache");
-    }
-
     const labeledSeries = $derived(
         series.map((point) => ({
             ...point,
@@ -73,25 +72,57 @@
 
     const totalTokens = $derived(labeledSeries.reduce((sum, point) => sum + point.tokens, 0));
 
-    const periodSegments = $derived.by(() => {
-        let input = 0;
-        let output = 0;
-        let cache = 0;
-        for (const point of labeledSeries) {
-            input += segmentValue(point, "input");
-            output += segmentValue(point, "output");
-            cache += segmentValue(point, "cache");
+    let mode = $state<ChartMode>("type");
+
+    const typeGroupList = $derived(
+        SEGMENT_META.map(
+            (meta): Group => ({
+                ...meta,
+                tokens: labeledSeries.reduce((sum, point) => sum + segmentValue(point, meta.key), 0),
+                value: (point) => segmentValue(point, meta.key),
+            }),
+        ),
+    );
+
+    function breakdownGroupList(itemList: TokenBreakdownItem[], field: "byModel" | "byRepository"): Group[] {
+        const top = itemList.slice(0, SERIES_COLOR_LIST.length);
+        const groupList: Group[] = top.map((item, index) => ({
+            key: item.label,
+            label: item.label,
+            color: SERIES_COLOR_LIST[index],
+            tokens: item.tokens,
+            value: (point) => point[field][item.label] ?? 0,
+        }));
+        const otherTokens = totalTokens - top.reduce((sum, item) => sum + item.tokens, 0);
+        if (otherTokens > 0) {
+            groupList.push({
+                key: OTHER_KEY,
+                label: "Other",
+                color: "var(--series-other)",
+                tokens: otherTokens,
+                value: (point) => point.tokens - top.reduce((sum, item) => sum + (point[field][item.label] ?? 0), 0),
+            });
         }
-        const segmentSum = input + output + cache;
-        return { input, output, cache, segmentSum };
-    });
+        return groupList;
+    }
+
+    const modelGroupList = $derived(breakdownGroupList(byModel, "byModel"));
+    const repositoryGroupList = $derived(breakdownGroupList(byRepository ?? [], "byRepository"));
+    const activeGroupList = $derived(
+        mode === "model" ? modelGroupList : mode === "repository" ? repositoryGroupList : typeGroupList,
+    );
 
     function segmentPercent(value: number, segmentSum: number): string {
         if (segmentSum <= 0) return "0%";
         return `${Math.round((value / segmentSum) * 100)}%`;
     }
 
-    const maxStack = $derived(Math.max(...labeledSeries.map(stackHeight), 1));
+    const maxStack = $derived(
+        Math.max(
+            ...labeledSeries.map((point) => activeGroupList.reduce((sum, group) => sum + group.value(point), 0)),
+            1,
+        ),
+    );
 
     const yTicks = $derived.by(() => {
         const max = maxStack;
@@ -116,7 +147,9 @@
     }
 
     type BarSegment = {
-        key: SegmentKey;
+        key: string;
+        label: string;
+        value: number;
         y: number;
         height: number;
         color: string;
@@ -129,11 +162,7 @@
         width: number;
         centerX: number;
         segments: BarSegment[];
-        total: number;
         label: string;
-        inputToken: number;
-        outputToken: number;
-        cachedInputToken: number;
         tokens: number;
     };
 
@@ -146,11 +175,9 @@
         return labeledSeries.map((point, index) => {
             const x = index * slotW + (slotW - barW) / 2;
             const centerX = x + barW / 2;
-            const segmentsRaw: { key: SegmentKey; value: number; color: string }[] = [
-                { key: "input", value: segmentValue(point, "input"), color: COLOR_INPUT },
-                { key: "output", value: segmentValue(point, "output"), color: COLOR_OUTPUT },
-                { key: "cache", value: segmentValue(point, "cache"), color: COLOR_CACHE },
-            ].filter((seg): seg is { key: SegmentKey; value: number; color: string } => seg.value > 0);
+            const segmentsRaw = activeGroupList
+                .map((group) => ({ key: group.key, label: group.label, value: group.value(point), color: group.color }))
+                .filter((seg) => seg.value > 0);
 
             let cursorY = baselineY;
             const segments: BarSegment[] = [];
@@ -160,6 +187,8 @@
                 const y = cursorY - height;
                 segments.push({
                     key: seg.key,
+                    label: seg.label,
+                    value: seg.value,
                     y,
                     height,
                     color: seg.color,
@@ -174,11 +203,7 @@
                 width: barW,
                 centerX,
                 segments,
-                total: stackHeight(point),
                 label: point.label,
-                inputToken: point.inputToken,
-                outputToken: point.outputToken,
-                cachedInputToken: point.cachedInputToken,
                 tokens: point.tokens,
             };
         });
@@ -269,42 +294,63 @@
     }
 </script>
 
-{#snippet section(title: string, items: TokenBreakdownItem[])}
-    <section>
-        <h4 class="text-sm font-medium text-foreground">{title}</h4>
-        {#if items.length === 0}
+{#snippet section(title: string, groupList: Group[], sectionMode: ChartMode)}
+    {@const groupSum = groupList.reduce((sum, group) => sum + group.tokens, 0)}
+    <button
+        type="button"
+        class="-mx-2 block w-[calc(100%+1rem)] cursor-pointer rounded-md px-2 py-1.5 text-left transition-colors hover:bg-card/70 disabled:pointer-events-none xl:h-33"
+        aria-pressed={mode === sectionMode}
+        disabled={groupList.length === 0}
+        onclick={() => (mode = mode === sectionMode ? "type" : sectionMode)}>
+        <h4 class="flex items-center gap-1.5 text-sm font-medium text-foreground">
+            {title}
+            {#if mode === sectionMode}
+                <span class="size-1.5 rounded-full bg-primary"></span>
+            {/if}
+        </h4>
+        {#if groupList.length === 0}
             <p class="mt-2 text-sm text-muted-foreground">No usage yet.</p>
         {:else}
             <ul class="mt-2 space-y-1">
-                {#each items as item (item.label)}
-                    <li class="relative overflow-hidden rounded-md px-2.5 py-1.5 text-sm">
-                        <div
-                            class="bg-primary-muted absolute inset-y-0 left-0"
-                            style="width: {totalTokens > 0 ? (item.tokens / totalTokens) * 100 : 0}%">
-                        </div>
-                        <div class="relative flex items-center justify-between gap-3">
-                            <span class="min-w-0 truncate text-secondary-foreground" title={item.label}>
-                                {item.label}
-                            </span>
-                            <span class="shrink-0 text-foreground tabular-nums" title={formatTokensFull(item.tokens)}>
-                                {formatTokens(item.tokens)}
-                            </span>
-                        </div>
+                {#each groupList as group (group.key)}
+                    <li class="flex items-center gap-2 text-sm">
+                        <span class="size-2 shrink-0 rounded-full" style="background-color: {group.color}"></span>
+                        <span class="min-w-0 flex-1 truncate text-secondary-foreground" title={group.label}>
+                            {group.label}
+                        </span>
+                        <span
+                            class="w-14 shrink-0 text-right text-foreground tabular-nums"
+                            title={formatTokensFull(group.tokens)}>
+                            {formatTokens(group.tokens)}
+                        </span>
+                        <span class="w-10 shrink-0 text-right text-muted-foreground tabular-nums">
+                            {segmentPercent(group.tokens, groupSum)}
+                        </span>
                     </li>
                 {/each}
             </ul>
         {/if}
-    </section>
+    </button>
 {/snippet}
 
-<div class="grid gap-2 surface xl:grid-cols-[2fr_1fr]">
-    <div class="min-w-0">
-        <p class="px-4 pt-3 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-            {formatTokensFull(totalTokens)}
-            <span class="text-base font-semibold tracking-normal">Tokens used</span>
-        </p>
+<div class="grid gap-2 surface xl:grid-cols-[2fr_minmax(0,1fr)]">
+    <div class="flex min-w-0 flex-col">
+        <div class="flex items-center justify-between gap-4 px-4 pt-4">
+            <p class="shrink-0 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+                {formatTokensFull(totalTokens)}
+                <span class="text-base font-semibold tracking-normal">Tokens used</span>
+            </p>
+            <ul class="flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-1">
+                {#each activeGroupList as group (group.key)}
+                    <li class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <span class="size-2 shrink-0 rounded-full" style="background-color: {group.color}"></span>
+                        <span class="max-w-32 truncate" title={group.label}>{group.label}</span>
+                    </li>
+                {/each}
+            </ul>
+        </div>
 
-        <div class="px-3 pt-2 pb-2 sm:px-4">
+        <div class="flex flex-1 flex-col justify-end px-3 pt-2 pb-3 sm:px-4">
             {#if labeledSeries.length === 0}
                 <div class="flex h-64 items-center justify-center">
                     <p class="text-sm text-muted-foreground">No token usage in this period.</p>
@@ -317,7 +363,7 @@
                     onpointerleave={onPointerLeave}
                     onpointerup={onPointerUp}
                     onpointercancel={onPointerLeave}>
-                    <div class="relative pt-14">
+                    <div class="relative pt-4">
                         <div class="flex h-64">
                             <div class="relative w-11 shrink-0" aria-hidden="true">
                                 {#each yTicks as tick (tick)}
@@ -331,22 +377,32 @@
                             <div bind:this={chartEl} class="relative min-w-0 flex-1" onpointermove={onPointerMove}>
                                 {#if hoveredBar}
                                     {@const leftPct = (hoveredBar.centerX / plotW) * 100}
-                                    {@const hInput = segmentValue(hoveredBar, "input")}
-                                    {@const hOutput = hoveredBar.outputToken}
-                                    {@const hCache = hoveredBar.cachedInputToken}
                                     <div
-                                        class="pointer-events-none absolute top-0 z-20 -translate-x-1/2 rounded-md border border-border bg-popover px-2.5 py-1.5 text-popover-foreground shadow-sm"
-                                        style="left: clamp(2rem, {leftPct}%, calc(100% - 2rem))">
+                                        class="pointer-events-none absolute top-0 z-20 w-52 rounded-md border border-border bg-popover px-2.5 py-1.5 text-popover-foreground shadow-sm {leftPct >
+                                        50
+                                            ? '-translate-x-full'
+                                            : ''}"
+                                        style="left: calc({leftPct}% {leftPct > 50 ? '-' : '+'} 0.75rem)">
                                         <p class="text-[11px] leading-none text-muted-foreground">{hoveredBar.label}</p>
                                         <p class="mt-1 text-sm font-semibold text-foreground tabular-nums">
                                             {formatTokensFull(hoveredBar.tokens)}
                                             <span class="text-xs font-normal text-muted-foreground">total</span>
                                         </p>
-                                        <p class="mt-1 text-[11px] text-muted-foreground tabular-nums">
-                                            In {formatTokensFull(hInput)} · Out {formatTokensFull(hOutput)} · Cache {formatTokensFull(
-                                                hCache,
-                                            )}
-                                        </p>
+                                        <ul class="mt-1 space-y-0.5">
+                                            {#each hoveredBar.segments as seg (seg.key)}
+                                                <li
+                                                    class="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                                                    <span
+                                                        class="size-1.5 shrink-0 rounded-full"
+                                                        style="background-color: {seg.color}">
+                                                    </span>
+                                                    <span class="min-w-0 flex-1 truncate">{seg.label}</span>
+                                                    <span class="shrink-0 pl-2 text-foreground">
+                                                        {formatTokensFull(seg.value)}
+                                                    </span>
+                                                </li>
+                                            {/each}
+                                        </ul>
                                     </div>
                                 {/if}
 
@@ -436,41 +492,13 @@
                 </div>
             {/if}
         </div>
-        <p class="px-4 pb-3 text-sm text-muted-foreground">{RANGE_SUBTITLE[range]}</p>
     </div>
 
-    <div class="space-y-6 rounded-lg bg-muted/60 p-5">
-        <section>
-            <h4 class="text-sm font-medium text-foreground">Token type</h4>
-            <div class="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
-                {#each SEGMENT_META as meta (meta.key)}
-                    {@const value = periodSegments[meta.key]}
-                    {#if value > 0}
-                        <div
-                            style="width: {(value / periodSegments.segmentSum) * 100}%; background-color: {meta.color}">
-                        </div>
-                    {/if}
-                {/each}
-            </div>
-            <ul class="mt-3 space-y-1.5">
-                {#each SEGMENT_META as meta (meta.key)}
-                    {@const value = periodSegments[meta.key]}
-                    <li class="flex items-center gap-2 text-sm">
-                        <span class="size-2 shrink-0 rounded-full" style="background-color: {meta.color}"></span>
-                        <span class="min-w-0 flex-1 truncate text-secondary-foreground">{meta.label}</span>
-                        <span class="shrink-0 text-foreground tabular-nums" title={formatTokensFull(value)}>
-                            {formatTokens(value)}
-                        </span>
-                        <span class="w-10 shrink-0 text-right text-muted-foreground tabular-nums">
-                            {segmentPercent(value, periodSegments.segmentSum)}
-                        </span>
-                    </li>
-                {/each}
-            </ul>
-        </section>
-        {@render section("By Model", byModel)}
-        {#if byRepository.length > 0}
-            {@render section("By Repository", byRepository)}
+    <div class="min-w-0 space-y-1 rounded-lg bg-muted/60 px-5 py-2.5">
+        {@render section("Token type", typeGroupList, "type")}
+        {@render section("Model", modelGroupList, "model")}
+        {#if byRepository}
+            {@render section("Repository", repositoryGroupList, "repository")}
         {/if}
     </div>
 </div>

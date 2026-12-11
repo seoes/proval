@@ -425,10 +425,22 @@ export class ActivityService {
     ): Promise<TokenSeriesPoint[]> {
         const bucketStarts = buildBucketStarts(since, bucket, now);
         const rowLowerBound = bucketStarts[0] ?? since;
-        type BucketTotals = { inputToken: number; outputToken: number; cachedInputToken: number };
+        type BucketTotals = {
+            inputToken: number;
+            outputToken: number;
+            cachedInputToken: number;
+            byModel: Record<string, number>;
+            byRepository: Record<string, number>;
+        };
         const totals = new Map<number, BucketTotals>();
         for (const start of bucketStarts) {
-            totals.set(start.getTime(), { inputToken: 0, outputToken: 0, cachedInputToken: 0 });
+            totals.set(start.getTime(), {
+                inputToken: 0,
+                outputToken: 0,
+                cachedInputToken: 0,
+                byModel: {},
+                byRepository: {},
+            });
         }
 
         const rows = await db
@@ -437,6 +449,8 @@ export class ActivityService {
                 inputToken: activityTable.inputToken,
                 cachedInputToken: activityTable.cachedInputToken,
                 outputToken: activityTable.outputToken,
+                modelName: activityTable.modelName,
+                repositoryPath: activityTable.repositoryPath,
             })
             .from(activityTable)
             .where(finishedActivityWhere(rowLowerBound, repositoryId));
@@ -449,17 +463,18 @@ export class ActivityService {
             bucketTotals.inputToken += row.inputToken ?? 0;
             bucketTotals.outputToken += row.outputToken ?? 0;
             bucketTotals.cachedInputToken += row.cachedInputToken ?? 0;
+            const rowTokens = (row.inputToken ?? 0) + (row.outputToken ?? 0);
+            bucketTotals.byModel[row.modelName] = (bucketTotals.byModel[row.modelName] ?? 0) + rowTokens;
+            bucketTotals.byRepository[row.repositoryPath] =
+                (bucketTotals.byRepository[row.repositoryPath] ?? 0) + rowTokens;
         }
 
         return bucketStarts.map((start) => {
-            const bucketTotals = totals.get(start.getTime()) ?? { inputToken: 0, outputToken: 0, cachedInputToken: 0 };
-            const tokens = bucketTotals.inputToken + bucketTotals.outputToken;
+            const bucketTotals = totals.get(start.getTime())!;
             return {
                 bucketStart: start.toISOString(),
-                tokens,
-                inputToken: bucketTotals.inputToken,
-                outputToken: bucketTotals.outputToken,
-                cachedInputToken: bucketTotals.cachedInputToken,
+                tokens: bucketTotals.inputToken + bucketTotals.outputToken,
+                ...bucketTotals,
             };
         });
     }
