@@ -2,6 +2,7 @@
 
 import { mkdir, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { join, posix, resolve, sep } from "node:path";
+import { compareNormalizedDiff, normalizeDiffList } from "../agent/pull-request/triage/delta.js";
 import { log, logAgent, logAgentError, logError } from "../util/log.js";
 import type { GitChangedFile, GitDiff, GitProvider, GitTree } from "./types.js";
 
@@ -16,6 +17,7 @@ export type WorkspaceVersion = {
     startSha?: string | null;
     baseSha?: string | null;
     previousSha?: string | null;
+    previousStartSha?: string | null;
 };
 
 export type WorkspaceAgentInstruction = {
@@ -74,6 +76,8 @@ export class Workspace {
     private startSha: string | null = null;
     private baseSha: string | null = null;
     private previousSha: string | null = null;
+    private previousStartSha: string | null = null;
+    private pushScope: Promise<{ file: GitChangedFile; fromSha: string }[]> | null = null;
     private targetHeadSha: string | null = null;
 
     constructor(private readonly provider: GitProvider) {}
@@ -193,6 +197,7 @@ export class Workspace {
             startSha: input.startSha,
             baseSha: input.baseSha,
             previousSha: input.previousSha ?? null,
+            previousStartSha: input.previousStartSha ?? null,
         });
         this.targetHeadSha = targetHeadSha;
         await this.checkout(input.headSha);
@@ -214,6 +219,8 @@ export class Workspace {
         this.baseSha = version.baseSha?.trim() || null;
         this.targetHeadSha = this.baseSha;
         this.previousSha = version.previousSha?.trim() || null;
+        this.previousStartSha = version.previousStartSha?.trim() || null;
+        this.pushScope = null;
     }
 
     public async clean(): Promise<void> {
@@ -227,6 +234,8 @@ export class Workspace {
         this.startSha = null;
         this.baseSha = null;
         this.previousSha = null;
+        this.previousStartSha = null;
+        this.pushScope = null;
         this.targetHeadSha = null;
         if (dir && shouldRemove) {
             await rm(dir, { recursive: true, force: true });
@@ -567,23 +576,56 @@ export class Workspace {
         return diffList;
     }
 
-    public async pushChangedFileList(): Promise<GitChangedFile[]> {
+    /**
+     * Files this push changed, each with the commit its diff starts from. When the start moved
+     * because the target was merged in or the branch was rebased, previousSha..headSha also
+     * carries upstream changes. Then the list comes from comparing the previous and current pull
+     * request patches, and a file upstream also touched is diffed from startSha so upstream
+     * hunks cancel out.
+     */
+    private loadPushScope(): Promise<{ file: GitChangedFile; fromSha: string }[]> {
         this.isWorkspaceLoaded();
-        if (!this.previousSha) {
+        const { previousSha, previousStartSha, startSha } = this;
+        const headSha = this.headSha!;
+        if (!previousSha) {
             throw new Error("Workspace push diffs are not loaded. Call setVersion() with previousSha first.");
         }
-        return this.loadChangedFileList(this.previousSha, this.headSha!);
+        this.pushScope ??= (async () => {
+            const pushFileList = await this.loadChangedFileList(previousSha, headSha);
+            if (!startSha || !previousStartSha || startSha === previousStartSha) {
+                return pushFileList.map((file) => ({ file, fromSha: previousSha }));
+            }
+            const [before, after, pullRequestFileList, upstreamFileList] = await Promise.all([
+                this.diffBetween(previousStartSha, previousSha),
+                this.diffBetween(startSha, headSha),
+                this.loadChangedFileList(startSha, headSha),
+                this.loadChangedFileList(previousStartSha, startSha),
+            ]);
+            const upstreamPathSet = new Set(upstreamFileList.flatMap((file) => [file.oldPath, file.newPath]));
+            const { touched } = compareNormalizedDiff(normalizeDiffList(before), normalizeDiffList(after));
+            // A path missing from its compare left the pull request or did not change in this push.
+            return touched.flatMap((path) => {
+                const isUpstream = upstreamPathSet.has(path);
+                const file = (isUpstream ? pullRequestFileList : pushFileList).find(
+                    (item) => item.newPath === path || item.oldPath === path,
+                );
+                return file ? [{ file, fromSha: isUpstream ? startSha : previousSha }] : [];
+            });
+        })();
+        return this.pushScope;
+    }
+
+    public async pushChangedFileList(): Promise<GitChangedFile[]> {
+        return (await this.loadPushScope()).map(({ file }) => file);
     }
 
     public async getPushFileDiff(filePath: string): Promise<GitDiff> {
-        this.isWorkspaceLoaded();
-        const fileList = await this.pushChangedFileList();
-        return this.loadFileDiff(
-            this.previousSha!,
-            this.headSha!,
-            filePath,
-            fileList,
-            "Changed file not found in push compare: ",
+        const item = (await this.loadPushScope()).find(
+            ({ file }) => file.newPath === filePath || file.oldPath === filePath,
         );
+        if (!item) {
+            throw new Error(`Changed file not found in push compare: ${filePath}`);
+        }
+        return this.loadFileDiff(item.fromSha, this.headSha!, filePath, [item.file], "");
     }
 }
