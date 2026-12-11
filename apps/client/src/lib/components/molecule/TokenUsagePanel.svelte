@@ -90,10 +90,10 @@
             key: item.label,
             label: item.label,
             color: SERIES_COLOR_LIST[index],
-            tokens: item.tokens,
+            tokens: labeledSeries.reduce((sum, point) => sum + (point[field][item.label] ?? 0), 0),
             value: (point) => point[field][item.label] ?? 0,
         }));
-        const otherTokens = totalTokens - top.reduce((sum, item) => sum + item.tokens, 0);
+        const otherTokens = totalTokens - groupList.reduce((sum, group) => sum + group.tokens, 0);
         if (otherTokens > 0) {
             groupList.push({
                 key: OTHER_KEY,
