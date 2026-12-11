@@ -20,7 +20,7 @@
 
 <DefaultLayout title="Repository" actions={addRepositoryAction}>
     {#if data.repositoryList.length === 0}
-        <div class="elevated rounded-xl bg-card px-6 py-14 text-center">
+        <div class="rounded-xl bg-card px-6 py-14 text-center elevated">
             <p class="text-sm text-muted-foreground">No repositories connected yet.</p>
             <Button primary href="/repository/create" size="sm" class="mt-4 gap-1.5">
                 <PlusIcon class="size-4" />

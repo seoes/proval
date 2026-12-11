@@ -216,7 +216,7 @@
                             href={gitWebUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="inline-flex h-8 items-center rounded-lg bg-card px-3 elevated text-sm text-foreground transition-colors hover:bg-accent">
+                            class="inline-flex h-8 items-center rounded-lg bg-card px-3 text-sm text-foreground elevated transition-colors hover:bg-accent">
                             {openInGitText}
                         </a>
                     {/if}

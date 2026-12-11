@@ -127,9 +127,7 @@
                                     class="truncate text-sm font-medium text-foreground after:absolute after:inset-0">
                                     {modelProvider.label}
                                 </a>
-                                <p
-                                    class="truncate text-xs text-muted-foreground"
-                                    title={modelProvider.baseUrl}>
+                                <p class="truncate text-xs text-muted-foreground" title={modelProvider.baseUrl}>
                                     {truncateUrl(modelProvider.baseUrl)}
                                 </p>
                             </div>

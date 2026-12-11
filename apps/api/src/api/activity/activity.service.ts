@@ -46,7 +46,6 @@ const FINISHED_STATUSES = ["completed", "failed", "canceled"] as const;
 
 const { logs: _, ...activityWithoutLogs } = getTableColumns(activityTable);
 
-
 const DASHBOARD_RANGES = ["24h", "7d", "30d", "mtd", "year"] as const;
 
 export type TokenBucket = "hour" | "day" | "month";

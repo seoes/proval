@@ -27,7 +27,8 @@
 </script>
 
 <div>
-    <div class="relative flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2.5 transition-colors hover:bg-muted">
+    <div
+        class="relative flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2.5 transition-colors hover:bg-muted">
         <div class="flex min-w-0 flex-1 items-center gap-2">
             <GitProviderIcon provider={item.provider} boxed />
             <div class="ml-1.5 min-w-0">

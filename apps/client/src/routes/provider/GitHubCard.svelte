@@ -182,7 +182,9 @@
             </div>
 
             <div>
-                <h4 class="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Connected Accounts</h4>
+                <h4 class="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    Connected Accounts
+                </h4>
                 {#if installationList.length > 0}
                     <div class="-mx-3 space-y-1">
                         {#each installationList as installation (installation.id)}

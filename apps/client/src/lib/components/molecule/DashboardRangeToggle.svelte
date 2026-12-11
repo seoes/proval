@@ -20,10 +20,7 @@
 </script>
 
 <div
-    class={twMerge(
-        "inline-flex gap-0.5 rounded-lg bg-card p-1 elevated",
-        className,
-    )}
+    class={twMerge("inline-flex gap-0.5 rounded-lg bg-card p-1 elevated", className)}
     role="group"
     aria-label="Dashboard time range">
     {#each options as option (option.value)}
