@@ -5,11 +5,12 @@
         type SetupStep,
         type SetupStepStatus,
     } from "$lib/components/organism/SetupCheckList.svelte";
-    import SummaryPannel from "$lib/components/molecule/SummaryPannel.svelte";
     import TokenUsagePanel from "$lib/components/molecule/TokenUsagePanel.svelte";
     import DashboardRangeToggle from "$lib/components/molecule/DashboardRangeToggle.svelte";
-    import ResourceCard from "$lib/components/molecule/ResourceCard.svelte";
+    import MetricPanel from "$lib/components/molecule/MetricPanel.svelte";
+    import ActivityList from "$lib/components/organism/ActivityList.svelte";
     import Badge from "$lib/components/atom/Badge.svelte";
+    import GitProviderIcon from "$lib/components/atom/GitProviderIcon.svelte";
     import { activityStatusBadge, activityTargetLabel, activityTypeLabel } from "$lib/utils/label";
     import fetchApi, { formatTimeAgo } from "$lib/utils";
     import { openAlert } from "$lib/store/modal";
@@ -19,7 +20,6 @@
     const { data }: PageProps = $props();
 
     const SETUP_TOTAL = 3;
-    const IN_PROGRESS_LIMIT = 10;
     const RANGE_STORAGE_KEY = "proval.dashboard.range";
     const VALID_RANGES: DashboardRange[] = ["24h", "7d", "30d", "mtd", "year"];
 
@@ -154,141 +154,98 @@
     const tokensByModel = $derived(activitySummary.tokensByModel);
     const tokensByRepository = $derived(activitySummary.tokensByRepository);
     const inProgressList = $derived(activitySummary.inProgress);
-    const showInProgressViewAll = $derived(inProgressList.length >= IN_PROGRESS_LIMIT);
 
     function activityTimeLabel(activity: ActivityResponse): string {
         return formatTimeAgo(activity.completedAt ?? activity.createdAt);
     }
 </script>
 
-{#snippet activityRow(activity: ActivityResponse)}
-    {@const status = activityStatusBadge(activity.status)}
-    {@const target = activityTargetLabel(activity.type, activity.targetIid)}
-    {@const typeLabel = activityTypeLabel(activity.type)}
-    {@const timeLabel = activityTimeLabel(activity)}
-    {@const isFailed = activity.status === "failed"}
-    {@const isCanceled = activity.status === "canceled"}
-    {#snippet header()}
-        <div class="min-w-0">
-            <p class="truncate text-sm font-medium {isFailed ? 'text-destructive' : 'text-foreground'}">
-                {activity.repositoryPath}
-                <span class="font-normal {isFailed ? 'text-destructive' : 'text-muted-foreground'}">
-                    · {target} · {typeLabel}{#if activity.headSha}
-                        · <span class="font-mono">{activity.headSha.slice(0, 7)}</span>{/if}
-                </span>
-            </p>
-            {#if (isFailed || isCanceled) && activity.errorMessage}
-                <p class="mt-0.5 truncate text-xs {isFailed ? 'text-destructive' : 'text-secondary-foreground'}">
-                    {activity.errorMessage}
-                </p>
-            {/if}
-        </div>
-    {/snippet}
-    {#snippet badge()}
-        <Badge variant={status.variant}>{status.label}</Badge>
-        <span class="text-xs text-muted-foreground lg:hidden">{activity.modelName}</span>
-        <span class="text-sm text-muted-foreground lg:hidden">{timeLabel}</span>
-        <Badge variant="neutral" class="hidden lg:inline-flex">{activity.modelName}</Badge>
-        <span class="hidden text-sm text-muted-foreground lg:inline">{timeLabel}</span>
-    {/snippet}
-    <ResourceCard
-        compact
-        embedded
-        href="/review/{activity.id}"
-        provider={activity.provider}
-        class={isFailed ? "bg-destructive-muted/60 hover:bg-destructive-muted" : undefined}
-        {header}
-        {badge} />
-{/snippet}
-
 {#snippet rangeActions()}
     <DashboardRangeToggle value={selectedRange} onchange={onRangeChange} />
 {/snippet}
 
 <DefaultLayout title="Dashboard" actions={rangeActions}>
-    <div class="space-y-8 {summaryLoading ? 'opacity-70 transition-opacity' : ''}">
+    <div class="space-y-10 {summaryLoading ? 'opacity-70 transition-opacity' : ''}">
         {#if !isSetupComplete}
             <SetupCheckList steps={setupSteps} completedCount={completedSetupCount} totalCount={SETUP_TOTAL} />
         {/if}
 
-        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <SummaryPannel label="Total activity" value={stats.totalActivity} navHref="/review" />
-            <SummaryPannel
-                label="Errors"
-                value={stats.errors}
-                status={stats.errors > 0 ? "error" : "neutral"}
-                navHref="/review?status=failed" />
-            <SummaryPannel label="Reviews" value={stats.reviews} />
-            <SummaryPannel label="Replies" value={stats.replies} />
-        </div>
-
-        {#if inProgressList.length > 0}
-            <div>
-                <div class="mb-3 flex items-center justify-between gap-4 pl-1">
-                    <h3 class="text-base font-medium text-foreground">In progress</h3>
-                    {#if showInProgressViewAll}
-                        <a
-                            href="/review"
-                            class="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
-                            View all →
-                        </a>
-                    {/if}
-                </div>
-                <div class="overflow-hidden rounded-lg border border-border bg-card">
+        <div class="space-y-3">
+            {#if inProgressList.length > 0}
+                <div class="grid grid-cols-2 gap-2 surface sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                     {#each inProgressList as activity (activity.id)}
-                        {@render activityRow(activity)}
+                        {@const status = activityStatusBadge(activity.status)}
+                        {@const pathPartList = activity.repositoryPath.split("/")}
+                        {@const isStarted = activity.status === "started"}
+                        <a
+                            href="/review/{activity.id}"
+                            class="flex aspect-4/3 min-w-0 flex-col justify-between rounded-lg bg-muted/60 p-4 transition-colors hover:bg-muted">
+                            <div class="flex items-start justify-between gap-2">
+                                <GitProviderIcon provider={activity.provider} boxed class="bg-card" />
+                                <Badge variant={status.variant}>{status.label}</Badge>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="truncate text-xs text-muted-foreground">
+                                    {pathPartList.slice(0, -1).join("/")}
+                                </p>
+                                <p class="truncate text-base font-semibold text-foreground">{pathPartList.at(-1)}</p>
+                                <p class="mt-0.5 truncate text-sm text-secondary-foreground">
+                                    {activityTargetLabel(activity.type, activity.targetIid)} · {activityTypeLabel(
+                                        activity.type,
+                                    )}
+                                </p>
+                                <div class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                                    <span class="relative flex size-2">
+                                        {#if isStarted}
+                                            <span
+                                                class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60">
+                                            </span>
+                                        {/if}
+                                        <span
+                                            class="relative inline-flex size-2 rounded-full {isStarted
+                                                ? 'bg-primary'
+                                                : 'bg-border-strong'}">
+                                        </span>
+                                    </span>
+                                    <span class="truncate">{activityTimeLabel(activity)} · {activity.modelName}</span>
+                                </div>
+                            </div>
+                        </a>
                     {/each}
                 </div>
-            </div>
-        {/if}
+            {/if}
+            <TokenUsagePanel
+                series={tokenSeries}
+                range={selectedRange}
+                byModel={tokensByModel}
+                byRepository={tokensByRepository} />
+            <MetricPanel
+                class="lg:grid-cols-5"
+                itemList={[
+                    { label: "Total activity", value: stats.totalActivity, href: "/review" },
+                    { label: "Errors", value: stats.errors, href: "/review?status=failed", error: stats.errors > 0 },
+                    { label: "Pull Request Reviews", value: stats.prReviews, href: "/review?type=pr_review" },
+                    { label: "Pull Request Replies", value: stats.prReplies, href: "/review?type=pr_reply" },
+                    { label: "Issue Replies", value: stats.issueReplies, href: "/review?type=issue_reply" },
+                ]} />
+        </div>
 
-            <div>
-                <div class="mb-3 pl-1">
-                    <h3 class="text-base font-medium text-foreground">Token Usage</h3>
-                </div>
-                <TokenUsagePanel
-                    series={tokenSeries}
-                    range={selectedRange}
-                    byModel={tokensByModel}
-                    byRepository={tokensByRepository} />
-            </div>
+        <ActivityList activityList={recentList} viewAllHref="/review" showRepository />
 
-            <div>
-                <div class="mb-3 flex items-center justify-between gap-4 pl-1">
-                    <h3 class="text-base font-medium text-foreground">Recent Activity</h3>
-                    <a
-                        href="/review"
-                        class="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
-                        View all →
-                    </a>
-                </div>
-                {#if recentList.length === 0}
-                    <div class="rounded-lg border border-border bg-card px-6 py-10 text-center">
-                        <p class="text-sm text-muted-foreground">No activity in this period.</p>
-                    </div>
-                {:else}
-                    <div class="overflow-hidden rounded-lg border border-border bg-card">
-                        {#each recentList as activity (activity.id)}
-                            {@render activityRow(activity)}
-                        {/each}
-                    </div>
-                {/if}
-            </div>
-
-            <div class="hidden sm:block">
-                <div class="mb-3 pl-1">
-                    <h3 class="text-base font-medium text-foreground">Connection</h3>
-                </div>
-                <div class="grid gap-3 sm:grid-cols-3">
-                    <SummaryPannel label="Model Providers" value={modelCount} />
-                    <SummaryPannel label="Git Providers" value={providerCount} />
-                    <SummaryPannel
-                        label="Repositories"
-                        value={repositoryCount}
-                        sublabel={repositoryCount > 0
-                            ? `${activeReviewCount} with PR review enabled`
-                            : undefined} />
-                </div>
-            </div>
+        <div class="hidden sm:block">
+            <h3 class="mb-3 px-1 text-base font-semibold text-foreground">Connection</h3>
+            <MetricPanel
+                class="grid-cols-3 lg:grid-cols-3"
+                itemList={[
+                    { label: "Model providers", value: modelCount, href: "/model-provider" },
+                    { label: "Git providers", value: providerCount, href: "/provider" },
+                    {
+                        label: "Repositories",
+                        value: repositoryCount,
+                        href: "/repository",
+                        sublabel: repositoryCount > 0 ? `${activeReviewCount} with PR review enabled` : undefined,
+                    },
+                ]} />
+        </div>
     </div>
 </DefaultLayout>

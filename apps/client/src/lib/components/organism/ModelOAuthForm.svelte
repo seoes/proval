@@ -21,10 +21,9 @@
             ModelProviderResponse,
             "label" | "timeoutSecond" | "requestConcurrency" | "activityConcurrency" | "reviewUnitCap" | "oauthStatus"
         >;
-        border?: boolean;
     }
 
-    const { authMethod, mode, modelProviderId, initialData, border = true }: Props = $props();
+    const { authMethod, mode, modelProviderId, initialData }: Props = $props();
     const isOpenAi = $derived(authMethod === "openai_oauth");
     const providerName = $derived(isOpenAi ? "OpenAI" : "xAI");
 
@@ -350,7 +349,7 @@
 </script>
 
 <form onsubmit={handleSubmit} class="space-y-8">
-    <Card {border} spaceY>
+    <Card shadow spaceY>
         <FormField label="Display Name" description="A label for this LLM connection">
             {#snippet children({ id })}
                 <InputText

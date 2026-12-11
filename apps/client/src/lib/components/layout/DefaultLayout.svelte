@@ -5,13 +5,11 @@
         children: Snippet;
         title: string;
         narrow?: boolean;
-        /** Wider main column below xl when aside is hidden. Use on dashboard and repo overview. */
-        asideLayout?: boolean;
         actions?: Snippet;
     }
-    const { children, title, narrow = false, asideLayout = false, actions }: Props = $props();
+    const { children, title, narrow = false, actions }: Props = $props();
 
-    const containerClass = $derived(narrow ? "max-w-lg" : asideLayout ? "max-w-7xl xl:max-w-6xl" : "max-w-6xl");
+    const containerClass = $derived(narrow ? "max-w-lg" : "max-w-6xl");
 </script>
 
 <svelte:head>

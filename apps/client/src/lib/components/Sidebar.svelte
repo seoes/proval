@@ -42,12 +42,6 @@
                     href: "/review",
                     icon: ChatCircleTextIcon,
                 },
-            ],
-        },
-
-        {
-            label: "SETTINGS",
-            items: [
                 {
                     label: "Git Provider",
                     href: "/provider",
@@ -58,6 +52,12 @@
                     href: "/model-provider",
                     icon: CubeIcon,
                 },
+            ],
+        },
+
+        {
+            label: "SETTINGS",
+            items: [
                 {
                     label: "User",
                     href: "/user",
@@ -115,7 +115,7 @@
             </div>
         {/each}
     </div>
-    <div class="mt-auto flex cursor-default items-center">
-        <ThemeToggle side="top" align="start" />
+    <div class="mt-auto flex cursor-default items-center justify-end">
+        <ThemeToggle side="top" align="end" />
     </div>
 </div>

@@ -33,10 +33,9 @@
             | "earlyLimitWeeklyPercent"
             | "earlyLimitMonthlyPercent"
         >;
-        border?: boolean;
     }
 
-    const { mode, modelProviderId, initialData, border = true }: Props = $props();
+    const { mode, modelProviderId, initialData }: Props = $props();
 
     let provider = $state<LlmApiProvider>(initialData?.provider ?? "openai");
     let label = $state(initialData?.label ?? "");
@@ -284,7 +283,7 @@
 {/snippet}
 
 <form onsubmit={handleSubmit} class="space-y-8">
-    <Card title="Provider" {border} spaceY>
+    <Card title="Provider" shadow spaceY>
         <FormField label="Display Name" description="A label for this LLM connection">
             {#snippet children({ id })}
                 <InputText {id} name="label" placeholder="OpenRouter Production" bind:value={label} />
@@ -343,7 +342,7 @@
         {/if}
     </Card>
 
-    <Card title="Rate Limit" {border} spaceY>
+    <Card title="Rate Limit" shadow spaceY>
         <FormField
             label="Request concurrency"
             description="Maximum concurrent model requests for this provider. Empty means no limit.">
@@ -369,7 +368,7 @@
         </FormField>
     </Card>
 
-    <Card title="Early Limit" {border}>
+    <Card title="Early Limit" shadow>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <FormField label="5 Hour">
                 {#snippet children({ id })}

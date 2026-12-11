@@ -3,11 +3,11 @@
 
     interface Props {
         children: Snippet;
-        border?: boolean;
+        shadow?: boolean;
         title?: string;
         spaceY?: boolean;
     }
-    let { children, border = false, title, spaceY = false }: Props = $props();
+    let { children, shadow = false, title, spaceY = false }: Props = $props();
 </script>
 
 <div>
@@ -17,9 +17,9 @@
         </div>
     {/if}
     <div
-        class="rounded-lg {spaceY ? 'space-y-6' : ''} {border
-            ? 'border'
-            : 'border-none'} border-border bg-card px-6 py-5 text-card-foreground">
+        class="rounded-xl {spaceY ? 'space-y-6' : ''} {shadow
+            ? 'elevated'
+            : ''} bg-card px-6 py-5 text-card-foreground">
         {@render children()}
     </div>
 </div>

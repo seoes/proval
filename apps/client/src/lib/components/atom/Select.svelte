@@ -160,7 +160,7 @@
                 id={selectId}
                 {disabled}
                 class={twMerge(
-                    "flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-input bg-input-background px-4 text-left text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    "flex h-10 w-full items-center justify-between gap-2 rounded-lg bg-input-background px-4 text-left text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
                     className,
                 )}

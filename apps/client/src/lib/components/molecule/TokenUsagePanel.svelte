@@ -5,13 +5,14 @@
         series: TokenSeriesPoint[];
         range: DashboardRange;
         byModel?: TokenBreakdownItem[];
+        /** Omit to hide the repository section, as on a single repository page. */
         byRepository?: TokenBreakdownItem[];
     }
 
-    const { series, range, byModel = [], byRepository = [] }: Props = $props();
+    const { series, range, byModel = [], byRepository }: Props = $props();
 
     const WIDTH = 720;
-    const HEIGHT = 168;
+    const HEIGHT = 256;
     const Y_AXIS_WIDTH = 44;
     const PAD = { top: 12, right: 8, bottom: 4, left: 0 };
     const BAR_GAP_RATIO = 0.35;
@@ -19,16 +20,18 @@
     const COLOR_INPUT = "var(--chart-1)";
     const COLOR_OUTPUT = "var(--chart-2)";
     const COLOR_CACHE = "var(--chart-3)";
-
-    const RANGE_SUBTITLE: Record<DashboardRange, string> = {
-        "24h": "last 24 hours",
-        "7d": "last 7 days",
-        "30d": "last 30 days",
-        mtd: "month to date",
-        year: "year to date",
-    };
+    const SERIES_COLOR_LIST = ["var(--series-1)", "var(--series-2)", "var(--series-3)"];
+    const OTHER_KEY = "\u0000other";
 
     type SegmentKey = "input" | "output" | "cache";
+    type ChartMode = "type" | "model" | "repository";
+    type Group = {
+        key: string;
+        label: string;
+        color: string;
+        tokens: number;
+        value: (point: TokenSeriesPoint) => number;
+    };
 
     const SEGMENT_META: { key: SegmentKey; label: string; color: string }[] = [
         { key: "input", label: "Input Tokens", color: COLOR_INPUT },
@@ -47,11 +50,6 @@
         return `${date.getMonth() + 1}/${date.getDate()}`;
     }
 
-    function shortLabel(label: string, max = 18): string {
-        if (label.length <= max) return label;
-        return `${label.slice(0, max - 1)}…`;
-    }
-
     function uncachedInput(inputToken: number, cachedInputToken: number): number {
         return Math.max(0, inputToken - cachedInputToken);
     }
@@ -65,10 +63,6 @@
         return point.cachedInputToken;
     }
 
-    function stackHeight(point: Pick<TokenSeriesPoint, "inputToken" | "outputToken" | "cachedInputToken">): number {
-        return segmentValue(point, "input") + segmentValue(point, "output") + segmentValue(point, "cache");
-    }
-
     const labeledSeries = $derived(
         series.map((point) => ({
             ...point,
@@ -78,25 +72,57 @@
 
     const totalTokens = $derived(labeledSeries.reduce((sum, point) => sum + point.tokens, 0));
 
-    const periodSegments = $derived.by(() => {
-        let input = 0;
-        let output = 0;
-        let cache = 0;
-        for (const point of labeledSeries) {
-            input += segmentValue(point, "input");
-            output += segmentValue(point, "output");
-            cache += segmentValue(point, "cache");
+    let mode = $state<ChartMode>("type");
+
+    const typeGroupList = $derived(
+        SEGMENT_META.map(
+            (meta): Group => ({
+                ...meta,
+                tokens: labeledSeries.reduce((sum, point) => sum + segmentValue(point, meta.key), 0),
+                value: (point) => segmentValue(point, meta.key),
+            }),
+        ),
+    );
+
+    function breakdownGroupList(itemList: TokenBreakdownItem[], field: "byModel" | "byRepository"): Group[] {
+        const top = itemList.slice(0, SERIES_COLOR_LIST.length);
+        const groupList: Group[] = top.map((item, index) => ({
+            key: item.label,
+            label: item.label,
+            color: SERIES_COLOR_LIST[index],
+            tokens: labeledSeries.reduce((sum, point) => sum + (point[field][item.label] ?? 0), 0),
+            value: (point) => point[field][item.label] ?? 0,
+        }));
+        const otherTokens = totalTokens - groupList.reduce((sum, group) => sum + group.tokens, 0);
+        if (otherTokens > 0) {
+            groupList.push({
+                key: OTHER_KEY,
+                label: "Other",
+                color: "var(--series-other)",
+                tokens: otherTokens,
+                value: (point) => point.tokens - top.reduce((sum, item) => sum + (point[field][item.label] ?? 0), 0),
+            });
         }
-        const segmentSum = input + output + cache;
-        return { input, output, cache, segmentSum };
-    });
+        return groupList;
+    }
+
+    const modelGroupList = $derived(breakdownGroupList(byModel, "byModel"));
+    const repositoryGroupList = $derived(breakdownGroupList(byRepository ?? [], "byRepository"));
+    const activeGroupList = $derived(
+        mode === "model" ? modelGroupList : mode === "repository" ? repositoryGroupList : typeGroupList,
+    );
 
     function segmentPercent(value: number, segmentSum: number): string {
         if (segmentSum <= 0) return "0%";
         return `${Math.round((value / segmentSum) * 100)}%`;
     }
 
-    const maxStack = $derived(Math.max(...labeledSeries.map(stackHeight), 1));
+    const maxStack = $derived(
+        Math.max(
+            ...labeledSeries.map((point) => activeGroupList.reduce((sum, group) => sum + group.value(point), 0)),
+            1,
+        ),
+    );
 
     const yTicks = $derived.by(() => {
         const max = maxStack;
@@ -121,7 +147,9 @@
     }
 
     type BarSegment = {
-        key: SegmentKey;
+        key: string;
+        label: string;
+        value: number;
         y: number;
         height: number;
         color: string;
@@ -134,11 +162,7 @@
         width: number;
         centerX: number;
         segments: BarSegment[];
-        total: number;
         label: string;
-        inputToken: number;
-        outputToken: number;
-        cachedInputToken: number;
         tokens: number;
     };
 
@@ -151,11 +175,9 @@
         return labeledSeries.map((point, index) => {
             const x = index * slotW + (slotW - barW) / 2;
             const centerX = x + barW / 2;
-            const segmentsRaw: { key: SegmentKey; value: number; color: string }[] = [
-                { key: "input", value: segmentValue(point, "input"), color: COLOR_INPUT },
-                { key: "output", value: segmentValue(point, "output"), color: COLOR_OUTPUT },
-                { key: "cache", value: segmentValue(point, "cache"), color: COLOR_CACHE },
-            ].filter((seg): seg is { key: SegmentKey; value: number; color: string } => seg.value > 0);
+            const segmentsRaw = activeGroupList
+                .map((group) => ({ key: group.key, label: group.label, value: group.value(point), color: group.color }))
+                .filter((seg) => seg.value > 0);
 
             let cursorY = baselineY;
             const segments: BarSegment[] = [];
@@ -165,6 +187,8 @@
                 const y = cursorY - height;
                 segments.push({
                     key: seg.key,
+                    label: seg.label,
+                    value: seg.value,
                     y,
                     height,
                     color: seg.color,
@@ -179,11 +203,7 @@
                 width: barW,
                 centerX,
                 segments,
-                total: stackHeight(point),
                 label: point.label,
-                inputToken: point.inputToken,
-                outputToken: point.outputToken,
-                cachedInputToken: point.cachedInputToken,
                 tokens: point.tokens,
             };
         });
@@ -274,199 +294,211 @@
     }
 </script>
 
-{#snippet breakdownList(title: string, items: TokenBreakdownItem[])}
-    <div class="min-w-0">
-        <p class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{title}</p>
-        {#if items.length === 0}
-            <p class="mt-1.5 text-xs text-muted-foreground">—</p>
+{#snippet section(title: string, groupList: Group[], sectionMode: ChartMode)}
+    {@const groupSum = groupList.reduce((sum, group) => sum + group.tokens, 0)}
+    <button
+        type="button"
+        class="-mx-2 block w-[calc(100%+1rem)] cursor-pointer rounded-md px-2 py-1.5 text-left transition-colors hover:bg-card/70 disabled:pointer-events-none xl:h-33"
+        aria-pressed={mode === sectionMode}
+        disabled={groupList.length === 0}
+        onclick={() => (mode = mode === sectionMode ? "type" : sectionMode)}>
+        <h4 class="flex items-center gap-1.5 text-sm font-medium text-foreground">
+            {title}
+            {#if mode === sectionMode}
+                <span class="size-1.5 rounded-full bg-primary"></span>
+            {/if}
+        </h4>
+        {#if groupList.length === 0}
+            <p class="mt-2 text-sm text-muted-foreground">No usage yet.</p>
         {:else}
-            <ul class="mt-1.5 space-y-1">
-                {#each items as item (item.label)}
-                    <li class="flex items-baseline justify-between gap-2 text-xs">
-                        <span class="min-w-0 truncate text-secondary-foreground" title={item.label}>
-                            {shortLabel(item.label)}
+            <ul class="mt-2 space-y-1">
+                {#each groupList as group (group.key)}
+                    <li class="flex items-center gap-2 text-sm">
+                        <span class="size-2 shrink-0 rounded-full" style="background-color: {group.color}"></span>
+                        <span class="min-w-0 flex-1 truncate text-secondary-foreground" title={group.label}>
+                            {group.label}
                         </span>
-                        <span class="shrink-0 text-foreground tabular-nums">
-                            {formatTokens(item.tokens)}
+                        <span
+                            class="w-14 shrink-0 text-right text-foreground tabular-nums"
+                            title={formatTokensFull(group.tokens)}>
+                            {formatTokens(group.tokens)}
+                        </span>
+                        <span class="w-10 shrink-0 text-right text-muted-foreground tabular-nums">
+                            {segmentPercent(group.tokens, groupSum)}
                         </span>
                     </li>
                 {/each}
             </ul>
         {/if}
-    </div>
+    </button>
 {/snippet}
 
-{#snippet segmentRow(key: SegmentKey, value: number, segmentSum: number)}
-    {@const meta = SEGMENT_META.find((item) => item.key === key)!}
-    <li class="flex items-center gap-2 text-sm">
-        <span class="size-2 shrink-0 rounded-full" style="background-color: {meta.color}"></span>
-        <span class="min-w-0 flex-1 text-secondary-foreground">{meta.label}</span>
-        <span class="shrink-0 text-foreground tabular-nums">{formatTokensFull(value)}</span>
-        <span class="w-10 shrink-0 text-right text-muted-foreground tabular-nums">
-            {segmentPercent(value, segmentSum)}
-        </span>
-    </li>
-{/snippet}
-
-<div class="rounded-lg border border-border bg-card">
-    <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 px-5 pt-5 pb-1">
-        <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-baseline gap-2">
-                <p class="text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-                    {formatTokensFull(totalTokens)}
-                </p>
-                <span class="text-sm text-muted-foreground">{RANGE_SUBTITLE[range]}</span>
-            </div>
-            {#if labeledSeries.length > 0}
-                <ul class="mt-3 max-w-sm space-y-1.5">
-                    {@render segmentRow("input", periodSegments.input, periodSegments.segmentSum)}
-                    {@render segmentRow("output", periodSegments.output, periodSegments.segmentSum)}
-                    {@render segmentRow("cache", periodSegments.cache, periodSegments.segmentSum)}
-                </ul>
-            {/if}
+<div class="grid gap-2 surface xl:grid-cols-[2fr_minmax(0,1fr)]">
+    <div class="flex min-w-0 flex-col">
+        <div class="flex items-center justify-between gap-4 px-4 pt-4">
+            <p class="shrink-0 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+                {formatTokensFull(totalTokens)}
+                <span class="text-base font-semibold tracking-normal">Tokens used</span>
+            </p>
+            <ul class="flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-1">
+                {#each activeGroupList as group (group.key)}
+                    <li class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <span class="size-2 shrink-0 rounded-full" style="background-color: {group.color}"></span>
+                        <span class="max-w-32 truncate" title={group.label}>{group.label}</span>
+                    </li>
+                {/each}
+            </ul>
         </div>
 
-        <div
-            class="hidden min-w-0 gap-4 lg:grid lg:w-auto lg:shrink-0 {byRepository.length > 0
-                ? 'lg:max-w-sm lg:min-w-[16rem] lg:grid-cols-2'
-                : 'lg:max-w-xs lg:min-w-[8rem] lg:grid-cols-1'}">
-            {@render breakdownList("By Model", byModel)}
-            {#if byRepository.length > 0}
-                {@render breakdownList("By Repository", byRepository)}
-            {/if}
-        </div>
-    </div>
-
-    <div class="px-3 pt-2 pb-4 sm:px-4">
-        {#if labeledSeries.length === 0}
-            <div class="flex h-44 items-center justify-center">
-                <p class="text-sm text-muted-foreground">No token usage in this period.</p>
-            </div>
-        {:else}
-            <div
-                class="relative select-none"
-                role="img"
-                aria-label="Token usage stacked bar chart for the selected period"
-                onpointerleave={onPointerLeave}
-                onpointerup={onPointerUp}
-                onpointercancel={onPointerLeave}>
-                <div class="relative pt-14">
-                    <div class="flex h-44">
-                        <div class="relative w-11 shrink-0" aria-hidden="true">
-                            {#each yTicks as tick (tick)}
-                                <span
-                                    class="absolute right-1 -translate-y-1/2 text-[10px] leading-none text-muted-foreground tabular-nums"
-                                    style="top: {yTickTopPercent(tick, maxStack)}%">
-                                    {formatTokens(tick)}
-                                </span>
-                            {/each}
-                        </div>
-                        <div bind:this={chartEl} class="relative min-w-0 flex-1" onpointermove={onPointerMove}>
-                            {#if hoveredBar}
-                                {@const leftPct = (hoveredBar.centerX / plotW) * 100}
-                                {@const hInput = segmentValue(hoveredBar, "input")}
-                                {@const hOutput = hoveredBar.outputToken}
-                                {@const hCache = hoveredBar.cachedInputToken}
-                                <div
-                                    class="pointer-events-none absolute top-0 z-20 -translate-x-1/2 rounded-md border border-border bg-popover px-2.5 py-1.5 text-popover-foreground shadow-sm"
-                                    style="left: clamp(2rem, {leftPct}%, calc(100% - 2rem))">
-                                    <p class="text-[11px] leading-none text-muted-foreground">{hoveredBar.label}</p>
-                                    <p class="mt-1 text-sm font-semibold text-foreground tabular-nums">
-                                        {formatTokensFull(hoveredBar.tokens)}
-                                        <span class="text-xs font-normal text-muted-foreground">total</span>
-                                    </p>
-                                    <p class="mt-1 text-[11px] text-muted-foreground tabular-nums">
-                                        In {formatTokensFull(hInput)} · Out {formatTokensFull(hOutput)} · Cache {formatTokensFull(
-                                            hCache,
-                                        )}
-                                    </p>
-                                </div>
-                            {/if}
-
-                            <svg
-                                viewBox="0 0 {plotW} {HEIGHT}"
-                                class="h-full w-full overflow-visible"
-                                preserveAspectRatio="none">
+        <div class="flex flex-1 flex-col justify-end px-3 pt-2 pb-3 sm:px-4">
+            {#if labeledSeries.length === 0}
+                <div class="flex h-64 items-center justify-center">
+                    <p class="text-sm text-muted-foreground">No token usage in this period.</p>
+                </div>
+            {:else}
+                <div
+                    class="relative select-none"
+                    role="img"
+                    aria-label="Token usage stacked bar chart for the selected period"
+                    onpointerleave={onPointerLeave}
+                    onpointerup={onPointerUp}
+                    onpointercancel={onPointerLeave}>
+                    <div class="relative pt-4">
+                        <div class="flex h-64">
+                            <div class="relative w-11 shrink-0" aria-hidden="true">
                                 {#each yTicks as tick (tick)}
-                                    {@const y = yAt(tick, maxStack)}
+                                    <span
+                                        class="absolute right-1 -translate-y-1/2 text-[10px] leading-none text-muted-foreground tabular-nums"
+                                        style="top: {yTickTopPercent(tick, maxStack)}%">
+                                        {formatTokens(tick)}
+                                    </span>
+                                {/each}
+                            </div>
+                            <div bind:this={chartEl} class="relative min-w-0 flex-1" onpointermove={onPointerMove}>
+                                {#if hoveredBar}
+                                    {@const leftPct = (hoveredBar.centerX / plotW) * 100}
+                                    <div
+                                        class="pointer-events-none absolute top-0 z-20 w-52 rounded-md border border-border bg-popover px-2.5 py-1.5 text-popover-foreground shadow-sm {leftPct >
+                                        50
+                                            ? '-translate-x-full'
+                                            : ''}"
+                                        style="left: calc({leftPct}% {leftPct > 50 ? '-' : '+'} 0.75rem)">
+                                        <p class="text-[11px] leading-none text-muted-foreground">{hoveredBar.label}</p>
+                                        <p class="mt-1 text-sm font-semibold text-foreground tabular-nums">
+                                            {formatTokensFull(hoveredBar.tokens)}
+                                            <span class="text-xs font-normal text-muted-foreground">total</span>
+                                        </p>
+                                        <ul class="mt-1 space-y-0.5">
+                                            {#each hoveredBar.segments as seg (seg.key)}
+                                                <li
+                                                    class="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                                                    <span
+                                                        class="size-1.5 shrink-0 rounded-full"
+                                                        style="background-color: {seg.color}">
+                                                    </span>
+                                                    <span class="min-w-0 flex-1 truncate">{seg.label}</span>
+                                                    <span class="shrink-0 pl-2 text-foreground">
+                                                        {formatTokensFull(seg.value)}
+                                                    </span>
+                                                </li>
+                                            {/each}
+                                        </ul>
+                                    </div>
+                                {/if}
+
+                                <svg
+                                    viewBox="0 0 {plotW} {HEIGHT}"
+                                    class="h-full w-full overflow-visible"
+                                    preserveAspectRatio="none">
+                                    {#each yTicks as tick (tick)}
+                                        {@const y = yAt(tick, maxStack)}
+                                        <line
+                                            x1={0}
+                                            y1={y}
+                                            x2={plotW}
+                                            y2={y}
+                                            stroke="currentColor"
+                                            class="text-border/60"
+                                            stroke-width="1"
+                                            vector-effect="non-scaling-stroke" />
+                                    {/each}
+
                                     <line
                                         x1={0}
-                                        y1={y}
+                                        y1={baselineY}
                                         x2={plotW}
-                                        y2={y}
-                                        stroke="currentColor"
-                                        class="text-border/60"
-                                        stroke-width="1"
-                                        vector-effect="non-scaling-stroke" />
-                                {/each}
-
-                                <line
-                                    x1={0}
-                                    y1={baselineY}
-                                    x2={plotW}
-                                    y2={baselineY}
-                                    stroke="currentColor"
-                                    class="text-border"
-                                    stroke-width="1"
-                                    vector-effect="non-scaling-stroke" />
-
-                                {#each bars as bar (bar.index)}
-                                    {#each bar.segments as seg (seg.key)}
-                                        {#if seg.isTop}
-                                            <path
-                                                d={roundedTopRectPath(bar.x, seg.y, bar.width, seg.height, 3)}
-                                                fill={seg.color}
-                                                opacity={hoveredIndex === null || hoveredIndex === bar.index
-                                                    ? 1
-                                                    : 0.45} />
-                                        {:else}
-                                            <rect
-                                                x={bar.x}
-                                                y={seg.y}
-                                                width={bar.width}
-                                                height={seg.height}
-                                                fill={seg.color}
-                                                opacity={hoveredIndex === null || hoveredIndex === bar.index
-                                                    ? 1
-                                                    : 0.45} />
-                                        {/if}
-                                    {/each}
-                                {/each}
-
-                                {#if hoveredBar}
-                                    <line
-                                        x1={hoveredBar.centerX}
-                                        y1={PAD.top}
-                                        x2={hoveredBar.centerX}
                                         y2={baselineY}
-                                        stroke="var(--chart-1)"
-                                        stroke-opacity="0.22"
+                                        stroke="currentColor"
+                                        class="text-border"
                                         stroke-width="1"
-                                        stroke-dasharray="4 3"
                                         vector-effect="non-scaling-stroke" />
-                                {/if}
-                            </svg>
+
+                                    {#each bars as bar (bar.index)}
+                                        {#each bar.segments as seg (seg.key)}
+                                            {#if seg.isTop}
+                                                <path
+                                                    d={roundedTopRectPath(bar.x, seg.y, bar.width, seg.height, 3)}
+                                                    fill={seg.color}
+                                                    opacity={hoveredIndex === null || hoveredIndex === bar.index
+                                                        ? 1
+                                                        : 0.45} />
+                                            {:else}
+                                                <rect
+                                                    x={bar.x}
+                                                    y={seg.y}
+                                                    width={bar.width}
+                                                    height={seg.height}
+                                                    fill={seg.color}
+                                                    opacity={hoveredIndex === null || hoveredIndex === bar.index
+                                                        ? 1
+                                                        : 0.45} />
+                                            {/if}
+                                        {/each}
+                                    {/each}
+
+                                    {#if hoveredBar}
+                                        <line
+                                            x1={hoveredBar.centerX}
+                                            y1={PAD.top}
+                                            x2={hoveredBar.centerX}
+                                            y2={baselineY}
+                                            stroke="var(--chart-1)"
+                                            stroke-opacity="0.22"
+                                            stroke-width="1"
+                                            stroke-dasharray="4 3"
+                                            vector-effect="non-scaling-stroke" />
+                                    {/if}
+                                </svg>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <div class="mt-1.5 flex h-4">
-                <div class="w-11 shrink-0" aria-hidden="true"></div>
-                <div class="relative min-w-0 flex-1">
-                    {#each xTicks as tick (tick.index)}
-                        <span
-                            class="absolute text-[11px] text-muted-foreground {tick.align === 'start'
-                                ? 'translate-x-0'
-                                : tick.align === 'end'
-                                  ? '-translate-x-full'
-                                  : '-translate-x-1/2'}"
-                            style="left: {tick.leftPct}%">
-                            {tick.label}
-                        </span>
-                    {/each}
+                <div class="mt-1.5 flex h-4">
+                    <div class="w-11 shrink-0" aria-hidden="true"></div>
+                    <div class="relative min-w-0 flex-1">
+                        {#each xTicks as tick (tick.index)}
+                            <span
+                                class="absolute text-[11px] text-muted-foreground {tick.align === 'start'
+                                    ? 'translate-x-0'
+                                    : tick.align === 'end'
+                                      ? '-translate-x-full'
+                                      : '-translate-x-1/2'}"
+                                style="left: {tick.leftPct}%">
+                                {tick.label}
+                            </span>
+                        {/each}
+                    </div>
                 </div>
-            </div>
+            {/if}
+        </div>
+    </div>
+
+    <div class="min-w-0 space-y-1 rounded-lg bg-muted/60 px-5 py-2.5">
+        {@render section("Token type", typeGroupList, "type")}
+        {@render section("Model", modelGroupList, "model")}
+        {#if byRepository}
+            {@render section("Repository", repositoryGroupList, "repository")}
         {/if}
     </div>
 </div>

@@ -1,20 +1,18 @@
 <script lang="ts">
     import { onMount } from "svelte";
     import DefaultLayout from "$lib/components/layout/DefaultLayout.svelte";
-    import SummaryPannel from "$lib/components/molecule/SummaryPannel.svelte";
-    import InfoStackPanel from "$lib/components/molecule/InfoStackPanel.svelte";
-    import type { InfoStackItem } from "$lib/components/molecule/InfoStackPanel.svelte";
+    import MetricPanel, { type MetricItem } from "$lib/components/molecule/MetricPanel.svelte";
+    import ActivityList from "$lib/components/organism/ActivityList.svelte";
     import TokenUsagePanel from "$lib/components/molecule/TokenUsagePanel.svelte";
     import DashboardRangeToggle from "$lib/components/molecule/DashboardRangeToggle.svelte";
-    import ResourceCard from "$lib/components/molecule/ResourceCard.svelte";
     import Badge from "$lib/components/atom/Badge.svelte";
     import GitProviderIcon from "$lib/components/atom/GitProviderIcon.svelte";
     import { GearIcon } from "phosphor-svelte";
-    import { activityStatusBadge, activityTargetLabel, activityTypeLabel, replyOptionBadge } from "$lib/utils/label";
-    import fetchApi, { formatTimeAgo } from "$lib/utils";
+    import { replyOptionBadge } from "$lib/utils/label";
+    import fetchApi from "$lib/utils";
     import { openAlert } from "$lib/store/modal";
     import type { PageProps } from "./$types";
-    import type { ActivityResponse, ActivitySummaryResponse, DashboardRange } from "@proval/types";
+    import type { ActivitySummaryResponse, DashboardRange } from "@proval/types";
 
     const OPEN_IN_GIT_LABEL = {
         github: "Open in GitHub",
@@ -32,8 +30,10 @@
     let summaryLoading = $state(false);
     let summaryRequestId = 0;
     let headerBlockHeight = $state(0);
+    let innerWidth = $state(0);
 
-    const headerIconBoxSize = $derived(Math.max(headerBlockHeight, 56));
+    // Text wraps on narrow screens and stretches the block, so keep the icon fixed below sm
+    const headerIconBoxSize = $derived(innerWidth < 640 ? 56 : Math.max(headerBlockHeight, 56));
     const headerIconSize = $derived(Math.round(headerIconBoxSize * 0.52));
 
     const gitWebUrl = $derived.by(() => {
@@ -73,7 +73,7 @@
     );
 
     const stats = $derived(activitySummary.stats);
-    const statsItemList = $derived<InfoStackItem[]>([
+    const statsItemList = $derived<MetricItem[]>([
         {
             label: "Total activity",
             value: stats.totalActivity,
@@ -85,8 +85,21 @@
             error: stats.errors > 0,
             href: `/review?status=failed&repository=${data.repositoryId}`,
         },
-        { label: "Reviews", value: stats.reviews },
-        { label: "Replies", value: stats.replies },
+        {
+            label: "Pull Request Reviews",
+            value: stats.prReviews,
+            href: `/review?type=pr_review&repository=${data.repositoryId}`,
+        },
+        {
+            label: "Pull Request Replies",
+            value: stats.prReplies,
+            href: `/review?type=pr_reply&repository=${data.repositoryId}`,
+        },
+        {
+            label: "Issue Replies",
+            value: stats.issueReplies,
+            href: `/review?type=issue_reply&repository=${data.repositoryId}`,
+        },
     ]);
     const recentList = $derived(activitySummary.recent);
     const tokenSeries = $derived(activitySummary.tokenSeries);
@@ -144,57 +157,15 @@
             void onRangeChange(stored);
         }
     });
-
-    function activityTimeLabel(activity: ActivityResponse): string {
-        return formatTimeAgo(activity.completedAt ?? activity.createdAt);
-    }
 </script>
 
-{#snippet activityRow(activity: ActivityResponse)}
-    {@const status = activityStatusBadge(activity.status)}
-    {@const target = activityTargetLabel(activity.type, activity.targetIid)}
-    {@const typeLabel = activityTypeLabel(activity.type)}
-    {@const timeLabel = activityTimeLabel(activity)}
-    {@const isFailed = activity.status === "failed"}
-    {@const isCanceled = activity.status === "canceled"}
-    {#snippet header()}
-        <div class="min-w-0">
-            <p class="truncate text-sm font-medium {isFailed ? 'text-destructive' : 'text-foreground'}">
-                {target}
-                <span class="font-normal {isFailed ? 'text-destructive' : 'text-muted-foreground'}">
-                    · {typeLabel}{#if activity.headSha}
-                        · <span class="font-mono">{activity.headSha.slice(0, 7)}</span>{/if}
-                </span>
-            </p>
-            {#if (isFailed || isCanceled) && activity.errorMessage}
-                <p class="mt-0.5 truncate text-xs {isFailed ? 'text-destructive' : 'text-secondary-foreground'}">
-                    {activity.errorMessage}
-                </p>
-            {/if}
-        </div>
-    {/snippet}
-    {#snippet badge()}
-        <Badge variant={status.variant}>{status.label}</Badge>
-        <span class="text-xs text-muted-foreground lg:hidden">{activity.modelName}</span>
-        <span class="text-sm text-muted-foreground lg:hidden">{timeLabel}</span>
-        <Badge variant="neutral" class="hidden lg:inline-flex">{activity.modelName}</Badge>
-        <span class="hidden text-sm text-muted-foreground lg:inline">{timeLabel}</span>
-    {/snippet}
-    <ResourceCard
-        compact
-        embedded
-        href="/review/{activity.id}"
-        provider={activity.provider}
-        class={isFailed ? "bg-destructive-muted/60 hover:bg-destructive-muted" : undefined}
-        {header}
-        {badge} />
-{/snippet}
+<svelte:window bind:innerWidth />
 
 {#snippet rangeActions()}
     <DashboardRangeToggle value={selectedRange} onchange={onRangeChange} />
 {/snippet}
 
-<DefaultLayout title="Repository" asideLayout actions={rangeActions}>
+<DefaultLayout title="Repository" actions={rangeActions}>
     <div class="space-y-8 {summaryLoading ? 'opacity-70 transition-opacity' : ''}">
         <div>
             <div class="flex flex-wrap items-start justify-between gap-4">
@@ -245,13 +216,13 @@
                             href={gitWebUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="inline-flex h-8 items-center rounded-lg border border-border bg-card px-3 text-sm text-foreground transition-colors hover:bg-accent">
+                            class="inline-flex h-8 items-center rounded-lg bg-card px-3 text-sm text-foreground elevated transition-colors hover:bg-accent">
                             {openInGitText}
                         </a>
                     {/if}
                     <a
                         href="/repository/{data.repository.id}/edit"
-                        class="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-card text-secondary-foreground transition-colors hover:bg-accent"
+                        class="inline-flex size-8 items-center justify-center rounded-lg bg-card text-secondary-foreground elevated transition-colors hover:bg-accent"
                         aria-label="Repository settings">
                         <GearIcon class="size-4" />
                     </a>
@@ -259,59 +230,11 @@
             </div>
         </div>
 
-        <div class="xl:grid xl:grid-cols-[1fr_17rem] xl:items-start xl:gap-8">
-            <div class="min-w-0 space-y-8">
-                <div class="grid grid-cols-2 gap-3 xl:hidden">
-                    <SummaryPannel
-                        label="Total activity"
-                        value={stats.totalActivity}
-                        navHref={`/review?repository=${data.repositoryId}`} />
-                    <SummaryPannel
-                        label="Errors"
-                        value={stats.errors}
-                        status={stats.errors > 0 ? "error" : "neutral"}
-                        navHref={`/review?status=failed&repository=${data.repositoryId}`} />
-                    <SummaryPannel label="Reviews" value={stats.reviews} />
-                    <SummaryPannel label="Replies" value={stats.replies} />
-                </div>
-
-                <div>
-                    <div class="mb-3 pl-1">
-                        <h3 class="text-base font-medium text-foreground">Token Usage</h3>
-                    </div>
-                    <TokenUsagePanel
-                        series={tokenSeries}
-                        range={selectedRange}
-                        byModel={tokensByModel}
-                        byRepository={[]} />
-                </div>
-
-                <div>
-                    <div class="mb-3 flex items-center justify-between gap-4 pl-1">
-                        <h3 class="text-base font-medium text-foreground">Recent Activity</h3>
-                        <a
-                            href={`/review?repository=${data.repositoryId}`}
-                            class="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
-                            View all →
-                        </a>
-                    </div>
-                    {#if recentList.length === 0}
-                        <div class="rounded-lg border border-border bg-card px-6 py-10 text-center">
-                            <p class="text-sm text-muted-foreground">No activity in this period.</p>
-                        </div>
-                    {:else}
-                        <div class="overflow-hidden rounded-lg border border-border bg-card">
-                            {#each recentList as activity (activity.id)}
-                                {@render activityRow(activity)}
-                            {/each}
-                        </div>
-                    {/if}
-                </div>
-            </div>
-
-            <aside class="hidden xl:block">
-                <InfoStackPanel itemList={statsItemList} />
-            </aside>
+        <div class="space-y-3">
+            <TokenUsagePanel series={tokenSeries} range={selectedRange} byModel={tokensByModel} />
+            <MetricPanel class="lg:grid-cols-5" itemList={statsItemList} />
         </div>
+
+        <ActivityList activityList={recentList} viewAllHref={`/review?repository=${data.repositoryId}`} />
     </div>
 </DefaultLayout>

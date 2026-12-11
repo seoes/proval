@@ -20,16 +20,16 @@
 </script>
 
 <div
-    class={twMerge("inline-flex rounded-lg border border-border bg-card p-0.5  ", className)}
+    class={twMerge("inline-flex gap-0.5 rounded-lg bg-card p-1 elevated", className)}
     role="group"
     aria-label="Dashboard time range">
     {#each options as option (option.value)}
         <button
             type="button"
             class={twMerge(
-                "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                "cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                 value === option.value
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-primary text-primary-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)] dark:shadow-none"
                     : "text-muted-foreground hover:text-foreground",
             )}
             aria-pressed={value === option.value}

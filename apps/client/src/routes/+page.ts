@@ -11,7 +11,7 @@ import type { PageLoad } from "./$types";
 
 const emptyActivitySummary: ActivitySummaryResponse = {
     range: "24h",
-    stats: { totalActivity: 0, errors: 0, reviews: 0, replies: 0 },
+    stats: { totalActivity: 0, errors: 0, prReviews: 0, prReplies: 0, issueReplies: 0 },
     recent: [],
     tokenSeries: [],
     tokensByModel: [],

@@ -46,9 +46,6 @@ const FINISHED_STATUSES = ["completed", "failed", "canceled"] as const;
 
 const { logs: _, ...activityWithoutLogs } = getTableColumns(activityTable);
 
-const REVIEW_TYPES = ["pr_review", "issue_open"] as const;
-const REPLY_TYPES = ["pr_reply", "issue_reply"] as const;
-
 const DASHBOARD_RANGES = ["24h", "7d", "30d", "mtd", "year"] as const;
 
 export type TokenBucket = "hour" | "day" | "month";
@@ -391,21 +388,23 @@ export class ActivityService {
             repositoryId,
         );
 
-        const [[{ total: totalActivity }], [{ total: errors }], [{ total: reviews }], [{ total: replies }]] =
-            await Promise.all([
-                db.select({ total: count() }).from(activityTable).where(finished),
-                db.select({ total: count() }).from(activityTable).where(failedSince),
-                db
-                    .select({ total: count() })
-                    .from(activityTable)
-                    .where(and(finished, inArray(activityTable.type, [...REVIEW_TYPES]))),
-                db
-                    .select({ total: count() })
-                    .from(activityTable)
-                    .where(and(finished, inArray(activityTable.type, [...REPLY_TYPES]))),
-            ]);
+        const [[{ total: errors }], typeCountList] = await Promise.all([
+            db.select({ total: count() }).from(activityTable).where(failedSince),
+            db
+                .select({ type: activityTable.type, total: count() })
+                .from(activityTable)
+                .where(finished)
+                .groupBy(activityTable.type),
+        ]);
+        const typeCount = (type: Activity["type"]) => typeCountList.find((row) => row.type === type)?.total ?? 0;
 
-        return { totalActivity, errors, reviews, replies };
+        return {
+            totalActivity: typeCountList.reduce((sum, row) => sum + row.total, 0),
+            errors,
+            prReviews: typeCount("pr_review"),
+            prReplies: typeCount("pr_reply"),
+            issueReplies: typeCount("issue_reply"),
+        };
     }
 
     public async findRecent(since: Date, limit = 5, repositoryId?: number): Promise<ActivityResponse[]> {
@@ -425,10 +424,22 @@ export class ActivityService {
     ): Promise<TokenSeriesPoint[]> {
         const bucketStarts = buildBucketStarts(since, bucket, now);
         const rowLowerBound = bucketStarts[0] ?? since;
-        type BucketTotals = { inputToken: number; outputToken: number; cachedInputToken: number };
+        type BucketTotals = {
+            inputToken: number;
+            outputToken: number;
+            cachedInputToken: number;
+            byModel: Record<string, number>;
+            byRepository: Record<string, number>;
+        };
         const totals = new Map<number, BucketTotals>();
         for (const start of bucketStarts) {
-            totals.set(start.getTime(), { inputToken: 0, outputToken: 0, cachedInputToken: 0 });
+            totals.set(start.getTime(), {
+                inputToken: 0,
+                outputToken: 0,
+                cachedInputToken: 0,
+                byModel: {},
+                byRepository: {},
+            });
         }
 
         const rows = await db
@@ -437,6 +448,8 @@ export class ActivityService {
                 inputToken: activityTable.inputToken,
                 cachedInputToken: activityTable.cachedInputToken,
                 outputToken: activityTable.outputToken,
+                modelName: activityTable.modelName,
+                repositoryPath: activityTable.repositoryPath,
             })
             .from(activityTable)
             .where(finishedActivityWhere(rowLowerBound, repositoryId));
@@ -449,17 +462,18 @@ export class ActivityService {
             bucketTotals.inputToken += row.inputToken ?? 0;
             bucketTotals.outputToken += row.outputToken ?? 0;
             bucketTotals.cachedInputToken += row.cachedInputToken ?? 0;
+            const rowTokens = (row.inputToken ?? 0) + (row.outputToken ?? 0);
+            bucketTotals.byModel[row.modelName] = (bucketTotals.byModel[row.modelName] ?? 0) + rowTokens;
+            bucketTotals.byRepository[row.repositoryPath] =
+                (bucketTotals.byRepository[row.repositoryPath] ?? 0) + rowTokens;
         }
 
         return bucketStarts.map((start) => {
-            const bucketTotals = totals.get(start.getTime()) ?? { inputToken: 0, outputToken: 0, cachedInputToken: 0 };
-            const tokens = bucketTotals.inputToken + bucketTotals.outputToken;
+            const bucketTotals = totals.get(start.getTime())!;
             return {
                 bucketStart: start.toISOString(),
-                tokens,
-                inputToken: bucketTotals.inputToken,
-                outputToken: bucketTotals.outputToken,
-                cachedInputToken: bucketTotals.cachedInputToken,
+                tokens: bucketTotals.inputToken + bucketTotals.outputToken,
+                ...bucketTotals,
             };
         });
     }

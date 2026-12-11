@@ -12,20 +12,22 @@
     } = $props();
 </script>
 
-<div class="flex items-start justify-between gap-3 py-4 first:pt-0 last:pb-0">
-    <div class="flex min-w-0 items-center gap-3">
+<div class="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5">
+    <div class="flex min-w-0 items-center gap-2">
         <GitProviderIcon provider="github" boxed />
-        <div class="min-w-0">
-            <p class="truncate font-medium text-foreground">
+        <div class="ml-1.5 min-w-0">
+            <p class="truncate text-sm font-medium text-foreground">
                 {installation.accountName || `Account #${installation.installationId}`}
             </p>
-            <p class="truncate text-sm text-muted-foreground">
+            <p class="truncate text-xs text-muted-foreground">
                 {installation.accountType}
             </p>
         </div>
     </div>
     <button
-        class="rounded p-1.5 text-muted-foreground transition-colors hover:bg-destructive-muted hover:text-destructive"
+        type="button"
+        class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive-muted hover:text-destructive"
+        aria-label="Remove connected account"
         onclick={onDelete}>
         <TrashIcon class="size-4" />
     </button>

@@ -24,7 +24,7 @@
     --border: var(--color-neutral-200);
     --border-strong: var(--color-neutral-300);
     --input: var(--border);
-    --input-background: var(--color-neutral-50);
+    --input-background: var(--color-neutral-100);
     --ring: var(--primary);
     --overlay: var(--color-black);
     --switch-thumb: var(--color-white);
@@ -128,6 +128,14 @@
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@utility elevated {
+    @apply shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_16px_rgb(0_0_0/0.04)] dark:shadow-none;
+}
+
+@utility surface {
+    @apply rounded-xl bg-card p-2 elevated;
 }
 
 @layer base {

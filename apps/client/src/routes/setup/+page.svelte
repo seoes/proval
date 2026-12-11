@@ -43,7 +43,7 @@
         <ProvalMark wordmark class="size-10" wordmarkClass="text-3xl font-semibold tracking-tight text-foreground" />
         <p class="mt-3 text-sm text-muted-foreground">Create the admin account to get started.</p>
     </div>
-    <Card border title="Initial setup">
+    <Card shadow title="Initial setup">
         <form class="space-y-4" onsubmit={onSubmit}>
             <FormField label="Email">
                 {#snippet children({ id })}

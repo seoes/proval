@@ -1,7 +1,7 @@
 /* Proval design source of truth. Apps and build scripts read these values, never hardcode them. */
 :root {
     --radius: 0.625rem;
-    --background: #fafafa;
+    --background: #f8f8f8;
     --foreground: #171717;
     --muted-foreground: #737373;
     --primary: #3b82f6;
@@ -10,6 +10,10 @@
     --primary-muted: #dbeafe;
     --chart-2: #8263f0;
     --chart-3: #e8edf3;
+    --series-1: #3b82f6;
+    --series-2: #ec6fa8;
+    --series-3: #8263f0;
+    --series-other: #cbd5e1;
     --diff-add: #e6ffec;
     --diff-add-foreground: #1a7f37;
     --diff-remove: #ffebe9;
@@ -26,6 +30,10 @@
     --primary-muted: #172554;
     --chart-2: #a684ff;
     --chart-3: #737373;
+    --series-1: #3b82f6;
+    --series-2: #f48fbf;
+    --series-3: #a684ff;
+    --series-other: #525252;
     --diff-add: #12261e;
     --diff-add-foreground: #3fb950;
     --diff-remove: #25171c;

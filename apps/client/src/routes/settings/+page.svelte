@@ -121,7 +121,7 @@
 
 <DefaultLayout title="Settings" narrow>
     <div class="space-y-6">
-        <Card border title="Authentication">
+        <Card shadow title="Authentication">
             {#if !isLoggedIn}
                 <div class="space-y-4">
                     <Description placement="below">Sign in as an admin to change authentication settings.</Description>
@@ -145,7 +145,7 @@
                     </div>
 
                     {#if isAuthEnabled}
-                        <div class="flex items-start justify-between gap-4 border-t border-border pt-6">
+                        <div class="flex items-start justify-between gap-4">
                             <div>
                                 <FieldTitle class="mb-1 ml-1">Allow new user registration</FieldTitle>
                                 <Description placement="below">
@@ -162,9 +162,9 @@
         </Card>
 
         {#if isLoggedIn}
-            <Card border title="Activities">
+            <Card shadow title="Activities">
                 <div class="space-y-6">
-                    <div class="flex items-start justify-between gap-4 border-b border-border pb-6">
+                    <div class="flex items-start justify-between gap-4">
                         <div>
                             <FieldTitle class="mb-1 ml-1">Wait for running activities on shutdown</FieldTitle>
                             <Description placement="below">
@@ -200,13 +200,17 @@
         {/if}
 
         {#if data.auth.user}
-            <Card border title="Session">
+            <Card shadow title="Session">
                 <div class="flex items-center justify-between gap-4">
                     <div>
                         <p class="text-sm text-foreground">{data.auth.user.email}</p>
                         <p class="mt-1 text-xs text-muted-foreground capitalize">{data.auth.user.role}</p>
                     </div>
-                    <Button secondary disabled={isLoggingOut} onclick={onLogout}>
+                    <Button
+                        secondary
+                        class="border-0 bg-muted hover:bg-neutral-200 dark:hover:bg-neutral-600"
+                        disabled={isLoggingOut}
+                        onclick={onLogout}>
                         {isLoggingOut ? "Signing out…" : "Sign out"}
                     </Button>
                 </div>

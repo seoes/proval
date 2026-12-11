@@ -1,7 +1,6 @@
 <script lang="ts">
     import DefaultLayout from "$lib/components/layout/DefaultLayout.svelte";
     import SummaryPannel from "$lib/components/molecule/SummaryPannel.svelte";
-    import TableCell from "$lib/components/atom/TableCell.svelte";
     import Badge from "$lib/components/atom/Badge.svelte";
     import Button from "$lib/components/atom/Button.svelte";
     import Modal from "$lib/components/atom/Modal.svelte";
@@ -87,42 +86,28 @@
     </div>
 
     {#if userList.length === 0}
-        <p class="text-sm text-muted-foreground">No users.</p>
+        <div class="surface px-4 py-8 text-center">
+            <p class="text-sm text-muted-foreground">No users.</p>
+        </div>
     {:else}
-        <div class="rounded-lg border border-border bg-card">
-            <table
-                class="w-full min-w-full border-separate border-spacing-0 [&_tbody_tr:first-child_td:first-child]:rounded-tl-lg [&_tbody_tr:first-child_td:last-child]:rounded-tr-lg [&_tbody_tr:last-child_td:first-child]:rounded-bl-lg [&_tbody_tr:last-child_td:last-child]:rounded-br-lg">
-                <tbody class="[&_tr:not(:last-child)_td]:border-b [&_tr:not(:last-child)_td]:border-border">
-                    {#each userList as user (user.id)}
-                        <tr
-                            class="cursor-pointer bg-card hover:bg-accent"
-                            onclick={() => openUserDetail(user)}
-                            onkeydown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                    e.preventDefault();
-                                    openUserDetail(user);
-                                }
-                            }}
-                            tabindex="0"
-                            role="button"
-                            aria-label={`View ${user.email}`}>
-                            <TableCell class="py-3">
-                                <div class="flex min-w-0 items-center gap-2">
-                                    <span
-                                        class="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted select-none"
-                                        aria-hidden="true">
-                                        <UserIcon class="size-4 text-muted-foreground" weight="fill" />
-                                    </span>
-                                    <span class="min-w-0 truncate text-sm text-foreground">{user.email}</span>
-                                    {#if user.role === "admin"}
-                                        <Badge class="shrink-0 select-none" variant="primary">admin</Badge>
-                                    {/if}
-                                </div>
-                            </TableCell>
-                        </tr>
-                    {/each}
-                </tbody>
-            </table>
+        <div class="space-y-1 surface">
+            {#each userList as user (user.id)}
+                <button
+                    type="button"
+                    class="flex w-full cursor-pointer items-center gap-2 rounded-lg bg-muted/50 px-4 py-2.5 text-left transition-colors hover:bg-muted"
+                    onclick={() => openUserDetail(user)}
+                    aria-label={`View ${user.email}`}>
+                    <span
+                        class="flex size-8 shrink-0 items-center justify-center rounded-full bg-card select-none"
+                        aria-hidden="true">
+                        <UserIcon class="size-4 text-muted-foreground" weight="fill" />
+                    </span>
+                    <span class="min-w-0 truncate text-sm text-foreground">{user.email}</span>
+                    {#if user.role === "admin"}
+                        <Badge class="shrink-0 select-none" variant="primary">admin</Badge>
+                    {/if}
+                </button>
+            {/each}
         </div>
     {/if}
 </DefaultLayout>
@@ -151,7 +136,7 @@
             </p>
         </div>
 
-        <div class="mt-6 flex items-center justify-between gap-3 border-t border-border pt-6">
+        <div class="mt-6 flex items-center justify-between gap-3">
             <Button
                 text
                 type="button"

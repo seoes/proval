@@ -47,7 +47,7 @@
         <ProvalMark wordmark class="size-10" wordmarkClass="text-3xl font-semibold tracking-tight text-foreground" />
         <p class="mt-3 text-sm text-muted-foreground">Sign in to continue.</p>
     </div>
-    <Card border title="Login">
+    <Card shadow title="Login">
         <form class="space-y-4" onsubmit={onSubmit}>
             <FormField label="Email">
                 {#snippet children({ id })}

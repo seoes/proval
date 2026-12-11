@@ -127,7 +127,7 @@
     }
 </script>
 
-<Card border title="API tokens">
+<Card shadow title="API tokens">
     <div class="space-y-6">
         <Description placement="below">
             Tokens let a script call the API without your password. Send one as
@@ -136,7 +136,7 @@
         </Description>
 
         {#if newSecret}
-            <div class="rounded-md border border-warning bg-warning-muted p-4">
+            <div class="rounded-lg bg-warning-muted p-4">
                 <FieldTitle class="mb-1">Copy this token now</FieldTitle>
                 <Description placement="below">It is shown once and cannot be retrieved again.</Description>
                 <p class="mt-3 rounded bg-background px-3 py-2 font-mono text-xs break-all text-foreground">
@@ -152,9 +152,9 @@
         {#if list.length === 0}
             <p class="text-sm text-muted-foreground">No tokens yet.</p>
         {:else}
-            <ul class="divide-y divide-border">
+            <ul class="space-y-2">
                 {#each list as token (token.id)}
-                    <li class="flex items-start justify-between gap-4 py-3">
+                    <li class="flex items-start justify-between gap-4 rounded-lg bg-muted/60 p-4">
                         <div class="min-w-0">
                             <div class="flex items-center gap-2">
                                 <p class="truncate text-sm font-medium text-foreground">{token.name}</p>
@@ -177,14 +177,21 @@
                                 {/if}
                             </p>
                         </div>
-                        <Button secondary size="sm" disabled={isBusy} onclick={() => onRevoke(token)}>Revoke</Button>
+                        <Button
+                            secondary
+                            size="sm"
+                            class="border-0 bg-muted hover:bg-neutral-200 dark:hover:bg-neutral-600"
+                            disabled={isBusy}
+                            onclick={() => onRevoke(token)}>
+                            Revoke
+                        </Button>
                     </li>
                 {/each}
             </ul>
         {/if}
 
         {#if isCreating}
-            <div class="space-y-4 border-t border-border pt-6">
+            <div class="space-y-4">
                 <div>
                     <FieldTitle class="mb-1 ml-1">Name</FieldTitle>
                     <InputText bind:value={name} placeholder="ci" disabled={isBusy} />
@@ -222,7 +229,7 @@
                 </div>
             </div>
         {:else}
-            <div class="flex justify-end border-t border-border pt-6">
+            <div class="flex justify-end">
                 <Button primary disabled={isBusy} onclick={() => (isCreating = true)}>New token</Button>
             </div>
         {/if}
