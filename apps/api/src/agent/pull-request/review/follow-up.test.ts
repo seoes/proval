@@ -366,6 +366,100 @@ describe("Workspace git diffs", () => {
             await rm(fixture.dir, { recursive: true, force: true });
         }
     });
+
+    it("keeps upstream changes out of the push scope after merging the target", async () => {
+        const dir = await mkdtemp(join(tmpdir(), "proval-ws-merge-"));
+        const commit = async (fileMap: Record<string, string>, message: string) => {
+            for (const [path, body] of Object.entries(fileMap)) await writeFile(join(dir, path), body);
+            await git(dir, ["add", "."]);
+            await git(dir, ["commit", "-m", message]);
+            return git(dir, ["rev-parse", "HEAD"]);
+        };
+        const aBody = (log: string, ret: string, bar: string) =>
+            [
+                'import { log } from "./log";',
+                "",
+                "export function foo(n: number) {",
+                `    ${log}`,
+                `    ${ret}`,
+                "}",
+                "",
+                "export function qux() {",
+                "    return 0;",
+                "}",
+                "",
+                "export function bar() {",
+                `    ${bar}`,
+                "}",
+                "",
+            ].join("\n");
+        try {
+            await git(dir, ["init", "-b", "main"]);
+            await git(dir, ["config", "user.email", "test@example.com"]);
+            await git(dir, ["config", "user.name", "Test"]);
+            await git(dir, ["config", "commit.gpgsign", "false"]);
+            await mkdir(join(dir, "src"), { recursive: true });
+            const previousStartSha = await commit(
+                {
+                    "src/a.ts": aBody('log("foo");', "return n + 1;", 'return "bar";'),
+                    "src/b.ts": "export const b = 1\n",
+                    "src/c.ts": "export const timeout = 1000\n",
+                    "src/d.ts": "export const d = 1\n",
+                    "src/x.ts": "export const x = 1\n",
+                },
+                "start",
+            );
+            await git(dir, ["checkout", "-b", "feature"]);
+            const previousSha = await commit(
+                {
+                    "src/a.ts": aBody('log("foo");', "return n * 2;", 'return "bar";'),
+                    "src/b.ts": "export const b = 2\n",
+                    "src/d.ts": "export const d = 2\n",
+                },
+                "previous",
+            );
+            await git(dir, ["checkout", "main"]);
+            // d.ts lands on the target with the same change, so it leaves the pull request.
+            const startSha = await commit(
+                {
+                    "src/a.ts": aBody('log("foo");', "return n + 1;", 'return "BAR";'),
+                    "src/d.ts": "export const d = 2\n",
+                    "src/x.ts": "export const x = 2\n",
+                },
+                "upstream",
+            );
+            await git(dir, ["checkout", "feature"]);
+            await commit(
+                {
+                    "src/a.ts": aBody('log("foo", n);', "return n * 2;", 'return "bar";'),
+                    "src/c.ts": "export const timeout = 5000\n",
+                },
+                "push",
+            );
+            await git(dir, ["merge", "main", "--no-edit"]);
+            const headSha = await git(dir, ["rev-parse", "HEAD"]);
+
+            const workspace = new Workspace(createMockProvider());
+            await workspace.adopt(dir);
+            workspace.setVersion({ headSha, startSha, previousSha, previousStartSha });
+            await workspace.checkout(headSha);
+
+            const fileList = await workspace.pushChangedFileList();
+            expect(fileList.map((file) => file.newPath)).toEqual(["src/a.ts", "src/c.ts"]);
+            const aDiff = await workspace.getPushFileDiff("src/a.ts");
+            expect(aDiff.diff).toContain('+    log("foo", n);');
+            expect(aDiff.diff).not.toContain("BAR");
+            expect((await workspace.getPushFileDiff("src/c.ts")).diff).toContain("+export const timeout = 5000");
+            await expect(workspace.getPushFileDiff("src/x.ts")).rejects.toThrow("Changed file not found");
+
+            // Without the previous start the push falls back to the plain head compare.
+            workspace.setVersion({ headSha, startSha, previousSha });
+            const fallbackList = await workspace.pushChangedFileList();
+            expect(fallbackList.map((file) => file.newPath)).toContain("src/x.ts");
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
+    });
 });
 
 describe("follow-up context builders", () => {
