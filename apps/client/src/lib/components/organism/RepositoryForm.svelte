@@ -37,6 +37,7 @@
 
         description: string | null;
         language: string | null;
+        prReviewMaxRetryCount?: number;
         prEnabled: boolean;
         prMinAccessLevel: number;
         prInlineReview: boolean;
@@ -177,6 +178,8 @@
 
     let description = $state<string>(config.description ?? "");
     let language = $state<string>(config.language ?? "English");
+    let autoRetry = $state((config.prReviewMaxRetryCount ?? 0) > 0);
+    let maxRetryCount = $state<number | undefined>(config.prReviewMaxRetryCount || 1);
 
     // Pull Request Configuration
     let prEnabled = $state<boolean>(config.prEnabled);
@@ -363,6 +366,15 @@
             await openAlert("Repository is required");
             return;
         }
+        const prReviewMaxRetryCount = autoRetry ? maxRetryCount : 0;
+        if (
+            prReviewMaxRetryCount === undefined ||
+            !Number.isSafeInteger(prReviewMaxRetryCount) ||
+            (autoRetry && prReviewMaxRetryCount < 1)
+        ) {
+            await openAlert("Enter a positive whole number for Max retry times");
+            return;
+        }
 
         if (!editRepositoryId) {
             if (provider.type === "gitlab" || provider.type === "forgejo") {
@@ -383,6 +395,7 @@
             description: description.trim() || null,
             provider: provider.type,
             language,
+            prReviewMaxRetryCount,
             modelProviderId: Number(selectedModelProviderId),
             modelName: modelName.trim(),
             reasoningEffort: reasoningEffort === "" ? null : reasoningEffort,
@@ -618,6 +631,27 @@
                 {/snippet}
             </FormField>
         </div>
+        <div class="flex items-center justify-between gap-2">
+            <div class="ml-1">
+                <FieldTitle>Auto retry</FieldTitle>
+                <Description class="mb-0">Automatically retry failed pull request reviews</Description>
+            </div>
+            <ToggleSwitch label="Auto retry" bind:checked={autoRetry} />
+        </div>
+        {#if autoRetry}
+            <FormField label="Max retry times" description="Number of additional attempts after the first failure">
+                {#snippet children({ id })}
+                    <input
+                        {id}
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        bind:value={maxRetryCount}
+                        class="h-10 w-full rounded-lg bg-input-background px-4 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
+                {/snippet}
+            </FormField>
+        {/if}
         <FormField label="Custom prompt" description="Applied to all agent activity for this repository.">
             {#snippet children({ id })}
                 <textarea

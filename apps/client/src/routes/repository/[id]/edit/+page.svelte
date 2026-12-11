@@ -115,6 +115,7 @@
             repositoryId: storedGitHostId,
             description: data.repository.description,
             language: data.repository.language,
+            prReviewMaxRetryCount: data.repository.prReviewMaxRetryCount,
             prEnabled: data.repository.prEnabled,
             prMinAccessLevel: data.repository.prMinAccessLevel,
             prInlineReview: data.repository.prInlineReview,

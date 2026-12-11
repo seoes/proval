@@ -12,10 +12,12 @@ import type {
 } from "@proval/db/schema";
 
 // API response types (sensitive fields omitted)
+type RepositoryRetrySetting = { prReviewMaxRetryCount?: number };
+
 export type RepositoryResponse = Omit<
     Repository,
     "webhookSecret" | "webhookSigningToken" | "accessToken" | "accessTokenId"
-> & {
+> & RepositoryRetrySetting & {
     lastUsedAt: Date | null;
 };
 export type ModelProviderResponse = Pick<
@@ -70,6 +72,7 @@ export type OAuthAttemptResponse = {
     error?: string;
 };
 export type AccessResponse = Omit<Access, "accessToken" | "defaultWebhookSecret" | "defaultWebhookSigningToken"> & {
+    defaultPrReviewMaxRetryCount?: number;
     hasDefaultWebhookSecret: boolean;
     hasDefaultWebhookSigningToken: boolean;
 };
@@ -90,7 +93,7 @@ export type GitHubRepositoryResponse = {
 // Update types (for PUT - excludes sensitive fields)
 export type RepositoryUpdateInput = Partial<
     Omit<RepositoryInsert, "webhookSecret" | "webhookSigningToken" | "createdAt" | "updatedAt">
->;
+> & RepositoryRetrySetting;
 export type ModelProviderUpdateInput = Partial<
     Pick<
         ModelProvider,
@@ -106,10 +109,11 @@ export type ModelProviderUpdateInput = Partial<
         | "earlyLimitMonthlyPercent"
     >
 >;
-export type AccessUpdateInput = Partial<Omit<AccessInsert, "accessToken" | "createdAt" | "updatedAt">>;
+export type AccessUpdateInput = Partial<Omit<AccessInsert, "accessToken" | "createdAt" | "updatedAt">> &
+    Pick<AccessResponse, "defaultPrReviewMaxRetryCount">;
 
 // Create input types (sensitive fields included)
-export type RepositoryCreateInput = Omit<RepositoryInsert, "id" | "createdAt" | "updatedAt">;
+export type RepositoryCreateInput = Omit<RepositoryInsert, "id" | "createdAt" | "updatedAt"> & RepositoryRetrySetting;
 export type AccessCreateInput = Pick<AccessInsert, "provider" | "name" | "baseUrl" | "accessToken">;
 export type GitHubAppCreateInput = Pick<GitHubAppInsert, "appId" | "slug" | "privateKey" | "webhookSecret">;
 
