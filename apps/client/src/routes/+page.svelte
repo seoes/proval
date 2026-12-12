@@ -8,6 +8,7 @@
     import TokenUsagePanel from "$lib/components/molecule/TokenUsagePanel.svelte";
     import DashboardRangeToggle from "$lib/components/molecule/DashboardRangeToggle.svelte";
     import MetricPanel from "$lib/components/molecule/MetricPanel.svelte";
+    import ResourceCard from "$lib/components/molecule/ResourceCard.svelte";
     import ActivityList from "$lib/components/organism/ActivityList.svelte";
     import Badge from "$lib/components/atom/Badge.svelte";
     import GitProviderIcon from "$lib/components/atom/GitProviderIcon.svelte";
@@ -25,6 +26,12 @@
 
     const modelCount = $derived(data.modelList.length);
     const providerCount = $derived(data.accessList.length + data.installationList.length);
+    // Expired holds are cleared lazily by the queue, so hide them here.
+    const rateLimitedList = $derived(
+        data.modelList.filter(
+            (modelProvider) => modelProvider.rateLimitResetAt && new Date(modelProvider.rateLimitResetAt) > new Date(),
+        ),
+    );
     const repositoryCount = $derived(data.repositoryList.length);
 
     let activitySummary = $state<ActivitySummaryResponse>(data.activitySummary);
@@ -171,6 +178,53 @@
         {/if}
 
         <div class="space-y-3">
+            {#if rateLimitedList.length > 0}
+                <div class="space-y-1 surface">
+                    {#each rateLimitedList as modelProvider (modelProvider.id)}
+                        {#snippet header()}
+                            <div class="flex min-w-0 items-center gap-3">
+                                <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-red-500">
+                                    <svg
+                                        class="size-6 text-white"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="3"
+                                        stroke-linecap="round"
+                                        aria-hidden="true">
+                                        <circle cx="12" cy="12" r="9" />
+                                        <path d="M5.6 5.6l12.8 12.8" />
+                                    </svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-medium text-foreground">{modelProvider.label}</p>
+                                    <p class="truncate text-xs text-destructive">
+                                        {modelProvider.rateLimitDescription}, resumes {new Date(
+                                            modelProvider.rateLimitResetAt!,
+                                        ).toLocaleString(undefined, {
+                                            month: "short",
+                                            day: "numeric",
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        })}
+                                    </p>
+                                </div>
+                            </div>
+                        {/snippet}
+                        {#snippet badge()}
+                            <Badge variant="danger">Rate limited</Badge>
+                        {/snippet}
+                        <ResourceCard
+                            href="/model-provider"
+                            compact
+                            embedded
+                            class="rounded-lg border-b-0 bg-transparent hover:bg-destructive-muted"
+                            {header}
+                            {badge} />
+                    {/each}
+                </div>
+            {/if}
+
             {#if inProgressList.length > 0}
                 <div class="grid grid-cols-2 gap-2 surface sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                     {#each inProgressList as activity (activity.id)}

@@ -116,10 +116,26 @@
                 {#snippet header()}
                     <div class="flex items-center justify-between gap-3">
                         <div class="flex min-w-0 items-center gap-2">
-                            <div
-                                class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-                                {@render providerIcon(modelProvider, "size-5")}
-                            </div>
+                            {#if modelProvider.rateLimitResetAt}
+                                <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-red-500">
+                                    <svg
+                                        class="size-6 text-white"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="3"
+                                        stroke-linecap="round"
+                                        aria-hidden="true">
+                                        <circle cx="12" cy="12" r="9" />
+                                        <path d="M5.6 5.6l12.8 12.8" />
+                                    </svg>
+                                </div>
+                            {:else}
+                                <div
+                                    class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+                                    {@render providerIcon(modelProvider, "size-5")}
+                                </div>
+                            {/if}
                             <div class="ml-1.5 flex min-w-0 flex-col gap-0.5">
                                 <!-- Link covers the whole card so the Reset button can stay outside the anchor -->
                                 <a
@@ -127,14 +143,27 @@
                                     class="truncate text-sm font-medium text-foreground after:absolute after:inset-0">
                                     {modelProvider.label}
                                 </a>
-                                <p class="truncate text-xs text-muted-foreground" title={modelProvider.baseUrl}>
-                                    {truncateUrl(modelProvider.baseUrl)}
-                                </p>
+                                {#if modelProvider.rateLimitResetAt}
+                                    <p class="truncate text-xs text-destructive">
+                                        {modelProvider.rateLimitDescription}, resumes {new Date(
+                                            modelProvider.rateLimitResetAt,
+                                        ).toLocaleString(undefined, {
+                                            month: "short",
+                                            day: "numeric",
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        })}
+                                    </p>
+                                {:else}
+                                    <p class="truncate text-xs text-muted-foreground" title={modelProvider.baseUrl}>
+                                        {truncateUrl(modelProvider.baseUrl)}
+                                    </p>
+                                {/if}
                             </div>
                         </div>
                         {#if modelProvider.rateLimitResetAt}
                             <div class="relative z-10 shrink-0">
-                                <Button size="sm" secondary onclick={() => onResetRateLimit(modelProvider)}>
+                                <Button size="sm" secondary class="border-0" onclick={() => onResetRateLimit(modelProvider)}>
                                     Reset
                                 </Button>
                             </div>
