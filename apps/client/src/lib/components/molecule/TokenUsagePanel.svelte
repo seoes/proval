@@ -1,9 +1,8 @@
 <script lang="ts">
     import type { DashboardRange, TokenBreakdownItem, TokenSeriesPoint } from "@proval/types";
-    import { flip } from "svelte/animate";
     import { cubicOut } from "svelte/easing";
     import { prefersReducedMotion, Tween } from "svelte/motion";
-    import { fade } from "svelte/transition";
+    import { fade, scale } from "svelte/transition";
 
     interface Props {
         series: TokenSeriesPoint[];
@@ -40,7 +39,7 @@
     const SEGMENT_META: { key: SegmentKey; label: string; color: string }[] = [
         { key: "input", label: "Input Tokens", color: COLOR_INPUT },
         { key: "output", label: "Output Tokens", color: COLOR_OUTPUT },
-        { key: "cache", label: "Cache / Other", color: COLOR_CACHE },
+        { key: "cache", label: "Cached Input Tokens", color: COLOR_CACHE },
     ];
 
     function formatBucketLabel(iso: string, dashboardRange: DashboardRange): string {
@@ -304,14 +303,17 @@
     {@const groupSum = groupList.reduce((sum, group) => sum + group.tokens, 0)}
     <button
         type="button"
-        class="-mx-2 block w-[calc(100%+1rem)] cursor-pointer rounded-md px-2 py-1.5 text-left transition-colors hover:bg-card/70 disabled:pointer-events-none xl:h-33"
+        class="-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer flex-col rounded-md px-3 py-1.5 text-left transition-colors hover:bg-card/70 disabled:pointer-events-none xl:h-33"
         aria-pressed={mode === sectionMode}
         disabled={groupList.length === 0}
         onclick={() => (mode = mode === sectionMode ? "type" : sectionMode)}>
         <h4 class="flex items-center gap-1.5 text-sm font-medium text-foreground">
             {title}
             {#if mode === sectionMode}
-                <span class="size-1.5 rounded-full bg-primary"></span>
+                <span
+                    class="size-1.5 rounded-full bg-primary"
+                    transition:scale={{ duration: motionDuration / 2, easing: cubicOut }}>
+                </span>
             {/if}
         </h4>
         {#if groupList.length === 0}
@@ -346,17 +348,22 @@
                 {formatTokensFull(Math.round(displayedTotal.current))}
                 <span class="text-base font-semibold tracking-normal">Tokens used</span>
             </p>
-            <ul class="flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-1">
-                {#each activeGroupList as group (group.key)}
-                    <li
-                        class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
-                        animate:flip={{ duration: motionDuration / 2 }}
-                        in:fade={{ duration: motionDuration / 2 }}>
-                        <span class="size-2 shrink-0 rounded-full" style="background-color: {group.color}"></span>
-                        <span class="max-w-32 truncate" title={group.label}>{group.label}</span>
-                    </li>
-                {/each}
-            </ul>
+            <!-- Stack old and new legend in one grid cell so the crossfade does not shift layout. -->
+            <div class="grid min-w-0 grid-cols-1 justify-items-end">
+                {#key activeGroupList.map((group) => group.key).join()}
+                    <ul
+                        class="col-start-1 row-start-1 flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-1"
+                        transition:fade={{ duration: motionDuration / 3 }}>
+                        {#each activeGroupList as group (group.key)}
+                            <li class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                                <span class="size-2 shrink-0 rounded-full" style="background-color: {group.color}">
+                                </span>
+                                <span class="max-w-32 truncate" title={group.label}>{group.label}</span>
+                            </li>
+                        {/each}
+                    </ul>
+                {/key}
+            </div>
         </div>
 
         <div class="flex flex-1 flex-col justify-end px-3 pt-2 pb-3 sm:px-4">
@@ -442,28 +449,40 @@
                                         stroke-width="1"
                                         vector-effect="non-scaling-stroke" />
 
-                                    {#each bars as bar (bar.index)}
-                                        {#each bar.segments as seg (seg.key)}
-                                            {#if seg.isTop}
-                                                <path
-                                                    d={roundedTopRectPath(bar.x, seg.y, bar.width, seg.height, 3)}
-                                                    fill={seg.color}
-                                                    opacity={hoveredIndex === null || hoveredIndex === bar.index
-                                                        ? 1
-                                                        : 0.45} />
-                                            {:else}
-                                                <rect
-                                                    x={bar.x}
-                                                    y={seg.y}
-                                                    width={bar.width}
-                                                    height={seg.height}
-                                                    fill={seg.color}
-                                                    opacity={hoveredIndex === null || hoveredIndex === bar.index
-                                                        ? 1
-                                                        : 0.45} />
-                                            {/if}
+                                    {#key activeGroupList}
+                                        {#each bars as bar (bar.index)}
+                                            <g
+                                                class="bar-grow"
+                                                style="animation-delay: {(bar.index / bars.length) * 240}ms">
+                                                {#each bar.segments as seg (seg.key)}
+                                                    {#if seg.isTop}
+                                                        <path
+                                                            d={roundedTopRectPath(
+                                                                bar.x,
+                                                                seg.y,
+                                                                bar.width,
+                                                                seg.height,
+                                                                3,
+                                                            )}
+                                                            fill={seg.color}
+                                                            opacity={hoveredIndex === null || hoveredIndex === bar.index
+                                                                ? 1
+                                                                : 0.45} />
+                                                    {:else}
+                                                        <rect
+                                                            x={bar.x}
+                                                            y={seg.y}
+                                                            width={bar.width}
+                                                            height={seg.height}
+                                                            fill={seg.color}
+                                                            opacity={hoveredIndex === null || hoveredIndex === bar.index
+                                                                ? 1
+                                                                : 0.45} />
+                                                    {/if}
+                                                {/each}
+                                            </g>
                                         {/each}
-                                    {/each}
+                                    {/key}
 
                                     {#if hoveredBar}
                                         <line
@@ -511,3 +530,23 @@
         {/if}
     </div>
 </div>
+
+<style>
+    .bar-grow {
+        transform-box: fill-box;
+        transform-origin: bottom;
+        animation: bar-grow 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes bar-grow {
+        from {
+            transform: scaleY(0);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .bar-grow {
+            animation: none;
+        }
+    }
+</style>
