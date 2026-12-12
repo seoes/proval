@@ -17,20 +17,29 @@
         { value: "mtd", label: "MTD" },
         { value: "year", label: "Year" },
     ];
+
+    const buttonList: HTMLButtonElement[] = $state([]);
+    const active = $derived(buttonList[options.findIndex((option) => option.value === value)]);
 </script>
 
 <div
-    class={twMerge("inline-flex gap-0.5 rounded-lg bg-card p-1 elevated", className)}
+    class={twMerge("relative inline-flex gap-0.5 rounded-lg bg-card p-1 elevated", className)}
     role="group"
     aria-label="Dashboard time range">
-    {#each options as option (option.value)}
+    {#if active}
+        <span
+            aria-hidden="true"
+            class="absolute top-1 bottom-1 rounded-md bg-primary shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-[left,width] duration-200 ease-out motion-reduce:transition-none dark:shadow-none"
+            style:left="{active.offsetLeft}px"
+            style:width="{active.offsetWidth}px"></span>
+    {/if}
+    {#each options as option, i (option.value)}
         <button
+            bind:this={buttonList[i]}
             type="button"
             class={twMerge(
-                "cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                value === option.value
-                    ? "bg-primary text-primary-foreground shadow-[0_1px_2px_rgb(0_0_0/0.08)] dark:shadow-none"
-                    : "text-muted-foreground hover:text-foreground",
+                "relative cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-200",
+                value === option.value ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground",
             )}
             aria-pressed={value === option.value}
             onclick={() => onchange(option.value)}>
