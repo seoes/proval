@@ -1,5 +1,9 @@
 <script lang="ts">
     import type { DashboardRange, TokenBreakdownItem, TokenSeriesPoint } from "@proval/types";
+    import { flip } from "svelte/animate";
+    import { cubicOut } from "svelte/easing";
+    import { prefersReducedMotion, Tween } from "svelte/motion";
+    import { fade } from "svelte/transition";
 
     interface Props {
         series: TokenSeriesPoint[];
@@ -71,6 +75,8 @@
     );
 
     const totalTokens = $derived(labeledSeries.reduce((sum, point) => sum + point.tokens, 0));
+    const motionDuration = $derived(prefersReducedMotion.current ? 0 : 400);
+    const displayedTotal = Tween.of(() => totalTokens, { duration: () => motionDuration, easing: cubicOut });
 
     let mode = $state<ChartMode>("type");
 
@@ -337,12 +343,15 @@
     <div class="flex min-w-0 flex-col">
         <div class="flex items-center justify-between gap-4 px-4 pt-4">
             <p class="shrink-0 text-2xl font-semibold tracking-tight text-foreground tabular-nums">
-                {formatTokensFull(totalTokens)}
+                {formatTokensFull(Math.round(displayedTotal.current))}
                 <span class="text-base font-semibold tracking-normal">Tokens used</span>
             </p>
             <ul class="flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-1">
                 {#each activeGroupList as group (group.key)}
-                    <li class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <li
+                        class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+                        animate:flip={{ duration: motionDuration / 2 }}
+                        in:fade={{ duration: motionDuration / 2 }}>
                         <span class="size-2 shrink-0 rounded-full" style="background-color: {group.color}"></span>
                         <span class="max-w-32 truncate" title={group.label}>{group.label}</span>
                     </li>
