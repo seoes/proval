@@ -10,6 +10,7 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 class ActivityQueue {
+    private retryTimer: ReturnType<typeof setTimeout> | undefined;
     private isDraining = false;
     private hasPendingDrain = false;
     private isMerging = false;
@@ -18,6 +19,7 @@ class ActivityQueue {
 
     public stopQueueForShutdown(): void {
         this.isQueueStoppedForShutdown = true;
+        clearTimeout(this.retryTimer);
     }
 
     public async push(input: ActivityStartInput): Promise<number> {
@@ -34,7 +36,7 @@ class ActivityQueue {
                     }
                     const updated = await db
                         .update(activityTable)
-                        .set({ headSha: input.headSha })
+                        .set({ headSha: input.headSha, retryCount: 0, retryAt: null })
                         .where(
                             and(eq(activityTable.id, queuedPullRequestReview.id), eq(activityTable.status, "queued")),
                         )
@@ -87,6 +89,7 @@ class ActivityQueue {
                     targetInlineReviewId: activityTable.targetInlineReviewId,
                     headSha: activityTable.headSha,
                     queuedAt: activityTable.queuedAt,
+                    retryCount: activityTable.retryCount,
                 })
                 .from(activityTable)
                 .where(eq(activityTable.status, "started"));
@@ -137,6 +140,7 @@ class ActivityQueue {
                         headSha: started.headSha,
                         logVersion: "1",
                         queuedAt: started.queuedAt,
+                        retryCount: started.retryCount,
                     });
                 } catch (error) {
                     logError("Failed to requeue interrupted activity", error);
@@ -187,6 +191,7 @@ class ActivityQueue {
             .select({
                 id: activityTable.id,
                 type: activityTable.type,
+                retryAt: activityTable.retryAt,
                 repositoryId: activityTable.repositoryId,
                 targetIid: activityTable.targetIid,
                 modelProviderId: activityTable.modelProviderId,
@@ -194,6 +199,17 @@ class ActivityQueue {
             .from(activityTable)
             .where(eq(activityTable.status, "queued"))
             .orderBy(asc(activityTable.queuedAt), asc(activityTable.id));
+
+        const now = Date.now();
+        let earliestRetry = Infinity;
+        for (const activity of queuedActivityList) {
+            const due = activity.retryAt?.getTime();
+            if (due !== undefined && due > now) earliestRetry = Math.min(earliestRetry, due);
+        }
+        clearTimeout(this.retryTimer);
+        if (Number.isFinite(earliestRetry) && !this.isQueueStoppedForShutdown) {
+            this.retryTimer = setTimeout(() => this.drain(), earliestRetry - now);
+        }
 
         const modelProviderList = await db
             .select({
@@ -241,6 +257,7 @@ class ActivityQueue {
 
         const executableQueuedActivityList = [];
         for (const queuedActivity of queuedActivityList) {
+            if (queuedActivity.retryAt && queuedActivity.retryAt.getTime() > now) continue;
             if (queuedActivity.modelProviderId == null) continue;
             const rateLimitResetAt = rateLimitResetAtByProviderId.get(queuedActivity.modelProviderId);
             if (rateLimitResetAt && rateLimitResetAt > new Date()) continue;

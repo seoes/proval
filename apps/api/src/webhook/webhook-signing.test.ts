@@ -70,7 +70,7 @@ if (process.env.PROVAL_WEBHOOK_TEST_CHILD !== "1") {
     );
     const activityBefore = db.$client
         .query(
-            "SELECT *, NULL AS log_version, NULL AS start_sha, NULL AS target_comment_id, NULL AS target_inline_review_id, NULL AS reasoning_effort, created_at AS started_at, created_at AS queued_at FROM activity",
+            "SELECT *, 0 AS retry_count, NULL AS retry_at, NULL AS log_version, NULL AS start_sha, NULL AS target_comment_id, NULL AS target_inline_review_id, NULL AS reasoning_effort, created_at AS started_at, created_at AS queued_at FROM activity",
         )
         .all();
     const commentBefore = db.$client.query("SELECT * FROM comment").all();
@@ -127,6 +127,8 @@ if (process.env.PROVAL_WEBHOOK_TEST_CHILD !== "1") {
         defaultPrInlineReview: true,
         defaultPrReviewOnPush: "on_every_push",
         defaultPrReviewOnTrigger: true,
+        defaultAutoRetry: true,
+        defaultMaxRetries: 2,
         defaultPrReviewOnClose: "continue",
         defaultPrIgnoreDraft: true,
         defaultPrReplyEnabled: true,
@@ -220,6 +222,25 @@ if (process.env.PROVAL_WEBHOOK_TEST_CHILD !== "1") {
             default_webhook_signing_token: null,
         });
         expect(migrationResult.foreignKeyViolation).toEqual([]);
+    });
+
+    it("validates retry settings and retains the maximum when disabled", async () => {
+        const repository = await service.create({
+            ...repositoryInput,
+            webhookSecret: secret,
+            autoRetry: true,
+            maxRetries: 3,
+        });
+        const path = `/repository/${repository.id}`;
+        expect((await request(path, "PUT", { autoRetry: false })).status).toBe(200);
+        expect(await storedRepository(repository.id)).toMatchObject({ autoRetry: false, maxRetries: 3 });
+        for (const maxRetries of [0, -1, 4, 1.5, "2", null]) {
+            expect((await request(path, "PUT", { maxRetries })).status).toBe(400);
+            expect(
+                (await request("/repository", "POST", { ...repositoryInput, webhookSecret: secret, maxRetries }))
+                    .status,
+            ).toBe(400);
+        }
     });
 
     describe("repository credential API", () => {
@@ -422,6 +443,8 @@ if (process.env.PROVAL_WEBHOOK_TEST_CHILD !== "1") {
                     credential.defaultWebhookSigningToken ?? null,
                 );
                 expect(repository.modelProviderId).toBe(1);
+                expect(repository.autoRetry).toBe(true);
+                expect(repository.maxRetries).toBe(2);
                 expect(maintainerCheck).toHaveBeenCalledTimes(1);
                 expect((await deliver(header)).status).toBe(200);
                 expect(createProjectToken).toHaveBeenCalledTimes(1);

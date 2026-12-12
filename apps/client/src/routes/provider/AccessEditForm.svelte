@@ -13,6 +13,7 @@
     import fetchApi from "$lib/utils";
     import { openAlert } from "$lib/store/modal";
     import { goto } from "$app/navigation";
+    import { isValidMaxRetries } from "@proval/types";
     import type {
         AccessResponse,
         AccessUpdateInput,
@@ -42,6 +43,8 @@
     let modelName = $state("");
     let language = $state("English");
 
+    let autoRetry = $state(false);
+    let maxRetryCount = $state<number | undefined>(1);
     let prEnabled = $state(true);
     let prMinAccessLevel = $state("0");
     let prInlineReview = $state(true);
@@ -128,6 +131,9 @@
         if (!autoCreateEnabled) {
             return true;
         }
+        if (autoRetry && !isValidMaxRetries(maxRetryCount)) {
+            return false;
+        }
         const useSigningToken = item.provider === "gitlab" && webhookTokenType === "signing";
         const hasCredential = useSigningToken
             ? webhookSigningToken.trim().length > 0 ||
@@ -158,6 +164,8 @@
         selectedModelProviderId = item.defaultModelProviderId != null ? String(item.defaultModelProviderId) : "";
         modelName = item.defaultModelName ?? "";
         language = item.defaultLanguage ?? "English";
+        autoRetry = item.defaultAutoRetry;
+        maxRetryCount = item.defaultMaxRetries;
         prEnabled = item.defaultPrEnabled ?? true;
         prMinAccessLevel = String(item.defaultPrMinAccessLevel ?? 0);
         prInlineReview = item.defaultPrInlineReview ?? true;
@@ -237,6 +245,8 @@
                 body.defaultModelProviderId = Number(selectedModelProviderId);
                 body.defaultModelName = modelName.trim();
                 body.defaultLanguage = language.trim();
+                body.defaultAutoRetry = autoRetry;
+                body.defaultMaxRetries = isValidMaxRetries(maxRetryCount) ? maxRetryCount : item.defaultMaxRetries;
                 body.defaultPrEnabled = prEnabled;
                 body.defaultPrMinAccessLevel = Number(prMinAccessLevel);
                 body.defaultPrInlineReview = prInlineReview;
@@ -421,6 +431,30 @@
                             suggestionList={repositoryLanguageList} />
                     {/snippet}
                 </FormField>
+                <div class="flex items-center justify-between gap-2">
+                    <div class="ml-1">
+                        <FieldTitle>Auto retry</FieldTitle>
+                        <Description class="mb-0">Automatically retry failed agent tasks</Description>
+                    </div>
+                    <ToggleSwitch label="Auto retry" bind:checked={autoRetry} />
+                </div>
+                {#if autoRetry}
+                    <FormField
+                        label="Max retry times"
+                        description="Number of additional attempts after the first failure (1 to 3)">
+                        {#snippet children({ id })}
+                            <input
+                                {id}
+                                type="number"
+                                min="1"
+                                max="3"
+                                step="1"
+                                required
+                                bind:value={maxRetryCount}
+                                class="h-10 w-full rounded-lg bg-input-background px-4 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
+                        {/snippet}
+                    </FormField>
+                {/if}
             </Card>
 
             <Card spaceY>

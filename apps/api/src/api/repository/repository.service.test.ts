@@ -130,6 +130,8 @@ async function runRepositoryServiceTests() {
             prReviewOnClose: "continue",
             prIgnoreDraft: true,
             prTriageEnabled: false,
+            autoRetry: false,
+            maxRetries: 1,
             prAllowedTargetBranchList: [],
             userPrompt: null,
             prReplyEnabled: true,

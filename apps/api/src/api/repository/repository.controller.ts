@@ -1,8 +1,16 @@
 import type { Handler } from "hono";
 import { RepositoryService } from "./repository.service.js";
+import { isValidMaxRetries } from "@proval/types";
 import type { RepositoryCreateInput, RepositoryUpdateInput, SecretInput } from "@proval/types";
 import { validateAllowedBranchList } from "../../util/allowed-target-branch.js";
 import { normalizeWebhookSecret, WebhookCredentialError } from "../../util/webhook-secret.js";
+
+function retrySettingError(input: RepositoryUpdateInput): string | null {
+    if (input.autoRetry !== undefined && typeof input.autoRetry !== "boolean") return "autoRetry must be a boolean";
+    if (input.maxRetries !== undefined && !isValidMaxRetries(input.maxRetries))
+        return "maxRetries must be an integer from 1 to 3";
+    return null;
+}
 
 export const findAllRepositoryController: Handler = async (c) => {
     const repositoryService = new RepositoryService();
@@ -23,6 +31,9 @@ export const findById: Handler = async (c) => {
 export const createRepository: Handler = async (c) => {
     const repositoryService = new RepositoryService();
     const body = await c.req.json<RepositoryCreateInput>();
+
+    const retryError = retrySettingError(body);
+    if (retryError) return c.json({ error: retryError }, 400);
 
     if (Object.hasOwn(body, "prAllowedTargetBranchList")) {
         try {
@@ -78,6 +89,9 @@ export const updateRepository: Handler = async (c) => {
         return c.json({ error: "Repository ID is required" }, 400);
     }
     const body = await c.req.json<RepositoryUpdateInput>();
+
+    const retryError = retrySettingError(body);
+    if (retryError) return c.json({ error: retryError }, 400);
 
     if (Object.hasOwn(body, "prAllowedTargetBranchList")) {
         try {

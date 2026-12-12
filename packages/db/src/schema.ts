@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text, unique, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, sqliteTable, text, unique, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 export * from "drizzle-orm";
 
@@ -126,6 +126,8 @@ export const gitProviderAccessTable = sqliteTable(
         defaultWebhookSecret: text(),
         defaultWebhookSigningToken: text(),
         defaultModelProviderId: integer().references(() => modelProviderTable.id, { onDelete: "set null" }),
+        defaultAutoRetry: integer({ mode: "boolean" }).notNull().default(false),
+        defaultMaxRetries: integer().notNull().default(1),
         defaultModelName: text(),
         defaultLanguage: text(),
         defaultPrEnabled: integer({ mode: "boolean" }),
@@ -145,7 +147,10 @@ export const gitProviderAccessTable = sqliteTable(
         defaultIssueMentionOnly: integer({ mode: "boolean" }),
         ...timeStamp,
     },
-    (table) => [unique().on(table.provider, table.baseUrl)],
+    (table) => [
+        unique().on(table.provider, table.baseUrl),
+        check("access_max_retries", sql`${table.defaultMaxRetries} in (1, 2, 3)`),
+    ],
 );
 export type Access = typeof gitProviderAccessTable.$inferSelect;
 export type AccessInsert = typeof gitProviderAccessTable.$inferInsert;
@@ -160,6 +165,8 @@ export const repositoryTable = sqliteTable(
         provider: text({ enum: ["gitlab", "github", "forgejo"] }).notNull(),
         webhookSecret: text(),
         webhookSigningToken: text(),
+        autoRetry: integer({ mode: "boolean" }).notNull().default(false),
+        maxRetries: integer().notNull().default(1),
         language: text().notNull().default("English"),
 
         // github access configs
@@ -223,7 +230,10 @@ export const repositoryTable = sqliteTable(
 
         ...timeStamp,
     },
-    (table) => [unique().on(table.gitProviderRepositoryId, table.gitProviderAccessId)],
+    (table) => [
+        unique().on(table.gitProviderRepositoryId, table.gitProviderAccessId),
+        check("repository_max_retries", sql`${table.maxRetries} in (1, 2, 3)`),
+    ],
 );
 export type Repository = typeof repositoryTable.$inferSelect;
 export type RepositoryInsert = typeof repositoryTable.$inferInsert;
@@ -263,6 +273,8 @@ export const activityTable = sqliteTable(
         errorMessage: text(),
         logVersion: text({ enum: ["1"] }),
         logs: text({ mode: "json" }).$type<ActivityLogEntryJson[]>().notNull().default([]),
+        retryCount: integer().notNull().default(0),
+        retryAt: integer({ mode: "timestamp_ms" }),
         queuedAt: integer({ mode: "timestamp" })
             .notNull()
             .default(sql`(unixepoch())`),

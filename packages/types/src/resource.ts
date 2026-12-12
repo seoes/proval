@@ -11,7 +11,10 @@ import type {
     User,
 } from "@proval/db/schema";
 
-// API response types (sensitive fields omitted)
+export function isValidMaxRetries(value: unknown): value is number {
+    return value === 1 || value === 2 || value === 3;
+}
+
 export type RepositoryResponse = Omit<
     Repository,
     "webhookSecret" | "webhookSigningToken" | "accessToken" | "accessTokenId"
