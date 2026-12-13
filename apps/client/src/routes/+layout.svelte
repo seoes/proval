@@ -3,6 +3,7 @@
     import { onMount } from "svelte";
     import { afterNavigate } from "$app/navigation";
     import { page } from "$app/state";
+    import NavigationProgress from "$lib/components/NavigationProgress.svelte";
     import Sidebar from "$lib/components/Sidebar.svelte";
     import ProvalMark from "$lib/components/atom/ProvalMark.svelte";
     import ThemeToggle from "$lib/components/atom/ThemeToggle.svelte";
@@ -62,6 +63,8 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
 </svelte:head>
+
+<NavigationProgress />
 
 {#if isLayoutHidden}
     <div class="relative min-h-screen bg-background">
