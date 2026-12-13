@@ -13,7 +13,6 @@ export const REVIEW_PLAN = [
     "",
     "Write a short prose summary of what this pull request changes and the intent it appears to serve.",
     "- Describe the change and its apparent purpose. Do not judge whether it is correct, report bugs, or suggest fixes.",
-    "- On a follow-up review, also describe what changed in this push.",
     "",
     "# Phases and tool intent",
     "",

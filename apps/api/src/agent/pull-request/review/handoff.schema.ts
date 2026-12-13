@@ -90,7 +90,7 @@ export const reviewHandoffInputSchema = z.object({
     summary: z
         .string()
         .describe(
-            "Prose summary of what this unit's change actually does, confirmed against the code you read. Cover the changed behavior, data flow, and how the files fit together. Do not judge correctness, report defects, or suggest fixes, since those belong in findingList or ruledOut. On a follow-up review, describe what changed in this push.",
+            "Prose summary of what this unit's change actually does, confirmed against the code you read. Cover the changed behavior, data flow, and how the files fit together. Do not judge correctness, report defects, or suggest fixes, since those belong in findingList or ruledOut.",
         ),
     findingList: z
         .array(reviewHandoffFindingSchema)

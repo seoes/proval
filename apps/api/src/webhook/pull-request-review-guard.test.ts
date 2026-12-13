@@ -19,13 +19,13 @@ function mockActivityService(overrides: {
 }
 
 describe("skipPullRequestReviewBeforeQueue", () => {
-    it("skips reopen when head was already reviewed", async () => {
+    it.each(["push", "reopen"] as const)("skips %s when head was already reviewed", async (event) => {
         const message = await skipPullRequestReviewBeforeQueue(mockActivityService({ lastHeadSha: "abc" }), {
             repositoryId: 1,
             targetIid: 2,
             headSha: "abc",
             reviewMode: "on_every_push",
-            event: "reopen",
+            event,
         });
         expect(message).toBe("Skipped: head already reviewed");
     });
@@ -69,22 +69,27 @@ describe("skipPullRequestReviewBeforeQueue", () => {
         expect(message).toBeNull();
     });
 
-    it("skips trigger when head was already reviewed", async () => {
-        const message = await skipPullRequestReviewBeforeQueue(mockActivityService({ lastHeadSha: "abc" }), {
+    it.each(["off", "on_first_push", "on_every_push"] as const)(
+        "queues a trigger for a reviewed head with push mode %s",
+        async (reviewMode) => {
+            const service = mockActivityService({ lastHeadSha: "abc", hasCompleted: true });
+            const message = await skipPullRequestReviewBeforeQueue(service, {
+                repositoryId: 1,
+                targetIid: 2,
+                headSha: "abc",
+                reviewMode,
+                event: "trigger",
+            });
+            expect(message).toBeNull();
+        },
+    );
+
+    it("skips trigger while another review is in progress", async () => {
+        const service = mockActivityService({ lastHeadSha: "abc", hasQueuedOrStarted: true });
+        const message = await skipPullRequestReviewBeforeQueue(service, {
             repositoryId: 1,
             targetIid: 2,
             headSha: "abc",
-            reviewMode: "off",
-            event: "trigger",
-        });
-        expect(message).toBe("Skipped: head already reviewed");
-    });
-
-    it("skips trigger while another review is in progress", async () => {
-        const message = await skipPullRequestReviewBeforeQueue(mockActivityService({ hasQueuedOrStarted: true }), {
-            repositoryId: 1,
-            targetIid: 2,
-            headSha: "new",
             reviewMode: "off",
             event: "trigger",
         });

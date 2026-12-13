@@ -227,7 +227,7 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                     const commentSpy = spyOn(CommentService.prototype, "create").mockResolvedValue(undefined);
                     const loadSpy = spyOn(workspace, "loadAgentInstructionList");
                     try {
-                        for (const isFollowUpReview of [false, true]) {
+                        for (const mode of ["initial", "push", "manual"]) {
                             if (source === "adopted") await workspace.adopt(dir);
                             loadSpy.mockClear();
                             const stageSet = new Set<string>();
@@ -270,6 +270,18 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                         : toolList.some((tool) => tool.name === "submit_review_handoff")
                                           ? "sub"
                                           : "writing";
+                                    if (stage === "plan") {
+                                        expect(toolList.some((tool) => tool.name === "get_push_file_diff")).toBe(
+                                            mode === "push",
+                                        );
+                                        if (mode === "manual") {
+                                            expect(toolList.some((tool) => tool.name === "get_changed_file_list")).toBe(
+                                                true,
+                                            );
+                                            expect(messageList[1].content).toContain("# Existing PR discussion");
+                                            expect(messageList[1].content).not.toContain("get_push_changed_file_list");
+                                        }
+                                    }
                                     if (stage !== "plan") {
                                         expect(messageList[1].content).toContain("# Planner summary");
                                         expect(messageList[1].content).toContain("Sample change");
@@ -343,8 +355,9 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                 isInlineReview: false,
                                 language: "en",
                                 activityId: 0,
-                                isFollowUpReview,
-                                previousHeadSha: isFollowUpReview ? previousSha : null,
+                                isFollowUpReview: mode !== "initial",
+                                previousHeadSha: mode === "push" ? previousSha : null,
+                                triageEnabled: mode === "manual",
                             });
                             expect([...stageSet]).toEqual(["plan", "sub", "writing"]);
                         }

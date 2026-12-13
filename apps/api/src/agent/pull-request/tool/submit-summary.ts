@@ -14,7 +14,6 @@ export function submitSummaryTool(
             "Submit one prose summary of what this pull request changes and the intent it appears to serve.",
             "This summary is shared with the specialist sub-agents and the writing agent as context.",
             "Describe what changed and why it looks intentional. Do not judge correctness, hunt for bugs, or suggest fixes.",
-            "On a follow-up review, also describe what changed in this push.",
             "Call it last. It ends planning, and the server rejects it while any changed file is neither in a review unit nor skipped.",
         ].join(" "),
         parameters: planSummarySchema.toJSONSchema(),

@@ -598,6 +598,22 @@ export class ActivityService {
         return total > 0;
     }
 
+    public async hasReviewForComment(repositoryId: number, targetIid: number, commentId: number): Promise<boolean> {
+        const [review] = await db
+            .select({ id: activityTable.id })
+            .from(activityTable)
+            .where(
+                and(
+                    eq(activityTable.repositoryId, repositoryId),
+                    eq(activityTable.targetIid, targetIid),
+                    eq(activityTable.type, "pr_review"),
+                    eq(activityTable.targetCommentId, commentId),
+                ),
+            )
+            .limit(1);
+        return review != null;
+    }
+
     public async hasQueuedOrStartedPullRequestReview(repositoryId: number, targetIid: number): Promise<boolean> {
         const [openPullRequestReviewCount] = await db
             .select({ total: count() })
@@ -626,7 +642,7 @@ export class ActivityService {
                     eq(activityTable.type, activity.type),
                     inArray(activityTable.status, ["queued", "started"]),
                     ne(activityTable.id, id),
-                    activity.targetCommentId == null
+                    activity.type === "pr_review" || activity.targetCommentId == null
                         ? undefined
                         : eq(activityTable.targetCommentId, activity.targetCommentId),
                     activity.targetInlineReviewId == null
@@ -931,9 +947,11 @@ export class ActivityService {
             const llmSender = createModelProviderSender(modelProvider, activity.modelName, activity.reasoningEffort);
 
             if (activity.type === "pr_review") {
+                const isManualReview = activity.targetCommentId != null;
                 const previous = await this.findLastReviewedPullRequest(activity.repositoryId, activity.targetIid);
-                const previousHeadSha = previous?.headSha ?? null;
-                if (previousHeadSha && previousHeadSha === activity.headSha) {
+                // Keep the discussion for a manual review but cover the entire pull request.
+                const baseline = isManualReview ? null : previous;
+                if (baseline?.headSha === activity.headSha) {
                     await this.appendLog(id, {
                         type: "common",
                         timestamp: new Date().toISOString(),
@@ -954,9 +972,9 @@ export class ActivityService {
                         language: repository.language,
                         userPrompt: repository.userPrompt,
                         activityId,
-                        isFollowUpReview: previousHeadSha != null,
-                        previousHeadSha,
-                        previousStartSha: previous?.startSha ?? null,
+                        isFollowUpReview: previous != null,
+                        previousHeadSha: baseline?.headSha ?? null,
+                        previousStartSha: baseline?.startSha ?? null,
                         triageEnabled: repository.prTriageEnabled,
                         reviewUnitCap: modelProvider.reviewUnitCap,
                     }),
