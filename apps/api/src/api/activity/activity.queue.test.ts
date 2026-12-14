@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { resolve } from "node:path";
+import { MockProvider } from "../../../mock/provider.js";
 
 if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
     it("passes activity queue integration in an isolated process", () => {
@@ -51,7 +52,9 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
     const { encrypt } = await import("../../util/encrypt.js");
     const { ActivityService } = await import("./activity.service.js");
     const { ModelProviderService } = await import("../model/model.service.js");
+    const { RepositoryService } = await import("../repository/repository.service.js");
     const { activityQueue } = await import("./activity.queue.js");
+    const { queueTriggeredPullRequestReview } = await import("../../util/webhook-controller.js");
 
     migrate(db, { migrationsFolder: resolve(import.meta.dir, "../../../../../packages/db/src/migration") });
 
@@ -78,7 +81,7 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
                 activityConcurrency,
                 earlyLimitFiveHourPercent,
             })
-            .returning({ id: modelProviderTable.id });
+            .returning();
         const [access] = await db
             .insert(gitProviderAccessTable)
             .values({
@@ -99,7 +102,7 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
                 modelProviderId: modelProvider.id,
                 modelName: "test-model",
             })
-            .returning({ id: repositoryTable.id });
+            .returning();
         return { modelProvider, repository };
     }
 
@@ -270,6 +273,76 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             expect(runIssueReplyOnOpenMock.mock.calls.length).toBe(calls);
         });
 
+        it.each([true, false])("reviews the same head once per trigger comment with triage %s", async (enabled) => {
+            const { modelProvider, repository } = await insertProvider();
+            await db
+                .update(repositoryTable)
+                .set({ prTriageEnabled: enabled })
+                .where(eq(repositoryTable.id, repository.id));
+            const provider = new MockProvider({
+                detail: {
+                    title: "Test",
+                    description: null,
+                    sourceBranch: "feature",
+                    targetBranch: "main",
+                    author: "dev",
+                    state: "opened",
+                },
+                diffs: [],
+            });
+            provider.fetchPullRequestChangedFileCount = async () => 1;
+            const createProvider = spyOn(RepositoryService.prototype, "createGitProvider").mockResolvedValue(provider);
+            const trigger = (commentId: number) =>
+                queueTriggeredPullRequestReview(provider, repository, modelProvider, 12, commentId, { userId: 1 });
+            try {
+                const { headSha, startSha } = await provider.fetchPullRequestVersion(12);
+                const input = reviewInput(repository.id, modelProvider.id, 12, headSha);
+                await db.insert(activityTable).values({
+                    ...input,
+                    provider: repository.provider,
+                    repositoryPath: repository.path,
+                    status: "completed",
+                    completedAt: new Date(),
+                    startSha,
+                });
+
+                expect((await trigger(41)).status).toBe(202);
+                const [review] = await db.select().from(activityTable).where(eq(activityTable.targetCommentId, 41));
+                await waitForStatus(review.id, "started");
+                expect((await trigger(42)).status).toBe(200);
+                releaseReview?.();
+                await waitForStatus(review.id, "completed");
+                expect(runPullRequestReviewMock).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        isFollowUpReview: true,
+                        previousHeadSha: null,
+                        previousStartSha: null,
+                        triageEnabled: enabled,
+                    }),
+                );
+
+                expect((await trigger(41)).status).toBe(200);
+                expect((await trigger(42)).status).toBe(202);
+                const [next] = await db.select().from(activityTable).where(eq(activityTable.targetCommentId, 42));
+                await waitForStatus(next.id, "completed");
+                const automaticId = await activityQueue.push(input);
+                activityQueue.drain();
+                const automatic = await waitForStatus(automaticId, "completed");
+                expect(automatic.logs[0]?.message).toBe("Skipped: head already reviewed");
+                expect(runPullRequestReviewMock).toHaveBeenCalledTimes(2);
+            } finally {
+                createProvider.mockRestore();
+            }
+        });
+
+        it("keeps the manual request when a newer push updates its queued head", async () => {
+            const { modelProvider, repository } = await insertProvider();
+            const input = reviewInput(repository.id, modelProvider.id, 1, "old");
+            const id = await activityQueue.push({ ...input, targetCommentId: 31 });
+            expect(await activityQueue.push({ ...input, headSha: "new" })).toBe(id);
+            expect(await new ActivityService().findById(id)).toMatchObject({ headSha: "new", targetCommentId: 31 });
+        });
+
         it("coalesces duplicate pr_review push into one queued row", async () => {
             const { modelProvider, repository } = await insertProvider();
             const firstId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 1, "sha-a"));
@@ -327,11 +400,15 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
 
         it("does not start queued pr_review while same pr is started", async () => {
             const { modelProvider, repository } = await insertProvider(2);
-            const startedId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 1, "sha-1"));
+            const startedId = await activityQueue.push({
+                ...reviewInput(repository.id, modelProvider.id, 1, "sha-1"),
+                targetCommentId: 31,
+            });
             activityQueue.drain();
             await waitForStatus(startedId, "started", 3000);
             const queuedId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 1, "sha-2"));
             expect(queuedId).not.toBe(startedId);
+            expect(await new ActivityService().hasQueuedOrStartedActivity(startedId)).toBe(true);
             const otherId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 2, "sha-3"));
             activityQueue.drain();
             await Bun.sleep(80);
@@ -506,6 +583,7 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
                 type: "pr_review",
                 status: "started",
                 targetIid: 10,
+                targetCommentId: 55,
                 headSha: "sha-requeue",
                 logVersion: "1",
                 startedAt: new Date(),
@@ -522,6 +600,7 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
                     ),
                 );
             expect(queued.status).toBe("queued");
+            expect(queued.targetCommentId).toBe(55);
             activityQueue.drain();
             await waitForStatus(queued.id, "started", 5000);
         });

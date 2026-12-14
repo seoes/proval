@@ -43,7 +43,7 @@ export async function buildFollowUpThreadContext(provider: GitProvider, prIid: n
 
     return [
         "# Existing PR discussion (previews)",
-        "This is a follow-up push review. Read these threads so you understand what was already discussed.",
+        "Read these threads so you understand what was already discussed.",
         "Previews are truncated.",
         "",
         `## Conversation comments (${recentCommentList.length})`,

@@ -263,6 +263,7 @@ const handleGitLabPullRequestNoteWebhook: HandleGitLabPullRequestNoteWebhook = a
             repository,
             modelProvider,
             payload.merge_request.iid,
+            commentId,
             commenterId == null ? null : { userId: commenterId },
         );
     }

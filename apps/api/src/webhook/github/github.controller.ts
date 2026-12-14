@@ -316,6 +316,7 @@ async function handleIssueCommentWebhook(
                 repository,
                 modelProvider,
                 issueNumber,
+                commentId,
                 sender?.login ? { login: sender.login } : null,
             );
         }
