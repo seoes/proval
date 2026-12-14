@@ -583,6 +583,7 @@ async function startForgejoPrReply(
             repository,
             modelProvider,
             prNumber,
+            commentId,
             commenterUsername ? { login: commenterUsername } : null,
         );
     }

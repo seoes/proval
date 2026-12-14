@@ -70,7 +70,7 @@ export async function runReviewPlanAgent(
         getFileDiffTool(workspace),
         usePushScope ? getPushChangedFileListTool(workspace) : null,
         usePushScope ? getPushFileDiffTool(workspace) : null,
-        usePushScope ? getChangedFileListTool(workspace) : null,
+        isFollowUpReview ? getChangedFileListTool(workspace) : null,
         grepTool(workspace),
         symbolGraph ? findCodeReferenceTool(symbolGraph) : null,
         globTool(workspace),

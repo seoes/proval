@@ -31,7 +31,8 @@
             aria-hidden="true"
             class="absolute top-1 bottom-1 rounded-md bg-primary shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-[left,width] duration-200 ease-out motion-reduce:transition-none dark:shadow-none"
             style:left="{active.offsetLeft}px"
-            style:width="{active.offsetWidth}px"></span>
+            style:width="{active.offsetWidth}px">
+        </span>
     {/if}
     {#each options as option, i (option.value)}
         <button

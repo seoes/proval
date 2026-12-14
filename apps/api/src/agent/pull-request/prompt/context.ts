@@ -41,7 +41,9 @@ export async function generatePullRequestPrompt(
                   "# Workspace rules and tool intent",
                   "- The workspace is a **head-only** snapshot of this PR. There is no base tree checkout.",
                   "- Call `get_file_diff` on candidate paths first (default against=start: the PR change). Use against=base only to compare against the current merge target. Inline comments must use start hunks.",
-                  "- On a follow-up push review, prefer `get_push_file_diff` / `get_push_changed_file_list` for this push, and use full-PR diff tools only for regression or boundary checks.",
+                  ...(previousHeadSha
+                      ? ["Prefer `get_push_file_diff` and `get_push_changed_file_list` for this push."]
+                      : []),
                   "- Call `get_file_content` / `grep` / `glob` / `list_directory` only for **head** context (callers, contracts, surrounding lines, imports) after you have a specific suspicion from the diff (why: avoid dumping the repo into context).",
                   "- Deleted paths: rely on diff hunks only — the file will not exist in the workspace.",
                   "- Do not dump the whole repository into context.",

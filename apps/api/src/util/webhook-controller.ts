@@ -44,6 +44,7 @@ export async function queueTriggeredPullRequestReview(
     repository: Repository,
     modelProvider: ModelProvider,
     prIid: number,
+    commentId: number,
     commenter: GitUserPermissionIdentity | null,
 ): Promise<Response> {
     const skip = (message: string) => new Response(JSON.stringify({ message }), { status: 200 });
@@ -65,7 +66,12 @@ export async function queueTriggeredPullRequestReview(
     }
 
     const { headSha } = await provider.fetchPullRequestVersion(prIid);
-    const skipMessage = await skipPullRequestReviewBeforeQueue(new ActivityService(), {
+    if ((await provider.fetchPullRequestChangedFileCount(prIid)) === 0) {
+        return skip("Skipped: no changed files");
+    }
+
+    const activityService = new ActivityService();
+    const skipMessage = await skipPullRequestReviewBeforeQueue(activityService, {
         repositoryId: repository.id,
         targetIid: prIid,
         headSha,
@@ -73,9 +79,8 @@ export async function queueTriggeredPullRequestReview(
         event: "trigger",
     });
     if (skipMessage) return skip(skipMessage);
-
-    if ((await provider.fetchPullRequestChangedFileCount(prIid)) === 0) {
-        return skip("Skipped: no changed files");
+    if (await activityService.hasReviewForComment(repository.id, prIid, commentId)) {
+        return skip("Skipped: review already requested by this comment");
     }
 
     await activityQueue.push({
@@ -84,6 +89,7 @@ export async function queueTriggeredPullRequestReview(
         modelName: repository.modelName,
         type: "pr_review",
         targetIid: prIid,
+        targetCommentId: commentId,
         headSha,
     });
     activityQueue.drain();
