@@ -11,7 +11,12 @@ import { GitLabProvider } from "../../git-provider/gitlab.js";
 import { log, logError } from "../../util/log.js";
 import { isBotMentioned, isReviewRequested, shouldSkipReplyWithoutMention } from "../../util/mention.js";
 import { isAllowedTargetBranch } from "../../util/allowed-target-branch.js";
-import { queueTriggeredPullRequestReview, skipIfInsufficientAccess } from "../../util/webhook-controller.js";
+import {
+    isBotNewlyAddedReviewer,
+    isSameUsername,
+    queueTriggeredPullRequestReview,
+    skipIfInsufficientAccess,
+} from "../../util/webhook-controller.js";
 import { ActivityService } from "../../api/activity/activity.service.js";
 import { activityQueue } from "../../api/activity/activity.queue.js";
 import { CommentService } from "../../api/comment/comment.service.js";
@@ -103,7 +108,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
     }
 
     const reviewMode = repository.prReviewOnPush;
-    if (!repository.prEnabled || reviewMode === "off") {
+    if (!repository.prEnabled || (reviewMode === "off" && !repository.prReviewOnReviewer)) {
         return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
     }
 
@@ -119,8 +124,63 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
     );
     const oldrev = (pullRequest as { oldrev?: string | null }).oldrev;
     const hasPush = typeof oldrev === "string" && oldrev.length > 0;
-    const changes = (payload as { changes?: { draft?: { previous?: boolean; current?: boolean } } }).changes;
+    const changes = (
+        payload as {
+            changes?: {
+                draft?: { previous?: boolean; current?: boolean };
+                reviewers?: {
+                    previous?: Array<{ username?: string }>;
+                    current?: Array<{ username?: string }>;
+                };
+            };
+        }
+    ).changes;
     const becameReady = changes?.draft?.previous === true && changes?.draft?.current === false;
+    const authorId = (pullRequest as { author_id?: number }).author_id;
+
+    if (
+        action === "update" &&
+        repository.prReviewOnReviewer &&
+        changes?.reviewers &&
+        (reviewMode === "off" || (!hasPush && !becameReady))
+    ) {
+        const gitlabProvider = new GitLabProvider(access.baseUrl, token, project.id);
+        const botUsername = (await gitlabProvider.fetchCurrentUser()).username;
+        if (isBotNewlyAddedReviewer(botUsername, changes.reviewers.previous, changes.reviewers.current)) {
+            const requesterId = payload.user?.id ?? authorId;
+            return await queueTriggeredPullRequestReview(
+                gitlabProvider,
+                repository,
+                modelProvider,
+                pullRequest.iid,
+                requesterId == null ? null : { userId: requesterId },
+            );
+        }
+        return new Response(JSON.stringify({ message: "Skipped: bot was not newly assigned as reviewer" }), {
+            status: 200,
+        });
+    }
+
+    if (reviewMode === "off") {
+        if (action === "open" && repository.prReviewOnReviewer) {
+            const gitlabProvider = new GitLabProvider(access.baseUrl, token, project.id);
+            const botUsername = (await gitlabProvider.fetchCurrentUser()).username;
+            const reviewerList = await gitlabProvider.fetchPullRequestReviewerList(pullRequest.iid);
+            if (reviewerList.some((username) => isSameUsername(username, botUsername))) {
+                return await queueTriggeredPullRequestReview(
+                    gitlabProvider,
+                    repository,
+                    modelProvider,
+                    pullRequest.iid,
+                    authorId == null ? null : { userId: authorId },
+                );
+            }
+            return new Response(JSON.stringify({ message: "Skipped: bot is not assigned as reviewer" }), {
+                status: 200,
+            });
+        }
+        return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
+    }
 
     const allowedAction = action === "open" || action === "reopen" || (action === "update" && (hasPush || becameReady));
     if (!allowedAction) {
@@ -143,7 +203,6 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
     }
 
     const gitlabProvider = new GitLabProvider(access.baseUrl, token, project.id);
-    const authorId = (pullRequest as { author_id?: number }).author_id;
     const accessSkip = await skipIfInsufficientAccess(
         gitlabProvider,
         authorId == null ? null : { userId: authorId },
