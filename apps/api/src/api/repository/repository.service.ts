@@ -101,6 +101,7 @@ export class RepositoryService {
         }
         const values = {
             ...data,
+            prReviewOnReviewer: this.normalizePrReviewOnReviewer(data.provider, data.prReviewOnReviewer),
             webhookSecret: data.provider !== "github" && secret ? this.encryptWebhookSecret(secret) : null,
             webhookSigningToken: signingToken ? encrypt(signingToken) : null,
         };
@@ -166,6 +167,23 @@ export class RepositoryService {
         }
         if (Object.hasOwn(cleanData, "reasoningEffort")) {
             cleanData.reasoningEffort = this.normalizeReasoningEffort(cleanData.reasoningEffort);
+        }
+        if (Object.hasOwn(cleanData, "prReviewOnReviewer") || cleanData.provider === "github") {
+            let targetProvider = cleanData.provider;
+            if (!targetProvider) {
+                const [existing] = await db
+                    .select({ provider: repositoryTable.provider })
+                    .from(repositoryTable)
+                    .where(eq(repositoryTable.id, repositoryId));
+                if (!existing) {
+                    throw new Error("Repository not found");
+                }
+                targetProvider = existing.provider;
+            }
+            cleanData.prReviewOnReviewer = this.normalizePrReviewOnReviewer(
+                targetProvider,
+                cleanData.prReviewOnReviewer,
+            );
         }
         let gitLabRevokeAfterUpdate: {
             baseUrl: string;
@@ -442,6 +460,19 @@ export class RepositoryService {
             }
         }
         await db.delete(repositoryTable).where(eq(repositoryTable.id, id));
+    }
+
+    private normalizePrReviewOnReviewer(provider: Repository["provider"], value: unknown): boolean | null {
+        if (provider === "github") {
+            return null;
+        }
+        if (value === undefined || value === null) {
+            return false;
+        }
+        if (typeof value !== "boolean") {
+            throw new Error("prReviewOnReviewer must be a boolean");
+        }
+        return value;
     }
 
     private normalizeReasoningEffort(reasoningEffort: unknown): ReasoningEffort {

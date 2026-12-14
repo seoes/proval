@@ -126,6 +126,7 @@ async function runRepositoryServiceTests() {
             prMinAccessLevel: 0,
             prInlineReview: true,
             prReviewOnPush: "on_every_push",
+            prReviewOnReviewer: false,
             prReviewOnTrigger: true,
             prReviewOnClose: "continue",
             prIgnoreDraft: true,
@@ -340,6 +341,181 @@ async function runRepositoryServiceTests() {
             await expect(repositoryService.update(1, { userPrompt: 42 as unknown as string })).rejects.toThrow(
                 "Custom instructions must be a string",
             );
+        });
+    });
+
+    describe("prReviewOnReviewer normalization", () => {
+        const repositoryService = new RepositoryService();
+
+        beforeEach(() => {
+            insertMock.mockClear();
+            insertValuesMock.mockClear();
+            insertReturningMock.mockClear();
+            selectMock.mockClear();
+            updateMock.mockClear();
+            updateSetMock.mockClear();
+            updateReturningMock.mockClear();
+            findByIdMock.mockClear();
+            getAccessTokenMock.mockClear();
+            createProjectAccessTokenMock.mockClear();
+            removeProjectAccessTokenMock.mockClear();
+            selectResultQueue = [];
+        });
+
+        it("forces prReviewOnReviewer to null when creating a github repository even if true is sent", async () => {
+            insertReturningMock.mockImplementation(() =>
+                Promise.resolve([
+                    makeRepositoryRow({
+                        provider: "github",
+                        prReviewOnReviewer: null,
+                        webhookSecret: null,
+                        githubInstallationId: 1,
+                        githubRepositoryId: 200,
+                        gitProviderAccessId: null,
+                        gitProviderRepositoryId: null,
+                    }),
+                ]),
+            );
+
+            const result = await repositoryService.create({
+                path: "owner/repo",
+                provider: "github",
+                githubInstallationId: 1,
+                githubRepositoryId: 200,
+                prReviewOnReviewer: true,
+            });
+
+            expect(insertValuesMock).toHaveBeenCalledTimes(1);
+            expect(insertValuesMock.mock.calls[0][0]).toMatchObject({
+                provider: "github",
+                prReviewOnReviewer: null,
+            });
+            expect(result.prReviewOnReviewer).toBeNull();
+        });
+
+        it("defaults prReviewOnReviewer to false when creating a gitlab or forgejo repository", async () => {
+            insertReturningMock.mockImplementation(() =>
+                Promise.resolve([
+                    makeRepositoryRow({
+                        provider: "forgejo",
+                        prReviewOnReviewer: false,
+                    }),
+                ]),
+            );
+
+            const forgejoResult = await repositoryService.create({
+                path: "group/repo",
+                provider: "forgejo",
+                webhookSecret: "webhook-secret",
+                gitProviderAccessId: 1,
+                gitProviderRepositoryId: 100,
+            });
+
+            expect(insertValuesMock.mock.calls[0][0]).toMatchObject({
+                provider: "forgejo",
+                prReviewOnReviewer: false,
+            });
+            expect(forgejoResult.prReviewOnReviewer).toBe(false);
+
+            insertValuesMock.mockClear();
+            insertReturningMock.mockImplementation(() =>
+                Promise.resolve([
+                    makeRepositoryRow({
+                        provider: "gitlab",
+                        prReviewOnReviewer: false,
+                        accessToken: null,
+                        accessTokenId: null,
+                    }),
+                ]),
+            );
+            updateReturningMock.mockImplementation(() =>
+                Promise.resolve([
+                    makeRepositoryRow({
+                        provider: "gitlab",
+                        prReviewOnReviewer: false,
+                        accessToken: "glpat-project-new",
+                        accessTokenId: 99,
+                    }),
+                ]),
+            );
+
+            const gitlabResult = await repositoryService.create({
+                path: "group/repo",
+                provider: "gitlab",
+                webhookSecret: "webhook-secret",
+                gitProviderAccessId: 1,
+                gitProviderRepositoryId: 100,
+            });
+
+            expect(insertValuesMock.mock.calls[0][0]).toMatchObject({
+                provider: "gitlab",
+                prReviewOnReviewer: false,
+            });
+            expect(gitlabResult.prReviewOnReviewer).toBe(false);
+        });
+
+        it("forces prReviewOnReviewer to null on partial update of a github repository without provider in payload", async () => {
+            selectResultQueue = [[{ provider: "github" }], [{ lastUsedAt: null }]];
+            updateReturningMock.mockImplementation(() =>
+                Promise.resolve([
+                    makeRepositoryRow({
+                        provider: "github",
+                        prReviewOnReviewer: null,
+                    }),
+                ]),
+            );
+
+            const result = await repositoryService.update(1, {
+                prReviewOnReviewer: true,
+            });
+
+            expect(updateSetMock).toHaveBeenCalledTimes(1);
+            expect(updateSetMock.mock.calls[0][0]).toMatchObject({
+                prReviewOnReviewer: null,
+            });
+            expect(result.prReviewOnReviewer).toBeNull();
+        });
+
+        it("persists prReviewOnReviewer true on partial update of a forgejo repository", async () => {
+            selectResultQueue = [[{ provider: "forgejo" }], [{ lastUsedAt: null }]];
+            updateReturningMock.mockImplementation(() =>
+                Promise.resolve([
+                    makeRepositoryRow({
+                        provider: "forgejo",
+                        prReviewOnReviewer: true,
+                    }),
+                ]),
+            );
+
+            const result = await repositoryService.update(1, {
+                prReviewOnReviewer: true,
+            });
+
+            expect(updateSetMock).toHaveBeenCalledTimes(1);
+            expect(updateSetMock.mock.calls[0][0]).toMatchObject({
+                prReviewOnReviewer: true,
+            });
+            expect(result.prReviewOnReviewer).toBe(true);
+        });
+
+        it("rejects non boolean prReviewOnReviewer for non github repositories", async () => {
+            await expect(
+                repositoryService.create({
+                    path: "group/repo",
+                    provider: "forgejo",
+                    webhookSecret: "webhook-secret",
+                    gitProviderAccessId: 1,
+                    gitProviderRepositoryId: 100,
+                    prReviewOnReviewer: "yes" as unknown as boolean,
+                }),
+            ).rejects.toThrow("prReviewOnReviewer must be a boolean");
+
+            selectResultQueue = [[{ provider: "forgejo" }]];
+            await expect(
+                repositoryService.update(1, {
+                    prReviewOnReviewer: "yes" as unknown as boolean,
+                }),
+            ).rejects.toThrow("prReviewOnReviewer must be a boolean");
         });
     });
 }

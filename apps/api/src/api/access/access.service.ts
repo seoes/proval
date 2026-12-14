@@ -143,6 +143,9 @@ export class GitLabAccessService {
         if (input.defaultMaxRetries !== undefined && !isValidMaxRetries(input.defaultMaxRetries)) {
             throw new Error("An integer from 1 to 3 is required for defaultMaxRetries");
         }
+        if (input.defaultPrReviewOnReviewer !== undefined && typeof input.defaultPrReviewOnReviewer !== "boolean") {
+            throw new Error("A boolean is required for defaultPrReviewOnReviewer");
+        }
         const name = input.name?.trim();
         const baseUrl = input.baseUrl?.trim();
         if (!name) {
@@ -177,6 +180,7 @@ export class GitLabAccessService {
                 autoCreateEnabled: false,
                 defaultAutoRetry: false,
                 defaultMaxRetries: 1,
+                defaultPrReviewOnReviewer: false,
             });
         } else {
             const secretInput = normalizeWebhookSecret(input.defaultWebhookSecret);
@@ -202,7 +206,13 @@ export class GitLabAccessService {
                 ) {
                     continue;
                 }
-                if ((key === "defaultAutoRetry" || key === "defaultMaxRetries") && input[key] === undefined) continue;
+                if (
+                    (key === "defaultAutoRetry" ||
+                        key === "defaultMaxRetries" ||
+                        key === "defaultPrReviewOnReviewer") &&
+                    input[key] === undefined
+                )
+                    continue;
                 const value = input[key as keyof typeof input];
                 if (isAccessAutoCreateDefaultConfigValueMissing(value)) {
                     throw new Error(`${key} is required when auto create is enabled`);

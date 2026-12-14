@@ -126,6 +126,7 @@ if (process.env.PROVAL_WEBHOOK_TEST_CHILD !== "1") {
         defaultPrMinAccessLevel: 0,
         defaultPrInlineReview: true,
         defaultPrReviewOnPush: "on_every_push",
+        defaultPrReviewOnReviewer: false,
         defaultPrReviewOnTrigger: true,
         defaultAutoRetry: true,
         defaultMaxRetries: 2,
@@ -239,6 +240,18 @@ if (process.env.PROVAL_WEBHOOK_TEST_CHILD !== "1") {
             expect(
                 (await request("/repository", "POST", { ...repositoryInput, webhookSecret: secret, maxRetries }))
                     .status,
+            ).toBe(400);
+        }
+        for (const prReviewOnReviewer of ["true", 1, {}]) {
+            expect((await request(path, "PUT", { prReviewOnReviewer })).status).toBe(400);
+            expect(
+                (
+                    await request("/repository", "POST", {
+                        ...repositoryInput,
+                        webhookSecret: secret,
+                        prReviewOnReviewer,
+                    })
+                ).status,
             ).toBe(400);
         }
     });
