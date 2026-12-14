@@ -193,6 +193,7 @@ const handleForgejoPullRequestWebhook = async (
             repository,
             modelProvider,
             pr.number,
+            null,
             requesterLogin ? { login: requesterLogin } : null,
         );
     }
@@ -215,6 +216,7 @@ const handleForgejoPullRequestWebhook = async (
                     repository,
                     modelProvider,
                     pr.number,
+                    null,
                     pr.user?.login ? { login: pr.user.login } : null,
                 );
             }

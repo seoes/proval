@@ -38,13 +38,13 @@ export async function skipIfInsufficientAccess(
     return null;
 }
 
-/** Queues a review requested by the trigger word comment. Draft state is ignored because the request is explicit. */
+/** Queues a review requested by a trigger word comment or reviewer assignment. Draft state is ignored because the request is explicit. */
 export async function queueTriggeredPullRequestReview(
     provider: GitProvider,
     repository: Repository,
     modelProvider: ModelProvider,
     prIid: number,
-    commentId: number,
+    commentId: number | null,
     commenter: GitUserPermissionIdentity | null,
 ): Promise<Response> {
     const skip = (message: string) => new Response(JSON.stringify({ message }), { status: 200 });
@@ -79,7 +79,12 @@ export async function queueTriggeredPullRequestReview(
         event: "trigger",
     });
     if (skipMessage) return skip(skipMessage);
-    if (await activityService.hasReviewForComment(repository.id, prIid, commentId)) {
+    if (commentId == null) {
+        const lastHeadSha = await activityService.findLastReviewedHeadSha(repository.id, prIid);
+        if (lastHeadSha && lastHeadSha === headSha) {
+            return skip("Skipped: head already reviewed");
+        }
+    } else if (await activityService.hasReviewForComment(repository.id, prIid, commentId)) {
         return skip("Skipped: review already requested by this comment");
     }
 
@@ -89,7 +94,7 @@ export async function queueTriggeredPullRequestReview(
         modelName: repository.modelName,
         type: "pr_review",
         targetIid: prIid,
-        targetCommentId: commentId,
+        ...(commentId != null ? { targetCommentId: commentId } : {}),
         headSha,
     });
     activityQueue.drain();

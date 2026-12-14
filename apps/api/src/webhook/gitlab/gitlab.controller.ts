@@ -153,6 +153,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
                 repository,
                 modelProvider,
                 pullRequest.iid,
+                null,
                 requesterId == null ? null : { userId: requesterId },
             );
         }
@@ -172,6 +173,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
                     repository,
                     modelProvider,
                     pullRequest.iid,
+                    null,
                     authorId == null ? null : { userId: authorId },
                 );
             }
