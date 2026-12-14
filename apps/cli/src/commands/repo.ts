@@ -20,6 +20,7 @@ const columnList: Column<RepositoryResponse>[] = [
 const settableFieldMap: Record<string, (raw: string) => unknown> = {
     prEnabled: parseBoolean,
     prReviewOnTrigger: parseBoolean,
+    prReviewOnReviewer: parseBoolean,
     prInlineReview: parseBoolean,
     prIgnoreDraft: parseBoolean,
     prReplyEnabled: parseBoolean,
