@@ -102,9 +102,9 @@ export function isBotNewlyAddedReviewer(
     previousList: Array<{ username?: string }> | undefined,
     currentList: Array<{ username?: string }> | undefined,
 ): boolean {
-    const inCurrent = (currentList ?? []).some((item) => isSameUsername(item.username, botUsername));
+    const inCurrent = (currentList ?? []).some((item) => isSameUsername(item?.username, botUsername));
     if (!inCurrent) return false;
-    const inPrevious = (previousList ?? []).some((item) => isSameUsername(item.username, botUsername));
+    const inPrevious = (previousList ?? []).some((item) => isSameUsername(item?.username, botUsername));
     return !inPrevious;
 }
 
