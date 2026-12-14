@@ -91,6 +91,23 @@ export async function queueTriggeredPullRequestReview(
     return new Response(JSON.stringify({ message: "Review queued" }), { status: 202 });
 }
 
+export function isSameUsername(first: string | null | undefined, second: string | null | undefined): boolean {
+    const normalizedFirst = first?.trim().toLowerCase();
+    const normalizedSecond = second?.trim().toLowerCase();
+    return Boolean(normalizedFirst && normalizedSecond && normalizedFirst === normalizedSecond);
+}
+
+export function isBotNewlyAddedReviewer(
+    botUsername: string,
+    previousList: Array<{ username?: string }> | undefined,
+    currentList: Array<{ username?: string }> | undefined,
+): boolean {
+    const inCurrent = (currentList ?? []).some((item) => isSameUsername(item.username, botUsername));
+    if (!inCurrent) return false;
+    const inPrevious = (previousList ?? []).some((item) => isSameUsername(item.username, botUsername));
+    return !inPrevious;
+}
+
 export function resolveForgejoWebhookEvent(c: Context): string {
     const event =
         c.req.header("X-Forgejo-Event-Type") ||

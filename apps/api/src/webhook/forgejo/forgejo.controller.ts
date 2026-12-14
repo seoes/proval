@@ -5,6 +5,7 @@ import { log, logError } from "../../util/log.js";
 import { isBotMentioned, isReviewRequested, shouldSkipReplyWithoutMention } from "../../util/mention.js";
 import { isAllowedTargetBranch } from "../../util/allowed-target-branch.js";
 import {
+    isSameUsername,
     queueTriggeredPullRequestReview,
     resolveForgejoWebhookEvent,
     skipIfInsufficientAccess,
@@ -38,6 +39,8 @@ interface ForgejoPullRequestPayload {
         owner: { login: string };
         name: string;
     };
+    requested_reviewer?: { login?: string } | null;
+    sender?: { login?: string };
 }
 
 interface ForgejoIssuesPayload {
@@ -100,7 +103,7 @@ export const handleForgejoWebhook = async (c: Context) => {
 
     const payload = c.get("forgejoPayload") as ForgejoPullRequestPayload | ForgejoIssuesPayload | ForgejoCommentPayload;
     try {
-        if (event === "pull_request" || event === "pull_request_sync") {
+        if (event === "pull_request" || event === "pull_request_sync" || event === "pull_request_review_request") {
             return await handleForgejoPullRequestWebhook(
                 payload as ForgejoPullRequestPayload,
                 repository,
@@ -115,12 +118,23 @@ export const handleForgejoWebhook = async (c: Context) => {
 
         // Handle inline review creation
         if (payload.action === "reviewed") {
-            return await handleForgejoReviewedWebhook(payload, repository, modelProvider, access);
+            return await handleForgejoReviewedWebhook(
+                payload as ForgejoCommentPayload,
+                repository,
+                modelProvider,
+                access,
+            );
         }
 
         // Handle comment (including inline review comments)
         if (event === "issue_comment" || event === "pull_request_comment" || event === "pull_request_review_comment") {
-            return await handleForgejoCommentWebhook(payload, repository, modelProvider, access, event);
+            return await handleForgejoCommentWebhook(
+                payload as ForgejoCommentPayload,
+                repository,
+                modelProvider,
+                access,
+                event,
+            );
         }
 
         log(`Skipped: event '${event}' is not supported (${repository.path})`, "Forgejo");
@@ -140,7 +154,75 @@ const handleForgejoPullRequestWebhook = async (
     const action = payload.action;
     const pr = payload.pull_request;
     const prInfo = `[#${pr.number}]: ${pr.title}`;
-    if (!repository.prEnabled || repository.prReviewOnPush === "off") {
+    if (!repository.prEnabled || (repository.prReviewOnPush === "off" && !repository.prReviewOnReviewer)) {
+        log(`Skipped: automatic review is off - ${prInfo}`, "Forgejo");
+        return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
+    }
+
+    if (action === "review_requested") {
+        if (!repository.prReviewOnReviewer) {
+            log(`Skipped: review on reviewer request is off - ${prInfo}`, "Forgejo");
+            return new Response(JSON.stringify({ message: "Skipped: review on reviewer request is off" }), {
+                status: 200,
+            });
+        }
+        if (!payload.requested_reviewer?.login) {
+            log(`Skipped: requested reviewer is not a user - ${prInfo}`, "Forgejo");
+            return new Response(JSON.stringify({ message: "Skipped: requested reviewer is not a user" }), {
+                status: 200,
+            });
+        }
+        const token = access.accessToken;
+        if (!token) {
+            return new Response(JSON.stringify({ error: "Repository has no access token" }), {
+                status: 500,
+            });
+        }
+        const [owner, repo] = payload.repository.full_name.split("/");
+        const forgejoProvider = new ForgejoProvider(access.baseUrl, token, owner, repo);
+        const botUsername = (await forgejoProvider.fetchCurrentUser()).username;
+        if (!isSameUsername(payload.requested_reviewer.login, botUsername)) {
+            log(`Skipped: requested reviewer is not the bot - ${prInfo}`, "Forgejo");
+            return new Response(JSON.stringify({ message: "Skipped: requested reviewer is not the bot" }), {
+                status: 200,
+            });
+        }
+        const requesterLogin = payload.sender?.login ?? pr.user?.login;
+        return await queueTriggeredPullRequestReview(
+            forgejoProvider,
+            repository,
+            modelProvider,
+            pr.number,
+            requesterLogin ? { login: requesterLogin } : null,
+        );
+    }
+
+    if (repository.prReviewOnPush === "off") {
+        if (action === "opened" && repository.prReviewOnReviewer) {
+            const token = access.accessToken;
+            if (!token) {
+                return new Response(JSON.stringify({ error: "Repository has no access token" }), {
+                    status: 500,
+                });
+            }
+            const [owner, repo] = payload.repository.full_name.split("/");
+            const forgejoProvider = new ForgejoProvider(access.baseUrl, token, owner, repo);
+            const botUsername = (await forgejoProvider.fetchCurrentUser()).username;
+            const reviewerList = await forgejoProvider.fetchPullRequestReviewerList(pr.number);
+            if (reviewerList.some((login) => isSameUsername(login, botUsername))) {
+                return await queueTriggeredPullRequestReview(
+                    forgejoProvider,
+                    repository,
+                    modelProvider,
+                    pr.number,
+                    pr.user?.login ? { login: pr.user.login } : null,
+                );
+            }
+            log(`Skipped: bot is not assigned as reviewer - ${prInfo}`, "Forgejo");
+            return new Response(JSON.stringify({ message: "Skipped: bot is not assigned as reviewer" }), {
+                status: 200,
+            });
+        }
         log(`Skipped: automatic review is off - ${prInfo}`, "Forgejo");
         return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
     }
