@@ -4,8 +4,8 @@ export default {
     name: "Snyk Code",
     title: "AI Code Review Alternative to Snyk Code | Proval",
     description:
-        "Proval is a self-hosted AI pull request reviewer, not a SAST scanner. Choose your model, keep code on your network, and review on GitHub, GitLab, and Forgejo.",
-    heroLead: "Self-hosted AI pull request review with a model you choose",
+        "Proval is a self-hosted AI review alternative to Snyk Code, not a SAST scanner. Use your own model and review on GitHub, GitLab, and Forgejo.",
+    heroLead: "The self-hosted AI review alternative to Snyk Code",
     intro: "Proval comments on pull requests, one of the places Snyk Code reports security findings, but Proval is not a SAST scanner with security rules or data flow analysis. It runs as one Docker container on your server and uses the model you choose, from a frontier API to a local model.",
     verdict:
         "Proval fits teams whose main job is general AI review of every change, with the model and the data under their own control, including Forgejo. Snyk Code fits teams whose main job is finding and fixing security vulnerabilities across a large estate, especially with GitLab, Bitbucket, Azure DevOps, and compliance requirements.",

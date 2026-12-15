@@ -5,7 +5,7 @@ export default {
     title: "AI Code Review Alternative to Gerrit | Proval",
     description:
         "Proval is a self-hosted AI reviewer for GitHub, GitLab, and Forgejo pull requests. Gerrit hosts Git and gates merges. Proval has no Gerrit integration.",
-    heroLead: "Self-hosted AI review for your pull requests",
+    heroLead: "The self-hosted AI reviewer for teams not on Gerrit",
     intro: "Proval and Gerrit both run on your own infrastructure and let reviewers leave inline comments on a diff. Gerrit is a Git host and workflow server that gates merges, not an AI reviewer, while Proval reviews pull requests on GitHub, GitLab, and Forgejo with no Gerrit integration.",
     verdict:
         "Choose Proval when your code already lives on GitHub, GitLab, or Forgejo and you want a self-hosted LLM reviewer with your own model endpoint. Choose Gerrit when you want to host Git yourself and gate every merge through patchset review, fine-grained permissions, and submit requirements.",

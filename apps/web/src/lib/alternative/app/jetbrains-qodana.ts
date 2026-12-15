@@ -4,8 +4,8 @@ export default {
     name: "Qodana",
     title: "AI Code Review Alternative to Qodana | Proval",
     description:
-        "Proval is a free, open source AI pull request reviewer you host yourself. It is not a static analysis or quality gate tool. Review on GitHub, GitLab, Forgejo.",
-    heroLead: "The AI pull request reviewer you host yourself",
+        "Proval is a free, open source AI review alternative to Qodana you host yourself. It is not a static analysis tool. Reviews GitHub, GitLab, and Forgejo.",
+    heroLead: "The self-hosted AI review alternative to Qodana",
     intro: "Proval posts a summary and inline comments on pull requests, much like the pull request analysis Qodana runs in CI, but it reviews with a language model instead of deterministic rules. Qodana checks code quality with JetBrains inspections and gates merges in CI, while Proval is an AI reviewer you host yourself on GitHub, GitLab, and Forgejo.",
     verdict:
         "Proval is for teams that want an AI reviewer they own, can point at any model endpoint, and can run on Forgejo or Gitea without a license deal. Qodana is for teams that need deterministic static analysis across many languages, code coverage, and auditable CI quality gates, and many teams run both.",

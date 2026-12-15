@@ -4,8 +4,8 @@ export default {
     name: "SonarQube",
     title: "AI Code Review Alternative to SonarQube | Proval",
     description:
-        "Proval is a free, open source AI pull request reviewer you host yourself. It is not a static analysis or quality gate tool. Review on GitHub, GitLab, Forgejo.",
-    heroLead: "The AI pull request reviewer you host yourself",
+        "Proval is a free, open source AI review alternative to SonarQube you host yourself. It is not a static analysis tool. Reviews GitHub, GitLab, and Forgejo.",
+    heroLead: "The self-hosted AI review alternative to SonarQube",
     intro: "Proval posts a summary and inline comments on pull requests, much like the PR decoration SonarQube posts from its analysis, but it reviews with a language model instead of deterministic rules. SonarQube verifies code with static analysis and quality gates, while Proval is an AI reviewer you host yourself on GitHub, GitLab, and Forgejo.",
     verdict:
         "Proval is for teams that want an AI reviewer they own, can point at any model endpoint, and can run on Forgejo or Gitea without a license contract. SonarQube is for teams that need deterministic static analysis, quality gates, and compliance reports, or an AI PR reviewer from the same vendor in Gitar, and many teams run both.",

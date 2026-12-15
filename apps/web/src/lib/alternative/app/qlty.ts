@@ -4,8 +4,8 @@ export default {
     name: "Qlty",
     title: "AI Code Review Alternative to Qlty | Proval",
     description:
-        "Proval is a free, open source AI pull request reviewer you host yourself. It is not a linter or coverage tool. Review on GitHub, GitLab, and Forgejo.",
-    heroLead: "The AI pull request reviewer you host yourself",
+        "Proval is a free, open source AI review alternative to Qlty, formerly Code Climate Quality, you host yourself. It is not a linter or coverage tool.",
+    heroLead: "The self-hosted AI review alternative to Qlty",
     intro: "Proval posts a summary and inline comments on pull requests, much like the comments Qlty posts from its static analysis. Qlty is a hosted code quality and coverage platform with linting, quality gates, and a free CLI, while Proval is an AI reviewer you host yourself on GitHub, GitLab, and Forgejo.",
     verdict:
         "Proval is for teams that want an AI reviewer they own, can point at any model endpoint, and can run on Forgejo or Gitea. Qlty is for teams that want one hosted platform for linting, coverage, security scanning, and quality gates on GitHub, and many teams run both.",

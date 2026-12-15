@@ -4,8 +4,8 @@ export default {
     name: "Semgrep",
     title: "AI Code Review Alternative to Semgrep | Proval",
     description:
-        "Proval is a self-hosted AI pull request reviewer, not a security scanner. Bring your own model and review on GitHub, GitLab, and Forgejo with no seat fee.",
-    heroLead: "An AI pull request reviewer you host yourself",
+        "Proval is a self-hosted AI review alternative to Semgrep, not a security scanner. Bring your own model and review GitHub, GitLab, and Forgejo with no seat fee.",
+    heroLead: "The self-hosted AI review alternative to Semgrep",
     intro: "Proval, like Semgrep, posts AI comments on pull requests and explains suggested changes. The difference is that Semgrep is a security scanning platform and Proval is a reviewer you host yourself with a model you choose.",
     verdict:
         "Proval fits teams that want a self-hosted AI reviewer with their own model and no seat bill. Semgrep is the better choice when you need SAST, dependency and secrets scanning, or merge blocking security policies, because Proval does none of that.",
