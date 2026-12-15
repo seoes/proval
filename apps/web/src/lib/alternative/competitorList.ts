@@ -33,6 +33,8 @@ export type Competitor = {
     shortfallList?: { title: string; body: string }[];
     /** Overrides the default intro under "Where <name> is ahead." for tools in another category. */
     shortfallLead?: string;
+    /** Overrides the closing CTA sentence for tools Proval does not run alongside. */
+    ctaLead?: string;
     pricePlanList?: { name: string; perReview: number }[];
     pricingNote?: string;
     migration?: { file: string; code: string; mapList: { from: string; to: string }[] };

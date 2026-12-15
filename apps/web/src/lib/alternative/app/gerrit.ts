@@ -102,6 +102,7 @@ export default {
     ],
     shortfallLead:
         "Gerrit does a different job. It hosts Git and gates merges, and Proval has no Gerrit integration, so here is where Gerrit is stronger and where the two still overlap.",
+    ctaLead: "One container, your model, your Git provider. Start with a pull request on GitHub, GitLab, or Forgejo.",
     shortfallList: [
         {
             title: "Git hosting and merge gate",

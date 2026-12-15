@@ -600,7 +600,8 @@ if (a.length === b.length && timingSafeEqual(a, b)) {"{"}</pre>
                 Review your next pull request with Proval.
             </h2>
             <p class="mt-5 max-w-xl text-base leading-7 text-white/80">
-                One container, your model, your Git provider. Run it next to {competitor.name} and compare.
+                {competitor.ctaLead ??
+                    `One container, your model, your Git provider. Run it next to ${competitor.name} and compare.`}
             </p>
         </div>
         <div class="flex shrink-0 flex-wrap gap-3">
