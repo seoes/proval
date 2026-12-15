@@ -50,7 +50,8 @@
     let prInlineReview = $state(true);
     let prReviewOnPush = $state<PrReviewOnPush>("on_every_push");
     let prReviewOnTrigger = $state(true);
-    const reviewOff = $derived(prReviewOnPush === "off" && !prReviewOnTrigger);
+    let prReviewOnReviewer = $state(false);
+    const reviewOff = $derived(prReviewOnPush === "off" && !prReviewOnTrigger && !prReviewOnReviewer);
     let prReviewOnClose = $state<PrReviewOnClose>("continue");
     let prIgnoreDraft = $state(true);
     let prReplyEnabled = $state(true);
@@ -171,6 +172,7 @@
         prInlineReview = item.defaultPrInlineReview ?? true;
         prReviewOnPush = item.defaultPrReviewOnPush ?? "on_every_push";
         prReviewOnTrigger = item.defaultPrReviewOnTrigger ?? true;
+        prReviewOnReviewer = item.defaultPrReviewOnReviewer;
         prReviewOnClose = item.defaultPrReviewOnClose ?? "continue";
         prIgnoreDraft = item.defaultPrIgnoreDraft ?? true;
         prReplyEnabled = item.defaultPrReplyEnabled ?? true;
@@ -252,6 +254,7 @@
                 body.defaultPrInlineReview = prInlineReview;
                 body.defaultPrReviewOnPush = prReviewOnPush;
                 body.defaultPrReviewOnTrigger = prReviewOnTrigger;
+                body.defaultPrReviewOnReviewer = prReviewOnReviewer;
                 body.defaultPrReviewOnClose = prReviewOnClose;
                 body.defaultPrIgnoreDraft = prIgnoreDraft;
                 body.defaultPrReplyEnabled = prReplyEnabled;
@@ -507,8 +510,17 @@
                                 </div>
                                 <ToggleSwitch bind:checked={prReviewOnTrigger} />
                             </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <div>
+                                    <FieldTitle>Review when requested as reviewer</FieldTitle>
+                                    <Description class="mb-0">
+                                        Start a review when the bot is requested as a reviewer on a pull request
+                                    </Description>
+                                </div>
+                                <ToggleSwitch bind:checked={prReviewOnReviewer} />
+                            </div>
                             {#if reviewOff}
-                                <p class="text-sm text-warning">Reviews will never run with both options off</p>
+                                <p class="text-sm text-warning">Reviews will never run with all review triggers off</p>
                             {/if}
                             <div
                                 class="flex items-center justify-between gap-2"
@@ -560,7 +572,7 @@
                             <!-- Skip opacity when reviewOff already dims the whole section -->
                             <div
                                 class="flex items-center justify-between gap-2"
-                                class:opacity-40={prEnabled && prReviewOnPush === "off" && prReviewOnTrigger}
+                                class:opacity-40={prEnabled && prReviewOnPush === "off" && !reviewOff}
                                 inert={prReviewOnPush === "off"}>
                                 <div>
                                     <FieldTitle class="ml-1">Ignore draft pull requests</FieldTitle>

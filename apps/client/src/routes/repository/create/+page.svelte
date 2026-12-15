@@ -183,6 +183,7 @@
                     prInlineReview: true,
                     prReviewOnPush: "on_every_push",
                     prReviewOnTrigger: true,
+                    prReviewOnReviewer: selectedProviderOption.type === "github" ? null : false,
                     prReviewOnClose: "continue",
                     prIgnoreDraft: true,
                     prTriageEnabled: false,

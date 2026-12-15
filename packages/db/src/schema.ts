@@ -135,6 +135,7 @@ export const gitProviderAccessTable = sqliteTable(
         defaultPrInlineReview: integer({ mode: "boolean" }),
         defaultPrReviewOnPush: text({ enum: ["off", "on_first_push", "on_every_push"] }),
         defaultPrReviewOnTrigger: integer({ mode: "boolean" }),
+        defaultPrReviewOnReviewer: integer({ mode: "boolean" }).notNull().default(false),
         defaultPrReviewOnClose: text({ enum: ["continue", "continue_if_started", "cancel"] }).default("continue"),
         defaultPrIgnoreDraft: integer({ mode: "boolean" }),
         defaultPrReplyEnabled: integer({ mode: "boolean" }),
@@ -196,6 +197,7 @@ export const repositoryTable = sqliteTable(
             .notNull()
             .default("on_every_push"),
         prReviewOnTrigger: integer({ mode: "boolean" }).notNull().default(true),
+        prReviewOnReviewer: integer({ mode: "boolean" }),
         prReviewOnClose: text({ enum: ["continue", "continue_if_started", "cancel"] })
             .notNull()
             .default("continue"),

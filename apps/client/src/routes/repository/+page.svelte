@@ -60,7 +60,7 @@
                     </div>
                 {/snippet}
                 {#snippet badge()}
-                    {#if repository.prEnabled && (repository.prReviewOnPush !== "off" || repository.prReviewOnTrigger)}
+                    {#if repository.prEnabled && (repository.prReviewOnPush !== "off" || repository.prReviewOnTrigger || Boolean(repository.prReviewOnReviewer))}
                         <Badge variant="success">Pull Request Review</Badge>
                     {/if}
                     {#if pullRequestReply}
@@ -72,7 +72,7 @@
                     {#if issueReply}
                         <Badge variant={issueReply.variant}>{issueReply.label}</Badge>
                     {/if}
-                    {#if repository.prEnabled && (repository.prReviewOnPush !== "off" || repository.prReviewOnTrigger) && repository.prInlineReview}
+                    {#if repository.prEnabled && (repository.prReviewOnPush !== "off" || repository.prReviewOnTrigger || Boolean(repository.prReviewOnReviewer)) && repository.prInlineReview}
                         <Badge variant="warning">Inline Review</Badge>
                     {/if}
                     <Badge variant="neutral">{repository.language}</Badge>

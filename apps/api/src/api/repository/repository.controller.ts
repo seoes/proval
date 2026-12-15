@@ -12,6 +12,17 @@ function retrySettingError(input: RepositoryUpdateInput): string | null {
     return null;
 }
 
+function prReviewOnReviewerSettingError(input: RepositoryUpdateInput): string | null {
+    if (
+        input.prReviewOnReviewer !== undefined &&
+        input.prReviewOnReviewer !== null &&
+        typeof input.prReviewOnReviewer !== "boolean"
+    ) {
+        return "prReviewOnReviewer must be a boolean";
+    }
+    return null;
+}
+
 export const findAllRepositoryController: Handler = async (c) => {
     const repositoryService = new RepositoryService();
     const repositoryList = await repositoryService.findAll();
@@ -34,6 +45,8 @@ export const createRepository: Handler = async (c) => {
 
     const retryError = retrySettingError(body);
     if (retryError) return c.json({ error: retryError }, 400);
+    const prReviewOnReviewerError = prReviewOnReviewerSettingError(body);
+    if (prReviewOnReviewerError) return c.json({ error: prReviewOnReviewerError }, 400);
 
     if (Object.hasOwn(body, "prAllowedTargetBranchList")) {
         try {
@@ -92,6 +105,8 @@ export const updateRepository: Handler = async (c) => {
 
     const retryError = retrySettingError(body);
     if (retryError) return c.json({ error: retryError }, 400);
+    const prReviewOnReviewerError = prReviewOnReviewerSettingError(body);
+    if (prReviewOnReviewerError) return c.json({ error: prReviewOnReviewerError }, 400);
 
     if (Object.hasOwn(body, "prAllowedTargetBranchList")) {
         try {

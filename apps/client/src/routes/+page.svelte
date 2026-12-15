@@ -151,7 +151,10 @@
     const activeReviewCount = $derived(
         data.repositoryList.filter(
             (repository) =>
-                repository.prEnabled && (repository.prReviewOnPush !== "off" || repository.prReviewOnTrigger),
+                repository.prEnabled &&
+                (repository.prReviewOnPush !== "off" ||
+                    repository.prReviewOnTrigger ||
+                    Boolean(repository.prReviewOnReviewer)),
         ).length,
     );
 

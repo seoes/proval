@@ -188,7 +188,7 @@
                         {/if}
                         <div class="mt-2 flex flex-col gap-2">
                             <div class="flex flex-wrap gap-1.5">
-                                {#if data.repository.prEnabled && (data.repository.prReviewOnPush !== "off" || data.repository.prReviewOnTrigger)}
+                                {#if data.repository.prEnabled && (data.repository.prReviewOnPush !== "off" || data.repository.prReviewOnTrigger || Boolean(data.repository.prReviewOnReviewer))}
                                     <Badge variant="success">Pull Request Review</Badge>
                                 {/if}
                                 {#if pullRequestReply}
@@ -202,7 +202,7 @@
                                 {/if}
                             </div>
                             <div class="flex flex-wrap gap-1.5">
-                                {#if data.repository.prEnabled && (data.repository.prReviewOnPush !== "off" || data.repository.prReviewOnTrigger) && data.repository.prInlineReview}
+                                {#if data.repository.prEnabled && (data.repository.prReviewOnPush !== "off" || data.repository.prReviewOnTrigger || Boolean(data.repository.prReviewOnReviewer)) && data.repository.prInlineReview}
                                     <Badge variant="warning">Inline Review</Badge>
                                 {/if}
                                 <Badge variant="neutral">{data.repository.language}</Badge>

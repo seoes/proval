@@ -122,6 +122,7 @@
             prInlineReview: data.repository.prInlineReview,
             prReviewOnPush: data.repository.prReviewOnPush,
             prReviewOnTrigger: data.repository.prReviewOnTrigger,
+            prReviewOnReviewer: data.repository.prReviewOnReviewer,
             prReviewOnClose: data.repository.prReviewOnClose,
             prIgnoreDraft: data.repository.prIgnoreDraft,
             prTriageEnabled: data.repository.prTriageEnabled,
