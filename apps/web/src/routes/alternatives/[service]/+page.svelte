@@ -20,6 +20,7 @@
                 description: competitor.description,
                 path,
                 competitor: competitor.name,
+                dateModified: competitor.verifiedAt,
             }),
         ];
         if (competitor.faqList?.length) {
@@ -33,7 +34,7 @@
     title={competitor.title}
     description={competitor.description}
     {path}
-    ogImagePath={competitor.ogImagePath}
+    ogImagePath={`/og-${competitor.slug}.png`}
     ogImageAlt={`Proval vs ${competitor.name}`}
     {jsonLd} />
 

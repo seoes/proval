@@ -95,9 +95,11 @@ apps/api/ is a API server for Proval. It's built with Bun. It's called api, back
 
 apps/web/ is a web application for Proval. It's built with Bun. It's called landing page, website. It uses 7903 port for development. It's deployed by Cloudflare Pages through GitHub Actions.
 
+Before adding or editing an alternatives page (`/alternatives`), read `apps/web/src/lib/alternative/AGENTS.md` in full. It holds the data format, research rules, Proval facts and checklist for those pages.
+
 ##### web OG images
 
-Open Graph images for the landing site are generated into `apps/web/static/` (`og.png`, `og-alternatives.png`, `og-coderabbit.png`, `og-qodo.png`, `og-greptile.png`, `og-graphite.png`). Size is always `1200x630`. PNG files are gitignored and created at build time.
+Open Graph images for the landing site are generated into `apps/web/static/` (`og.png`, `og-alternatives.png`, and `og-<slug>.png` for each alternatives page). Size is always `1200x630`. PNG files are gitignored and created at build time.
 
 **Design direction**
 
@@ -125,9 +127,9 @@ bun run build
 ```
 
 5. Confirm each PNG under `apps/web/static/` is `1200x630` and matches the design rules above.
-6. Wire page specific images through `SeoHead` (`ogImagePath`) and competitor `ogImagePath` in `competitorList.ts`.
+6. Wire page specific images through `SeoHead` (`ogImagePath`). Competitor pages use `/og-<slug>.png` automatically.
 
-When adding a new alternatives page, add a matching `render-og.ts` card entry and the `ogImagePath` field together. Do not commit the PNG.
+When adding a new alternatives page, add `apps/web/src/lib/alternative/app/<slug>.ts` with `ogSubtitle`. `render-og.ts` reads every file there and renders its card. Do not commit the PNG.
 
 #### Package
 
