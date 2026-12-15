@@ -32,7 +32,7 @@
     );
 
     const description = $derived(
-        `Compare Proval with ${data.competitorList.length} AI code review tools, including ${data.competitorList
+        `Compare Proval with ${data.competitorList.length} code review and code quality tools, including ${data.competitorList
             .slice(0, 3)
             .map((item) => item.name)
             .join(", ")}, on price, self-hosting, model choice, and Git provider support.`,
@@ -95,9 +95,9 @@
             AI code review that runs on your server
         </h1>
         <p class="mt-6 max-w-2xl text-base leading-7 text-white/80 md:text-lg md:leading-8">
-            Most AI review bots are SaaS that pick the model and bill per seat or per review. Proval is open source,
-            runs in one container, and uses the model you choose. See how it compares with {data.competitorList.length}
-            tools.
+            Most review and code quality tools are SaaS that pick the model and bill per seat or per review. Proval is
+            open source, runs in one container, and uses the model you choose. See how it compares with
+            {data.competitorList.length} tools.
         </p>
         <div class="mt-10 flex flex-wrap items-center gap-3">
             <a

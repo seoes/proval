@@ -365,7 +365,8 @@ if (a.length === b.length && timingSafeEqual(a, b)) {"{"}</pre>
         <Container wide>
             {@render heading("Honest take", `Where ${competitor.name} is ahead.`, "shortfall-heading")}
             <p class="mt-5 max-w-2xl text-base leading-7 text-neutral-600">
-                {competitor.name} is the more complete product today. If any of these matter to you, it is the safer choice.
+                {competitor.shortfallLead ??
+                    `${competitor.name} is the more complete product today. If any of these matter to you, it is the safer choice.`}
             </p>
             <ul class="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {#each competitor.shortfallList as item (item.title)}
