@@ -23,18 +23,14 @@
         { key: "ownModel", label: "Your model" },
         { key: "openSource", label: "Open source" },
     ];
-    // Only Proval hosts get an icon. The rest stay in the screen reader text and on mobile.
-    const providerList: { key: GitProvider; label: string; icon?: typeof GitHub; color?: string }[] = [
+    const providerList: { key: GitProvider; label: string; icon: typeof GitHub; color: string }[] = [
         { key: "github", label: "GitHub", icon: GitHub, color: "text-(--brand-github)" },
         { key: "gitlab", label: "GitLab", icon: GitLab, color: "text-(--brand-gitlab)" },
         { key: "forgejo", label: "Forgejo", icon: Forgejo, color: "text-(--brand-forgejo)" },
-        { key: "bitbucket", label: "Bitbucket" },
-        { key: "azure-devops", label: "Azure DevOps" },
-        { key: "gerrit", label: "Gerrit" },
     ];
     const PROVAL_PROVIDER_LIST: GitProvider[] = ["github", "gitlab", "forgejo"];
     const filterList: { key: CriterionKey | GitProvider; label: string }[] = [
-        ...providerList.filter((provider) => provider.icon),
+        ...providerList,
         ...criterionList,
     ];
 
@@ -95,11 +91,7 @@
 {#snippet providers(list: GitProvider[])}
     <span class="flex flex-wrap items-center justify-center gap-2" aria-hidden="true">
         {#each providerList.filter((provider) => list.includes(provider.key)) as provider (provider.key)}
-            {#if provider.icon}
-                <provider.icon class="size-4 {provider.color}" />
-            {:else}
-                <span class="text-xs text-neutral-500">{provider.label}</span>
-            {/if}
+            <provider.icon class="size-4 {provider.color}" />
         {/each}
     </span>
     <span class="sr-only">
