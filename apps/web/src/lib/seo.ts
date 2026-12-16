@@ -136,7 +136,13 @@ export function itemListLd(input: {
     };
 }
 
-export function comparisonPageLd(input: { name: string; description: string; path: string; competitor: string }) {
+export function comparisonPageLd(input: {
+    name: string;
+    description: string;
+    path: string;
+    competitor: string;
+    dateModified?: string;
+}) {
     const url = `${SITE_URL}${input.path}`;
     return {
         "@context": "https://schema.org",
@@ -144,6 +150,7 @@ export function comparisonPageLd(input: { name: string; description: string; pat
         name: input.name,
         description: input.description,
         url,
+        dateModified: input.dateModified,
         about: {
             "@type": "SoftwareApplication",
             name: SITE_NAME,

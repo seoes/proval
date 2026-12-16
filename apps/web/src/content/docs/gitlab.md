@@ -97,3 +97,7 @@ See [GitLab: Filtering outbound requests](https://docs.gitlab.com/security/webho
 - **Blocked / local network** — [Allow internal webhooks](#allow-internal-webhooks)
 - **No review** — GitLab cannot reach port 7901, or events not enabled
 - **Test connection fails** — invalid token, wrong base URL, or missing `api` scope
+
+## Compare
+
+Weighing other reviewers for GitLab? See [Proval vs GitLab Duo Code Review](/alternatives/gitlab-duo), [Proval vs CodeRabbit](/alternatives/coderabbit), and [every comparison](/alternatives).

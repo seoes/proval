@@ -163,7 +163,11 @@
                         </div>
                         {#if modelProvider.rateLimitResetAt}
                             <div class="relative z-10 shrink-0">
-                                <Button size="sm" secondary class="border-0" onclick={() => onResetRateLimit(modelProvider)}>
+                                <Button
+                                    size="sm"
+                                    secondary
+                                    class="border-0"
+                                    onclick={() => onResetRateLimit(modelProvider)}>
                                     Reset
                                 </Button>
                             </div>
