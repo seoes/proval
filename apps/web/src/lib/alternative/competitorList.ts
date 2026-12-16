@@ -12,6 +12,8 @@ export type CompareGroup = {
 export type Competitor = {
     slug: string;
     name: string;
+    /** Pages in the same category link to each other under "Other <name> alternatives". */
+    category: "ai-review" | "code-quality" | "review-platform";
     title: string;
     description: string;
     heroLead: string;

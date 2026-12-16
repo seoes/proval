@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "GitHub Copilot code review",
-    title: "GitHub Copilot Code Review Alternative | Proval",
+    category: "ai-review",
+    title: "Self-Hosted GitHub Copilot Code Review Alternative | Proval",
     description:
-        "Proval is an open source Copilot code review alternative you host yourself. Bring your own model, pick your endpoint, and review on GitHub, GitLab, and Forgejo.",
+        "Copilot code review runs in GitHub cloud with a fixed model and metered credits. Proval is a free reviewer you host with your own model, GitLab and Forgejo too.",
     heroLead: "The Copilot code review alternative you host yourself",
     intro: "Proval reviews pull requests with a summary and inline comments, the way Copilot code review does. It runs as one container you host and uses a model you choose, while Copilot review is a GitHub feature with a fixed model and a seat plus metered credits.",
     verdict:

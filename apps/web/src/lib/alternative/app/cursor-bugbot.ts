@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Cursor Bugbot",
+    category: "ai-review",
     title: "Open Source, Self-Hosted Cursor Bugbot Alternative | Proval",
     description:
-        "Proval is a free, open source Cursor Bugbot alternative you host yourself. Bring your model, keep code on your network, review on GitHub, GitLab, and Forgejo.",
+        "Cursor Bugbot runs in the vendor cloud with usage billing. Proval is a free, open source reviewer you host with your own model on GitHub, GitLab, and Forgejo.",
     heroLead: "The Cursor Bugbot alternative you host yourself",
     intro: "Proval reviews pull requests the way Cursor Bugbot does, with a summary and inline comments on the changes. Bugbot is still the review product after Cursor became Grok Build on 2026-11-30, but Proval runs as one Docker container you host yourself and uses the model you choose.",
     verdict:

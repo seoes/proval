@@ -27,6 +27,8 @@ One file in `app/` produces all of the following with no other change.
 | `sitemap.xml` entry with `lastmod` | `verifiedAt` |
 | JSON-LD (`WebPage`, `BreadcrumbList`, `FAQPage`) | `title`, `description`, `verifiedAt`, `faqList` |
 | `/og-<slug>.png` card | `name` and `ogSubtitle`, rendered by `scripts/render-og.ts` |
+| Links from other pages in the same category | `category` |
+| `llms.txt` entry | `name`, rendered by `src/routes/llms.txt/+server.ts` |
 
 Do not add a route, a sitemap line, or an OG card by hand. If something does not show up, fix the shared code once.
 
@@ -62,8 +64,9 @@ Required fields must be filled for every entry. Optional fields turn on a page s
 | Field | What to write |
 | --- | --- |
 | `name` | Official product name with its own casing (`CodeRabbit`, not `Coderabbit`). |
-| `title` | Under 60 characters, ends with `\| Proval`. Name the other product the way people refer to it, for example `Open Source, Self-Hosted X Alternative \| Proval`. |
-| `description` | 140 to 160 characters. Say what Proval is and the two or three differences that matter most for this competitor. |
+| `category` | `ai-review` for LLM pull request reviewers, `code-quality` for static analysis and SAST platforms, `review-platform` for Git hosts and review servers. Each page links to up to four others in the same category. |
+| `title` | Under 60 characters, ends with `\| Proval`. Name the other product the way people refer to it, for example `Open Source, Self-Hosted X Alternative \| Proval`. Add `Code Review` when the name is shared with an unrelated product or review is a side feature (Graphite, Codex). Drop `Open Source, Self-Hosted` when the other product is already both (PR-Agent) and name the real difference instead. |
+| `description` | 140 to 160 characters. Start with the most specific difference for this competitor (a seat minimum, a billing meter, a missing Git provider), then say what Proval is. |
 | `heroLead` | The H1. One plain sentence, for example `The X alternative you host yourself`. No question marks, no hype. |
 | `intro` | Two sentences under the H1. First what Proval does in common with X, then the core difference. |
 | `verdict` | Two sentences. When Proval fits and when X fits. Both must be fair. |
@@ -75,7 +78,7 @@ Required fields must be filled for every entry. Optional fields turn on a page s
 
 | Field | Section it turns on | What to write |
 | --- | --- | --- |
-| `verifiedAt` | Sitemap `lastmod`, JSON-LD `dateModified` | `YYYY-MM-DD` of the day you checked the sources. |
+| `verifiedAt` | Sitemap `lastmod`, JSON-LD `dateModified`, date after the source links | `YYYY-MM-DD` of the day you checked the sources. |
 | `sourceList` | Source links under the table | Every URL a fact came from. Short labels like `Pricing`, `Self-hosted`. |
 | `shortfallList` | Where X is ahead | Four to six cards. Each title is a short phrase, each body is one or two sentences. |
 | `pickProvalList`, `pickCompetitorList` | Which one fits your team | Four items each, written as conditions (`You use Forgejo, Gitea, or Codeberg`). Both lists are required together. |

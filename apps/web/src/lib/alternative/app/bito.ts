@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Bito",
+    category: "ai-review",
     title: "Open Source, Self-Hosted Bito Alternative | Proval",
     description:
-        "Proval is a free, open source Bito alternative you host yourself. Bring your own model, skip per seat fees, and review on GitHub, GitLab, and Forgejo.",
+        "Bito's self-hosted agent still calls Bito cloud, and Bito picks the model. Proval is a free, open source reviewer you host with your own model, Forgejo too.",
     heroLead: "The Bito alternative you host yourself",
     intro: "Proval reviews pull requests the way Bito does, with summaries, inline comments, and thread replies. It runs as one Docker container on your server and uses the model you choose, with no Bito account, access key, or vendor cloud broker required.",
     verdict:

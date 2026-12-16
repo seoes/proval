@@ -9,7 +9,15 @@
     import Container from "./Container.svelte";
     import Eyebrow from "./Eyebrow.svelte";
 
-    let { competitor }: { competitor: Competitor } = $props();
+    let {
+        competitor,
+        relatedList,
+        relatedTitle,
+    }: {
+        competitor: Competitor;
+        relatedList: { slug: string; name: string; pricing: string }[];
+        relatedTitle: string;
+    } = $props();
 
     // Median of 146 benchmark reviews (apps/api/benchmark, batch full-790) on real open source pull requests.
     const reviewToken = { input: 89_000, cachedInput: 541_000, output: 51_000 };
@@ -349,6 +357,9 @@ if (a.length === b.length && timingSafeEqual(a, b)) {"{"}</pre>
                         {source.label}
                     </a>
                 {/each}
+                {#if competitor.verifiedAt}
+                    · Verified on <time datetime={competitor.verifiedAt}>{competitor.verifiedAt}</time>
+                {/if}
             </p>
         {/if}
     </Container>
@@ -584,6 +595,26 @@ if (a.length === b.length && timingSafeEqual(a, b)) {"{"}</pre>
         </Container>
     </section>
 {/if}
+
+<section class="border-t border-neutral-100 py-24 md:py-32" aria-labelledby="related-heading">
+    <Container wide>
+        {@render heading("More comparisons", relatedTitle, "related-heading")}
+        <ul class="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {#each relatedList as item (item.slug)}
+                <li>
+                    <a
+                        href={`/alternatives/${item.slug}`}
+                        class="group flex h-full flex-col rounded-2xl bg-neutral-50 p-6 ring-1 ring-neutral-200/80 transition-colors hover:bg-white">
+                        <span class="font-semibold tracking-tight text-neutral-900 group-hover:underline">
+                            Proval vs {item.name}
+                        </span>
+                        <span class="mt-2 text-sm text-neutral-500">{item.pricing}</span>
+                    </a>
+                </li>
+            {/each}
+        </ul>
+    </Container>
+</section>
 
 <section
     class="bg-linear-to-br from-(--primary) to-(--primary-text) py-24 text-white md:py-32"

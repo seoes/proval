@@ -38,4 +38,4 @@
     ogImageAlt={`Proval vs ${competitor.name}`}
     {jsonLd} />
 
-<AlternativeCompare {competitor} />
+<AlternativeCompare {competitor} relatedList={data.relatedList} relatedTitle={data.relatedTitle} />

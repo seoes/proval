@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Codacy",
+    category: "code-quality",
     title: "AI Code Review Alternative to Codacy | Proval",
     description:
-        "Proval is a free, open source AI review alternative to Codacy you host yourself. It is not a scanner. Pick your model and review GitHub, GitLab, or Forgejo.",
+        "Codacy is a hosted scanning platform, and self-hosting needs a license. Proval is a free, open source AI reviewer you host with your own model, Forgejo too.",
     heroLead: "The self-hosted AI review alternative to Codacy",
     intro: "Proval reviews pull requests with a summary, inline comments, and thread replies, the same AI review layer Codacy adds on top of its scanners. The difference is that Codacy is a hosted code quality and security platform with static analysis, coverage, and merge gates, while Proval is only an AI reviewer you run yourself with the model you choose.",
     verdict:

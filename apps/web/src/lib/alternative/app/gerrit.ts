@@ -2,11 +2,12 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Gerrit",
+    category: "review-platform",
     title: "AI Code Review Alternative to Gerrit | Proval",
     description:
-        "Proval is a self-hosted AI reviewer for GitHub, GitLab, and Forgejo pull requests. Gerrit hosts Git and gates merges. Proval has no Gerrit integration.",
-    heroLead: "The self-hosted AI reviewer for teams not on Gerrit",
-    intro: "Proval and Gerrit both run on your own infrastructure and let reviewers leave inline comments on a diff. Gerrit is a Git host and workflow server that gates merges, not an AI reviewer, while Proval reviews pull requests on GitHub, GitLab, and Forgejo with no Gerrit integration.",
+        "Moving from Gerrit to GitLab or Forgejo? Proval adds self-hosted AI review with your own model on the new host. It does not replace Gerrit or integrate with it.",
+    heroLead: "Self-hosted AI review for teams moving off Gerrit",
+    intro: "Gerrit is a Git host and review workflow server that gates merges, not an AI reviewer, and Proval neither replaces it nor integrates with it. If your team is moving from Gerrit to GitLab, Forgejo, or GitHub, Proval runs on your own infrastructure next to the new host and reviews every pull request with the model you choose.",
     verdict:
         "Choose Proval when your code already lives on GitHub, GitLab, or Forgejo and you want a self-hosted LLM reviewer with your own model endpoint. Choose Gerrit when you want to host Git yourself and gate every merge through patchset review, fine-grained permissions, and submit requirements.",
     ogSubtitle: "Self-hosted AI review for GitHub, GitLab, and Forgejo pull requests.",
@@ -127,7 +128,7 @@ export default {
         },
     ],
     pickProvalList: [
-        "Your code already lives on GitHub, GitLab, or Forgejo",
+        "You are moving from Gerrit to GitLab, Forgejo, or GitHub",
         "You want an AI reviewer you host without running a Gerrit server",
         "You want to choose the model per repository, including a local endpoint",
         "You want token usage per model and repository in a dashboard",

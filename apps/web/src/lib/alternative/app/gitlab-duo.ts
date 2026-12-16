@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "GitLab Duo Code Review",
+    category: "ai-review",
     title: "Self-Hosted GitLab Duo Code Review Alternative | Proval",
     description:
-        "Proval is a free, open source alternative to GitLab Duo Code Review. Self-host it, bring your model, and review GitHub, GitLab, and Forgejo, no credit meter.",
+        "GitLab Duo Code Review works only in GitLab and bills credits. Proval is a free reviewer you self-host with your own model on GitLab, GitHub, and Forgejo.",
     heroLead: "The GitLab Duo Code Review alternative you host yourself",
     intro: "Proval reviews merge requests with a summary and inline comments, like both of GitLab's review engines, the single-pass review and the agentic Code Review Flow. It runs as one container you host, uses a model you choose, and also reviews GitHub and Forgejo pull requests, while GitLab Duo works only inside GitLab.",
     verdict:

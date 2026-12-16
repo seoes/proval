@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "SonarQube",
+    category: "code-quality",
     title: "AI Code Review Alternative to SonarQube | Proval",
     description:
-        "Proval is a free, open source AI review alternative to SonarQube you host yourself. It is not a static analysis tool. Reviews GitHub, GitLab, and Forgejo.",
+        "SonarQube checks code with static analysis rules. Proval is a free, open source AI reviewer you host with your own model on GitHub, GitLab, and Forgejo.",
     heroLead: "The self-hosted AI review alternative to SonarQube",
     intro: "Proval posts a summary and inline comments on pull requests, much like the PR decoration SonarQube posts from its analysis, but it reviews with a language model instead of deterministic rules. SonarQube verifies code with static analysis and quality gates, while Proval is an AI reviewer you host yourself on GitHub, GitLab, and Forgejo.",
     verdict:

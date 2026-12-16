@@ -1493,6 +1493,14 @@ const isThisMonth = createdAt >= monthStart;`,
                 </li>
             {/each}
         </ul>
+        <p class="mt-8 text-sm leading-6 text-neutral-500">
+            See how Proval compares with
+            <a href="/alternatives/coderabbit" class="underline underline-offset-2 hover:text-neutral-900">CodeRabbit</a>,
+            <a href="/alternatives/github-copilot" class="underline underline-offset-2 hover:text-neutral-900">
+                GitHub Copilot</a>, and
+            <a href="/alternatives/greptile" class="underline underline-offset-2 hover:text-neutral-900">Greptile</a>, or
+            <a href="/alternatives" class="underline underline-offset-2 hover:text-neutral-900">browse every comparison</a>.
+        </p>
     </Container>
 </section>
 

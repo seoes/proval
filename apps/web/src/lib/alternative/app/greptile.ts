@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Greptile",
+    category: "ai-review",
     title: "Open Source, Self-Hosted Greptile Alternative | Proval",
     description:
-        "Proval is a free, open source Greptile alternative you host yourself. Bring your own model, skip credit metering, and review on GitHub, GitLab, and Forgejo.",
+        "Greptile bills $1 per credit, and self-hosting needs an Enterprise license. Proval is a free, open source reviewer you host with your own model.",
     heroLead: "The Greptile alternative you host yourself",
     intro: "Proval reviews pull requests the way Greptile does, with summaries, inline comments, and thread replies. It runs as one Docker container on your server and uses the model you choose, without the credit meter or the Enterprise license Greptile needs to self-host.",
     verdict:

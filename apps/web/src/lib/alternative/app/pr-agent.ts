@@ -2,14 +2,15 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "PR-Agent",
-    title: "Open Source, Self-Hosted PR-Agent Alternative | Proval",
+    category: "ai-review",
+    title: "PR-Agent Alternative with a Dashboard and Forgejo | Proval",
     description:
-        "Proval is a free, open source AI reviewer you host yourself, like PR-Agent. It runs as one Docker image with SQLite, a dashboard, and direct Forgejo support.",
+        "PR-Agent is a CLI, an Action, and webhook servers you configure with TOML. Proval is one free Docker image with SQLite, a dashboard, and direct Forgejo support.",
     heroLead: "The open source PR-Agent alternative you host yourself",
     intro: "Proval reviews pull requests the way PR-Agent does, with a summary, inline comments, and replies in threads. Both are free and self-hosted, but Proval runs as one Docker image with SQLite and a dashboard, while PR-Agent is a CLI, an Action, and separate webhook servers you configure with TOML.",
     verdict:
         "Proval is for teams that want one container to deploy, a small set of settings per repository, a dashboard for token use, and Forgejo as a supported host. PR-Agent is for teams that need Bitbucket, Azure DevOps, or Gerrit, want extra commands like describe and improve, and are comfortable with TOML and running their own webhooks.",
-    ogSubtitle: "Open source PR-Agent alternative you self host with your own model.",
+    ogSubtitle: "Self-hosted PR-Agent alternative with a dashboard and Forgejo support.",
     summary: {
         pricing: "Free, MIT open source",
         pullRequest: true,

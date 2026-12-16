@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Qodana",
+    category: "code-quality",
     title: "AI Code Review Alternative to Qodana | Proval",
     description:
-        "Proval is a free, open source AI review alternative to Qodana you host yourself. It is not a static analysis tool. Reviews GitHub, GitLab, and Forgejo.",
+        "Qodana runs JetBrains inspections in CI and bills per contributor. Proval is an open source AI reviewer you host with your own model, not a static analyzer.",
     heroLead: "The self-hosted AI review alternative to Qodana",
     intro: "Proval posts a summary and inline comments on pull requests, much like the pull request analysis Qodana runs in CI, but it reviews with a language model instead of deterministic rules. Qodana checks code quality with JetBrains inspections and gates merges in CI, while Proval is an AI reviewer you host yourself on GitHub, GitLab, and Forgejo.",
     verdict:

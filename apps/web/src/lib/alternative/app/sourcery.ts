@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Sourcery",
+    category: "ai-review",
     title: "Open Source, Self-Hosted Sourcery Alternative | Proval",
     description:
-        "Proval is a free, open source Sourcery alternative you host yourself. Bring your own model, skip seat and line metering, review on GitHub, GitLab, and Forgejo.",
+        "Sourcery charges per seat and meters reviewed lines. Proval is a free, open source reviewer you host with your own model and run on GitHub, GitLab, and Forgejo.",
     heroLead: "The Sourcery alternative you host yourself",
     intro: "Proval reviews pull requests the way Sourcery does, with summaries, inline comments, and thread replies. It runs as one Docker container on your server and uses the model you choose, with no seat charge or reviewed line meter.",
     verdict:

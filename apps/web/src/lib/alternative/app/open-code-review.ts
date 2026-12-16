@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Open Code Review",
-    title: "AI Code Review Alternative to Open Code Review | Proval",
+    category: "ai-review",
+    title: "Self-Hosted Open Code Review Alternative | Proval",
     description:
-        "Proval is a self-hosted review bot with a dashboard. Open Code Review is a free CLI you run locally or in CI. Both review pull requests with your own model.",
+        "Open Code Review is a free CLI you run per machine or in CI. Proval is a self-hosted review bot with a dashboard. Both review pull requests with your own model.",
     heroLead: "The Open Code Review alternative that runs as a service",
     intro: "Proval reviews pull requests with an LLM and posts inline comments and replies, much like Open Code Review. The core difference is that Proval is one self-hosted bot service with a dashboard for the whole team, while Open Code Review is a free CLI you install per machine and wire into each CI workflow.",
     verdict:

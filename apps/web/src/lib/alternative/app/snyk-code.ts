@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Snyk Code",
+    category: "code-quality",
     title: "AI Code Review Alternative to Snyk Code | Proval",
     description:
-        "Proval is a self-hosted AI review alternative to Snyk Code, not a SAST scanner. Use your own model and review on GitHub, GitLab, and Forgejo.",
+        "Snyk Code is a SaaS security scanner with no self-hosted server for new customers. Proval is a free AI reviewer you host with your own model, not a SAST tool.",
     heroLead: "The self-hosted AI review alternative to Snyk Code",
     intro: "Proval comments on pull requests, one of the places Snyk Code reports security findings, but Proval is not a SAST scanner with security rules or data flow analysis. It runs as one Docker container on your server and uses the model you choose, from a frontier API to a local model.",
     verdict:

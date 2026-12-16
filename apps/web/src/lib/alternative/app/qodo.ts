@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Qodo",
+    category: "ai-review",
     title: "Open Source, Self-Hosted Qodo Alternative | Proval",
     description:
-        "Proval is a free, open source Qodo alternative you host yourself. Pick your model on any plan, review on Forgejo, and skip the monthly credit packs.",
+        "Qodo bills pooled credits and keeps BYOK and on-prem for Enterprise. Proval is a free, open source reviewer you host with your own model, Forgejo included.",
     heroLead: "The Qodo alternative you host yourself",
     intro: "Proval reviews pull requests with a summary, inline comments, and replies in threads, much like Qodo. It runs as one Docker container on your server and uses the model you choose, with no credit pool and no Enterprise contract.",
     verdict:

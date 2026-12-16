@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Qlty",
+    category: "code-quality",
     title: "AI Code Review Alternative to Qlty | Proval",
     description:
-        "Proval is a free, open source AI review alternative to Qlty, formerly Code Climate Quality, you host yourself. It is not a linter or coverage tool.",
+        "Qlty, formerly Code Climate Quality, is a hosted linting and coverage platform. Proval is a free, open source AI reviewer you host yourself with your own model.",
     heroLead: "The self-hosted AI review alternative to Qlty",
     intro: "Proval posts a summary and inline comments on pull requests, much like the comments Qlty posts from its static analysis. Qlty is a hosted code quality and coverage platform with linting, quality gates, and a free CLI, while Proval is an AI reviewer you host yourself on GitHub, GitLab, and Forgejo.",
     verdict:

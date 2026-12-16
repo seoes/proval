@@ -2,14 +2,15 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Graphite",
-    title: "Open Source, Self-Hosted Graphite Alternative | Proval",
+    category: "ai-review",
+    title: "Self-Hosted Graphite Code Review Alternative | Proval",
     description:
-        "Proval is an open source Graphite alternative you host yourself. Bring your own model, review on GitHub, GitLab, and Forgejo, and keep code off a managed SaaS.",
-    heroLead: "The Graphite alternative you host yourself",
-    intro: "Proval reviews pull requests with a summary and inline comments, as Graphite Agent does. It runs as one container on your server with the model you choose, while Graphite is a hosted service that works only on GitHub.",
+        "Graphite is a hosted service for GitHub only. Proval is a free, open source code reviewer you host with your own model on GitHub, GitLab, and Forgejo.",
+    heroLead: "The Graphite code review alternative you host yourself",
+    intro: "Proval reviews pull requests with a summary and inline comments, as Graphite Agent does. It runs as one container on your server with the model you choose, while Graphite is a hosted service that works only on GitHub. Cursor agreed to acquire Graphite in December 2025, and Graphite still runs as its own product.",
     verdict:
         "Proval is for teams that need to self-host, choose their own model, or review on GitLab and Forgejo. Graphite is for teams that want a managed GitHub workspace with stacked pull requests, a merge queue, and a PR inbox.",
-    ogSubtitle: "Self-hosted Graphite alternative with your own model.",
+    ogSubtitle: "Self-hosted Graphite code review alternative with your own model.",
     summary: {
         pricing: "$20 to $40 per user, annual",
         pullRequest: true,
@@ -137,7 +138,7 @@ export default {
         "You use GitHub Enterprise Server and need a vendor that connects to it",
         "You want a hosted service with nothing to deploy or maintain",
     ],
-    verifiedAt: "2026-12-15",
+    verifiedAt: "2026-12-16",
     sourceList: [
         { label: "Pricing", url: "https://graphite.com/pricing" },
         { label: "Plans", url: "https://graphite.dev/docs/billing-plans" },
@@ -150,6 +151,8 @@ export default {
         { label: "Automations", url: "https://graphite.com/docs/automations" },
         { label: "AI review comments", url: "https://graphite.com/docs/ai-review-comments" },
         { label: "Git providers", url: "https://graphite.com/guides/ai-code-review-agents" },
+        { label: "Cursor acquisition", url: "https://cursor.com/blog/graphite" },
+        { label: "Cursor Cloud Agents", url: "https://graphite.com/docs/agents" },
         {
             label: "Stacked PRs GA",
             url: "https://github.blog/changelog/2026-10-06-stacked-pull-requests-generally-available/",
@@ -175,6 +178,10 @@ export default {
         {
             question: "Does Graphite send my code to an AI provider?",
             answer: "Only when you enable an AI feature. Graphite says AI features are opt-in and it asks for approval before sending data to its AI subprocessors, currently Anthropic and OpenAI. Neither Graphite nor its subprocessors train on your code. Proval sends code only to the endpoint you configure.",
+        },
+        {
+            question: "Is Graphite part of Cursor now?",
+            answer: "Yes. Cursor announced a definitive agreement to acquire Graphite on 2025-12-19 and said Graphite would keep operating independently with the same team and product. Graphite is still sold on its own plans, Cursor Cloud Agents now run inside Graphite, and Bugbot remains a separate review product. Proval is not tied to any model or editor vendor.",
         },
         {
             question: "Is Graphite still needed for stacked PRs now that GitHub has them?",

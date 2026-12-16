@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "CodeRabbit",
+    category: "ai-review",
     title: "Open Source, Self-Hosted CodeRabbit Alternative | Proval",
     description:
-        "Proval is a free, open source CodeRabbit alternative you host yourself. Bring your own model, keep code on your network, and review on GitHub, GitLab, and Forgejo.",
+        "CodeRabbit self-hosting needs Enterprise with 500+ seats. Proval is a free, open source reviewer you host with your own model on GitHub, GitLab, and Forgejo.",
     heroLead: "The CodeRabbit alternative you host yourself",
     intro: "Proval reviews pull requests the way CodeRabbit does, with summaries, inline comments, and thread replies. It runs as one Docker container on your server and uses the model you choose, from a frontier API to Ollama on your own GPU.",
     verdict:
@@ -121,15 +122,15 @@ export default {
 reviews:
   profile: chill
   path_filters:
-- "!dist/**"
+    - "!dist/**"
   path_instructions:
-- path: "src/**/*.ts"
-  instructions: Check error handling
+    - path: "src/**/*.ts"
+      instructions: Check error handling
   auto_review:
-enabled: true
-drafts: false
-base_branches:
-  - main`,
+    enabled: true
+    drafts: false
+    base_branches:
+      - main`,
         mapList: [
             { from: "language", to: "Language" },
             { from: "profile, path_instructions", to: "Custom prompt, in plain language" },

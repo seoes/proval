@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Claude Code Review",
-    title: "Claude Code Review Alternative | Proval",
+    category: "ai-review",
+    title: "Self-Hosted Claude Code Review Alternative | Proval",
     description:
-        "Proval is a free, open source Claude Code Review alternative you self-host. Bring your own model, pick your endpoint, and review on GitHub, GitLab, and Forgejo.",
+        "Claude Code Review is a hosted service for GitHub only. Proval is a free, open source reviewer you self-host with your model on GitHub, GitLab, and Forgejo.",
     heroLead: "The Claude Code Review alternative you host yourself",
     intro: "Proval reviews pull requests with a summary and inline comments, the way Claude Code Review does. It runs as one container you host, uses a model you choose, and also reviews GitLab and Forgejo, while Claude Code Review is an Anthropic hosted service for GitHub only.",
     verdict:

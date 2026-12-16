@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "Semgrep",
+    category: "code-quality",
     title: "AI Code Review Alternative to Semgrep | Proval",
     description:
-        "Proval is a self-hosted AI review alternative to Semgrep, not a security scanner. Bring your own model and review GitHub, GitLab, and Forgejo with no seat fee.",
+        "Semgrep is a security scanning platform billed per contributor. Proval is a free AI reviewer you self-host with your own model on GitHub, GitLab, and Forgejo.",
     heroLead: "The self-hosted AI review alternative to Semgrep",
     intro: "Proval, like Semgrep, posts AI comments on pull requests and explains suggested changes. The difference is that Semgrep is a security scanning platform and Proval is a reviewer you host yourself with a model you choose.",
     verdict:

@@ -55,10 +55,7 @@
     );
 
     const description = $derived(
-        `Compare Proval with ${data.competitorList.length} code review and code quality tools, including ${data.competitorList
-            .slice(0, 3)
-            .map((item) => item.name)
-            .join(", ")}, on price, data ownership, model choice, and Git provider support.`,
+        `Compare Proval with ${data.competitorList.length} AI code review and code quality tools on price, data ownership, model choice, and Git provider support.`,
     );
     const jsonLd = $derived([
         breadcrumbLd([

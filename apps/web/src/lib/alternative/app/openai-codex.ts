@@ -2,9 +2,10 @@ import type { Competitor } from "../competitorList";
 
 export default {
     name: "OpenAI Codex",
-    title: "Open Source, Self-Hosted OpenAI Codex Alternative | Proval",
+    category: "ai-review",
+    title: "Self-Hosted Codex Code Review Alternative | Proval",
     description:
-        "Proval is a free, open source Codex code review alternative you host yourself. Bring your own model and review pull requests on GitHub, GitLab, and Forgejo.",
+        "Codex cloud review needs a ChatGPT plan and runs on OpenAI servers. Proval is a free, open source reviewer you host with your own model, Forgejo included.",
     heroLead: "The OpenAI Codex code review alternative you host yourself",
     intro: "Proval reviews pull requests on GitHub and GitLab with a summary and inline comments, the core of what Codex cloud review does. It runs as one Docker container on your server with the model you choose, while Codex cloud review runs inside a ChatGPT plan on OpenAI managed infrastructure.",
     verdict:
