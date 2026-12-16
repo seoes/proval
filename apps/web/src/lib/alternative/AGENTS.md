@@ -20,15 +20,15 @@ src/lib/alternative/
 
 One file in `app/` produces all of the following with no other change.
 
-| Output | Source |
-| --- | --- |
-| `/alternatives/<slug>` page | `src/lib/components/AlternativeCompare.svelte` |
-| Row in the `/alternatives` list | `summary` and `name` |
-| `sitemap.xml` entry with `lastmod` | `verifiedAt` |
-| JSON-LD (`WebPage`, `BreadcrumbList`, `FAQPage`) | `title`, `description`, `verifiedAt`, `faqList` |
-| `/og-<slug>.png` card | `name` and `ogSubtitle`, rendered by `scripts/render-og.ts` |
-| Links from other pages in the same category | `category` |
-| `llms.txt` entry | `name`, rendered by `src/routes/llms.txt/+server.ts` |
+| Output                                           | Source                                                      |
+| ------------------------------------------------ | ----------------------------------------------------------- |
+| `/alternatives/<slug>` page                      | `src/lib/components/AlternativeCompare.svelte`              |
+| Row in the `/alternatives` list                  | `summary` and `name`                                        |
+| `sitemap.xml` entry with `lastmod`               | `verifiedAt`                                                |
+| JSON-LD (`WebPage`, `BreadcrumbList`, `FAQPage`) | `title`, `description`, `verifiedAt`, `faqList`             |
+| `/og-<slug>.png` card                            | `name` and `ogSubtitle`, rendered by `scripts/render-og.ts` |
+| Links from other pages in the same category      | `category`                                                  |
+| `llms.txt` entry                                 | `name`, rendered by `src/routes/llms.txt/+server.ts`        |
 
 Do not add a route, a sitemap line, or an OG card by hand. If something does not show up, fix the shared code once.
 
@@ -61,45 +61,45 @@ Required fields must be filled for every entry. Optional fields turn on a page s
 
 ### Required
 
-| Field | What to write |
-| --- | --- |
-| `name` | Official product name with its own casing (`CodeRabbit`, not `Coderabbit`). |
-| `category` | `ai-review` for LLM pull request reviewers, `code-quality` for static analysis and SAST platforms, `review-platform` for Git hosts and review servers. Each page links to up to four others in the same category. |
-| `title` | Under 60 characters, ends with `\| Proval`. Name the other product the way people refer to it, for example `Open Source, Self-Hosted X Alternative \| Proval`. Add `Code Review` when the name is shared with an unrelated product or review is a side feature (Graphite, Codex). Drop `Open Source, Self-Hosted` when the other product is already both (PR-Agent) and name the real difference instead. |
-| `description` | 140 to 160 characters. Start with the most specific difference for this competitor (a seat minimum, a billing meter, a missing Git provider), then say what Proval is. |
-| `heroLead` | The H1. One plain sentence, for example `The X alternative you host yourself`. No question marks, no hype. |
-| `intro` | Two sentences under the H1. First what Proval does in common with X, then the core difference. |
-| `verdict` | Two sentences. When Proval fits and when X fits. Both must be fair. |
-| `ogSubtitle` | One sentence under 75 characters for the social card titled `Proval vs <name>`. |
-| `summary` | Row in the list page. See Summary below. |
-| `compareGroupList` | The main comparison table. See Compare table below. |
+| Field              | What to write                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | Official product name with its own casing (`CodeRabbit`, not `Coderabbit`).                                                                                                                                                                                                                                                                                                                               |
+| `category`         | `ai-review` for LLM pull request reviewers, `code-quality` for static analysis and SAST platforms, `review-platform` for Git hosts and review servers. Each page links to up to four others in the same category.                                                                                                                                                                                         |
+| `title`            | Under 60 characters, ends with `\| Proval`. Name the other product the way people refer to it, for example `Open Source, Self-Hosted X Alternative \| Proval`. Add `Code Review` when the name is shared with an unrelated product or review is a side feature (Graphite, Codex). Drop `Open Source, Self-Hosted` when the other product is already both (PR-Agent) and name the real difference instead. |
+| `description`      | 140 to 160 characters. Start with the most specific difference for this competitor (a seat minimum, a billing meter, a missing Git provider), then say what Proval is.                                                                                                                                                                                                                                    |
+| `heroLead`         | The H1. One plain sentence, for example `The X alternative you host yourself`. No question marks, no hype.                                                                                                                                                                                                                                                                                                |
+| `intro`            | Two sentences under the H1. First what Proval does in common with X, then the core difference.                                                                                                                                                                                                                                                                                                            |
+| `verdict`          | Two sentences. When Proval fits and when X fits. Both must be fair.                                                                                                                                                                                                                                                                                                                                       |
+| `ogSubtitle`       | One sentence under 75 characters for the social card titled `Proval vs <name>`.                                                                                                                                                                                                                                                                                                                           |
+| `summary`          | Row in the list page. See Summary below.                                                                                                                                                                                                                                                                                                                                                                  |
+| `compareGroupList` | The main comparison table. See Compare table below.                                                                                                                                                                                                                                                                                                                                                       |
 
 ### Optional, but expected for a published page
 
-| Field | Section it turns on | What to write |
-| --- | --- | --- |
-| `verifiedAt` | Sitemap `lastmod`, JSON-LD `dateModified`, date after the source links | `YYYY-MM-DD` of the day you checked the sources. |
-| `sourceList` | Source links under the table | Every URL a fact came from. Short labels like `Pricing`, `Self-hosted`. |
-| `shortfallList` | Where X is ahead | Four to six cards. Each title is a short phrase, each body is one or two sentences. |
-| `pickProvalList`, `pickCompetitorList` | Which one fits your team | Four items each, written as conditions (`You use Forgejo, Gitea, or Codeberg`). Both lists are required together. |
-| `faqList` | FAQ and `FAQPage` JSON-LD | Four to six questions people actually search. See FAQ below. |
-| `dataFlowList` | Where your code goes | Three nodes for the competitor path, for example `["Your Git provider", "X cloud", "OpenAI and Anthropic"]`. The first node is shown as your infrastructure, the rest as third party. Only add it when you know who processes the code. |
-| `pricePlanList`, `pricingNote` | Cost calculator | The calculator supports per review pricing only for now. `perReview` is USD per review. Put plan limits like file caps in `pricingNote`. For seat based pricing, leave it out and describe seats in the table. |
-| `migration` | Moving from X | Only when X has a config file. `code` is a realistic example, `mapList` maps each key to the exact Proval setting label. |
+| Field                                  | Section it turns on                                                    | What to write                                                                                                                                                                                                                           |
+| -------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `verifiedAt`                           | Sitemap `lastmod`, JSON-LD `dateModified`, date after the source links | `YYYY-MM-DD` of the day you checked the sources.                                                                                                                                                                                        |
+| `sourceList`                           | Source links under the table                                           | Every URL a fact came from. Short labels like `Pricing`, `Self-hosted`.                                                                                                                                                                 |
+| `shortfallList`                        | Where X is ahead                                                       | Four to six cards. Each title is a short phrase, each body is one or two sentences.                                                                                                                                                     |
+| `pickProvalList`, `pickCompetitorList` | Which one fits your team                                               | Four items each, written as conditions (`You use Forgejo, Gitea, or Codeberg`). Both lists are required together.                                                                                                                       |
+| `faqList`                              | FAQ and `FAQPage` JSON-LD                                              | Four to six questions people actually search. See FAQ below.                                                                                                                                                                            |
+| `dataFlowList`                         | Where your code goes                                                   | Three nodes for the competitor path, for example `["Your Git provider", "X cloud", "OpenAI and Anthropic"]`. The first node is shown as your infrastructure, the rest as third party. Only add it when you know who processes the code. |
+| `pricePlanList`, `pricingNote`         | Cost calculator                                                        | The calculator supports per review pricing only for now. `perReview` is USD per review. Put plan limits like file caps in `pricingNote`. For seat based pricing, leave it out and describe seats in the table.                          |
+| `migration`                            | Moving from X                                                          | Only when X has a config file. `code` is a realistic example, `mapList` maps each key to the exact Proval setting label.                                                                                                                |
 
 ### Summary
 
 Every entry uses the same criteria so the list can compare hundreds of tools.
 
-| Key | `true` means |
-| --- | --- |
-| `pricing` | Short string, under 35 characters, for example `$1 to $3 per review`, `$30 per seat`. |
-| `pullRequest` | The product itself posts review comments on pull requests when they open or update, through its app or its own CI integration. Status checks or a separate report only mean `false`. |
-| `issue` | The product itself comments on or labels new issues on the Git host without a command. Reading issues as review context, command only replies, or a separate agent that turns issues into pull requests mean `false`. |
-| `dataOwnership` | Without an Enterprise contract, a license deal, or a seat minimum, a team can run it so code stays on its own infrastructure and reaches only a model endpoint it chooses. A self-hosted part that still calls the vendor cloud means `false`. |
-| `ownModel` | Any paying customer can point it at their own model or API key, including a local model. Enterprise only means `false`. |
-| `openSource` | The product that customers use is under an open source license. When the company also maintains a separate open source project, the value stays `false` and the table names that project with a link. |
-| `gitProviderList` | Git providers the product itself reviews pull requests on, from `github`, `gitlab`, `forgejo` (also Gitea), `bitbucket`, `azure-devops`, `gerrit`. Beta and plan limited support counts, a CLI or a separate fork does not. |
+| Key               | `true` means                                                                                                                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pricing`         | Short string, under 35 characters, for example `$1 to $3 per review`, `$30 per seat`.                                                                                                                                                          |
+| `pullRequest`     | The product itself posts review comments on pull requests when they open or update, through its app or its own CI integration. Status checks or a separate report only mean `false`.                                                           |
+| `issue`           | The product itself comments on or labels new issues on the Git host without a command. Reading issues as review context, command only replies, or a separate agent that turns issues into pull requests mean `false`.                          |
+| `dataOwnership`   | Without an Enterprise contract, a license deal, or a seat minimum, a team can run it so code stays on its own infrastructure and reaches only a model endpoint it chooses. A self-hosted part that still calls the vendor cloud means `false`. |
+| `ownModel`        | Any paying customer can point it at their own model or API key, including a local model. Enterprise only means `false`.                                                                                                                        |
+| `openSource`      | The product that customers use is under an open source license. When the company also maintains a separate open source project, the value stays `false` and the table names that project with a link.                                          |
+| `gitProviderList` | Git providers the product itself reviews pull requests on, from `github`, `gitlab`, `forgejo` (also Gitea), `bitbucket`, `azure-devops`, `gerrit`. Beta and plan limited support counts, a CLI or a separate fork does not.                    |
 
 Set a value only when a source confirms it. Never default a competitor to `false` because you could not find the answer. Keep researching, or hold the entry back until the fact is confirmed. The list page footnote in `src/routes/alternatives/+page.svelte` only summarizes them, so it rarely needs to change.
 
@@ -141,14 +141,14 @@ Facts about competitors change often. Every claim needs a source you opened duri
 
 Write Proval claims only from the code and docs in this repository. Do not copy marketing copy from other pages without checking it.
 
-| Topic | Source of truth |
-| --- | --- |
-| Repository settings and their meaning | `packages/db/src/schema.ts` (`repositoryTable`) |
-| Setting labels as users see them | `apps/client/src/lib/components/organism/RepositoryForm.svelte` |
-| Model providers and protocols | `apps/web/src/content/docs/set-llm.md`, `oauth.md` |
-| Deployment | `apps/web/src/content/docs/quick-start.md`, `kubernetes.md` |
-| Git providers | `apps/api/src/git-provider/` |
-| Token usage and cost | `apps/api/benchmark/data/output/*/attempt/*/run.json` |
+| Topic                                 | Source of truth                                                 |
+| ------------------------------------- | --------------------------------------------------------------- |
+| Repository settings and their meaning | `packages/db/src/schema.ts` (`repositoryTable`)                 |
+| Setting labels as users see them      | `apps/client/src/lib/components/organism/RepositoryForm.svelte` |
+| Model providers and protocols         | `apps/web/src/content/docs/set-llm.md`, `oauth.md`              |
+| Deployment                            | `apps/web/src/content/docs/quick-start.md`, `kubernetes.md`     |
+| Git providers                         | `apps/api/src/git-provider/`                                    |
+| Token usage and cost                  | `apps/api/benchmark/data/output/*/attempt/*/run.json`           |
 
 What Proval does today.
 
