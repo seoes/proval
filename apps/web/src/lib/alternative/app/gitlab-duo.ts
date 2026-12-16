@@ -13,7 +13,7 @@ export default {
     summary: {
         pricing: "$1 per GitLab Credit",
         pullRequest: true,
-        issue: true,
+        issue: false,
         dataOwnership: false,
         ownModel: true,
         openSource: false,

@@ -13,7 +13,7 @@ export default {
     summary: {
         pricing: "$10/user/mo + metered AI credits",
         pullRequest: true,
-        issue: true,
+        issue: false,
         dataOwnership: false,
         ownModel: false,
         openSource: false,

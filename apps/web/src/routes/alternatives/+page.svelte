@@ -96,9 +96,13 @@
 {/snippet}
 
 {#snippet providers(list: GitProvider[])}
-    <span class="flex items-center justify-center gap-2">
-        {#each providerList.filter((provider) => provider.icon && list.includes(provider.key)) as provider (provider.key)}
-            <provider.icon class="size-4 {provider.color}" />
+    <span class="flex flex-wrap items-center justify-center gap-2" aria-hidden="true">
+        {#each providerList.filter((provider) => list.includes(provider.key)) as provider (provider.key)}
+            {#if provider.icon}
+                <provider.icon class="size-4 {provider.color}" />
+            {:else}
+                <span class="text-xs text-neutral-500">{provider.label}</span>
+            {/if}
         {/each}
     </span>
     <span class="sr-only">

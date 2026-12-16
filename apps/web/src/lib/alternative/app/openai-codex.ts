@@ -63,7 +63,7 @@ export default {
                 {
                     label: "GitLab Self-Managed and Dedicated",
                     competitor: "Beta connector, admin setup, GitLab 19.0+",
-                    proval: "No distinct integration path",
+                    proval: true,
                 },
                 { label: "Forgejo, Gitea, Codeberg", competitor: false, proval: true },
                 { label: "Bitbucket, Azure DevOps", competitor: false, proval: false },
@@ -140,10 +140,6 @@ export default {
             body: "GitHub review is a toggle in Codex settings and needs no server. Proval is a container you deploy, update, and expose to webhooks.",
         },
         {
-            title: "GitLab managed connectors",
-            body: "Codex covers GitLab Self-Managed and Dedicated through a managed connector in beta, with admin setup. Proval has no distinct integration for those deployments.",
-        },
-        {
             title: "Compliance paperwork",
             body: "OpenAI publishes SOC 2 Type 2 and ISO certifications, a DPA, and data residency controls. Those are not published in Proval docs.",
         },
@@ -158,7 +154,7 @@ export default {
         "You already pay for ChatGPT Plus or a Business workspace",
         "You want a hosted reviewer with no server to run",
         "You want the desktop plugin, local diff review, or an agent that pushes fixes",
-        "You need GitLab Self-Managed or Dedicated through a managed connector",
+        "You want a dedicated security review alongside code review",
     ],
     verifiedAt: "2026-12-15",
     sourceList: [
