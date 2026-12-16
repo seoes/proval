@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Open source CodeRabbit alternative you self host with your own model.",
     summary: {
         pricing: "$1 to $3 per review",
-        selfHost: false,
+        pullRequest: true,
+        issue: true,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: true,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github", "gitlab", "bitbucket", "azure-devops"],
     },
     compareGroupList: [
         {
@@ -153,6 +154,7 @@ base_branches:
     ],
     verifiedAt: "2026-12-15",
     sourceList: [
+        { label: "Issues", url: "https://docs.coderabbit.ai/issues/planner/github" },
         { label: "Pricing", url: "https://www.coderabbit.ai/pricing" },
         { label: "Plans", url: "https://docs.coderabbit.ai/management/plans" },
         { label: "Self-hosted", url: "https://docs.coderabbit.ai/self-hosted/overview" },

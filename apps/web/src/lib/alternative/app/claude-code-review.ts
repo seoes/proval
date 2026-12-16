@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Self-hosted Claude Code Review alternative with your own model.",
     summary: {
         pricing: "Usage credits at API token rates",
-        selfHost: false,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: false,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github"],
     },
     compareGroupList: [
         {

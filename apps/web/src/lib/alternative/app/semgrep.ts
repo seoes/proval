@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Self-hosted AI pull request reviewer, not a replacement for SAST.",
     summary: {
         pricing: "$30 per contributor",
-        selfHost: false,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: true,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github", "gitlab", "bitbucket", "azure-devops"],
     },
     compareGroupList: [
         {

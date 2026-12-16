@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Self-hosted GitLab Duo Code Review alternative with your own model.",
     summary: {
         pricing: "$1 per GitLab Credit",
-        selfHost: false,
+        pullRequest: true,
+        issue: true,
+        dataOwnership: false,
         ownModel: true,
-        gitlab: true,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["gitlab"],
     },
     compareGroupList: [
         {
@@ -143,6 +144,7 @@ export default {
     ],
     verifiedAt: "2026-12-15",
     sourceList: [
+        { label: "Issues", url: "https://docs.gitlab.com/user/duo_agent_platform/automations/" },
         { label: "Code review docs", url: "https://docs.gitlab.com/user/gitlab_duo/code_review/" },
         {
             label: "Code Review Flow",

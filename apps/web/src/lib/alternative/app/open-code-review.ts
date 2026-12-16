@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "A self-hosted review bot with a dashboard, not a CLI.",
     summary: {
         pricing: "Free and open source (Apache-2.0)",
-        selfHost: true,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: true,
         ownModel: true,
-        gitlab: true,
-        forgejo: false,
         openSource: true,
+        gitProviderList: ["github", "gitlab", "bitbucket", "gerrit"],
     },
     compareGroupList: [
         {

@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Open source Greptile alternative you self host with your own model.",
     summary: {
         pricing: "$1/credit, no seat fees",
-        selfHost: false,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: true,
-        forgejo: true,
         openSource: false,
+        gitProviderList: ["github", "gitlab", "forgejo", "bitbucket"],
     },
     compareGroupList: [
         {

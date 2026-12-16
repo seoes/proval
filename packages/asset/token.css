@@ -18,6 +18,9 @@
     --diff-add-foreground: #1a7f37;
     --diff-remove: #ffebe9;
     --diff-remove-foreground: #cf222e;
+    --brand-github: #181717;
+    --brand-gitlab: #fc6d26;
+    --brand-forgejo: #fb923c;
 }
 
 .dark {
@@ -38,6 +41,9 @@
     --diff-add-foreground: #3fb950;
     --diff-remove: #25171c;
     --diff-remove-foreground: #f85149;
+    --brand-github: #fafafa;
+    --brand-gitlab: #fc6d26;
+    --brand-forgejo: #fb923c;
 }
 
 @theme {

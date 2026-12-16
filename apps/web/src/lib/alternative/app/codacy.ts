@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Open source AI review alternative to Codacy you host with your own model.",
     summary: {
         pricing: "$18 to $21 per dev/month",
-        selfHost: false,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: true,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github", "gitlab", "bitbucket"],
     },
     compareGroupList: [
         {

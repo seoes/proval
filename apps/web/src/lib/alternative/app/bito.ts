@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Open source Bito alternative you self host with your own model.",
     summary: {
         pricing: "$12/seat/mo annual, $15 monthly",
-        selfHost: true,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: true,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github", "gitlab", "bitbucket"],
     },
     compareGroupList: [
         {

@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "AI pull request review you self-host with your own model.",
     summary: {
         pricing: "From $25/mo Team, 1,000 tests",
-        selfHost: false,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: true,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github", "gitlab", "bitbucket", "azure-devops"],
     },
     compareGroupList: [
         {

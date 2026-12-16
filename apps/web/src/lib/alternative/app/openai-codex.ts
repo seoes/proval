@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Self-hosted alternative to Codex cloud review with your own model.",
     summary: {
         pricing: "Included in $20/mo ChatGPT Plus",
-        selfHost: false,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: true,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github", "gitlab"],
     },
     compareGroupList: [
         {

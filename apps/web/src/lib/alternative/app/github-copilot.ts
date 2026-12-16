@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Self-hosted Copilot code review alternative with your own model.",
     summary: {
         pricing: "$10/user/mo + metered AI credits",
-        selfHost: false,
+        pullRequest: true,
+        issue: true,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: false,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github", "azure-devops"],
     },
     compareGroupList: [
         {
@@ -158,6 +159,10 @@ export default {
     ],
     verifiedAt: "2026-12-15",
     sourceList: [
+        {
+            label: "Issues",
+            url: "https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-automations",
+        },
         { label: "Pricing", url: "https://docs.github.com/en/copilot/get-started/plans" },
         {
             label: "Code review",

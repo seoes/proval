@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Open source Cursor Bugbot alternative you self host with your own model.",
     summary: {
         pricing: "$1 to $1.50 per review",
-        selfHost: false,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: true,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github", "gitlab", "bitbucket", "azure-devops"],
     },
     compareGroupList: [
         {

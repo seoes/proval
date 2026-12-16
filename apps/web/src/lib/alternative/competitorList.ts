@@ -22,11 +22,12 @@ export type Competitor = {
     /** Same criteria for every competitor so the hub can compare them in one table. */
     summary: {
         pricing: string;
-        selfHost: boolean;
+        pullRequest: boolean;
+        issue: boolean;
+        dataOwnership: boolean;
         ownModel: boolean;
-        gitlab: boolean;
-        forgejo: boolean;
         openSource: boolean;
+        gitProviderList: ("github" | "gitlab" | "forgejo" | "bitbucket" | "azure-devops" | "gerrit")[];
     };
     compareGroupList: CompareGroup[];
     dataFlowList?: string[];
@@ -48,6 +49,34 @@ export type Competitor = {
 // One file per competitor in ./app, and the file name is the slug.
 const moduleList = import.meta.glob<Omit<Competitor, "slug">>("./app/*.ts", { eager: true, import: "default" });
 
+// Popularity rank from GitLab issue #112, most known first.
+const RANK_LIST = [
+    "coderabbit",
+    "github-copilot",
+    "sonarqube",
+    "open-code-review",
+    "gitlab-duo",
+    "greptile",
+    "snyk-code",
+    "semgrep",
+    "qodo",
+    "graphite",
+    "pr-agent",
+    "codacy",
+    "jetbrains-qodana",
+    "cursor-bugbot",
+    "claude-code-review",
+    "gerrit",
+    "openai-codex",
+    "sourcery",
+    "qlty",
+    "bito",
+];
+
 export const COMPETITOR_LIST: Competitor[] = Object.entries(moduleList)
-    .map(([path, competitor]) => ({ slug: path.slice("./app/".length, -".ts".length), ...competitor }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .map(([path, competitor]) => {
+        const slug = path.slice("./app/".length, -".ts".length);
+        if (!RANK_LIST.includes(slug)) throw new Error(`Add "${slug}" to RANK_LIST in competitorList.ts`);
+        return { slug, ...competitor };
+    })
+    .sort((a, b) => RANK_LIST.indexOf(a.slug) - RANK_LIST.indexOf(b.slug));

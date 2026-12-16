@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Open source Qodo alternative you self host with your own model.",
     summary: {
         pricing: "$30/mo = 2,000 pooled credits",
-        selfHost: false,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: true,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github", "gitlab", "bitbucket", "azure-devops", "gerrit"],
     },
     compareGroupList: [
         {

@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Self-hosted Graphite alternative with your own model.",
     summary: {
         pricing: "$20 to $40 per user, annual",
-        selfHost: false,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: false,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github"],
     },
     compareGroupList: [
         {

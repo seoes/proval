@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Open source PR-Agent alternative you self host with your own model.",
     summary: {
         pricing: "Free, MIT open source",
-        selfHost: true,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: true,
         ownModel: true,
-        gitlab: true,
-        forgejo: true,
         openSource: true,
+        gitProviderList: ["github", "gitlab", "forgejo", "bitbucket", "azure-devops", "gerrit"],
     },
     compareGroupList: [
         {
@@ -167,6 +168,7 @@ feedback_on_draft_pr = false`,
     ],
     verifiedAt: "2026-12-15",
     sourceList: [
+        { label: "Issues", url: "https://docs.pr-agent.ai/commands/similar_issues/" },
         { label: "Repository", url: "https://github.com/The-PR-Agent/pr-agent" },
         { label: "License", url: "https://github.com/The-PR-Agent/pr-agent/blob/main/LICENSE" },
         { label: "Platforms", url: "https://docs.pr-agent.ai/overview/supported_platforms" },

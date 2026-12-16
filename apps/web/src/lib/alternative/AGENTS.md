@@ -13,7 +13,7 @@ Competitors, their users, and our own contributors can all read these pages and 
 ```
 src/lib/alternative/
 ├── AGENTS.md            # this file
-├── competitorList.ts    # Competitor type and COMPETITOR_LIST (glob of app/*.ts, sorted by name)
+├── competitorList.ts    # Competitor type and COMPETITOR_LIST (glob of app/*.ts, sorted by RANK_LIST)
 └── app/
     └── <slug>.ts        # one competitor per file, the file name is the slug
 ```
@@ -38,8 +38,9 @@ Both routes load data in `+page.server.ts`. Keep it that way, or every competito
 2. Copy `app/coderabbit.ts` to `app/<slug>.ts`. It is the reference entry and fills every field.
 3. The slug is the lowercase product name with spaces turned into hyphens (`coderabbit`, `github-copilot`).
 4. Fill the fields using the Field guide below.
-5. Run the checks in Verification.
-6. Go through the Final checklist.
+5. Add the slug to `RANK_LIST` in `competitorList.ts` at its popularity rank. The build fails if it is missing.
+6. Run the checks in Verification.
+7. Go through the Final checklist.
 
 The file shape is fixed.
 
@@ -74,7 +75,7 @@ Required fields must be filled for every entry. Optional fields turn on a page s
 
 | Field | Section it turns on | What to write |
 | --- | --- | --- |
-| `verifiedAt` | Hero date, sitemap `lastmod`, JSON-LD `dateModified` | `YYYY-MM-DD` of the day you checked the sources. |
+| `verifiedAt` | Sitemap `lastmod`, JSON-LD `dateModified` | `YYYY-MM-DD` of the day you checked the sources. |
 | `sourceList` | Source links under the table | Every URL a fact came from. Short labels like `Pricing`, `Self-hosted`. |
 | `shortfallList` | Where X is ahead | Four to six cards. Each title is a short phrase, each body is one or two sentences. |
 | `pickProvalList`, `pickCompetitorList` | Which one fits your team | Four items each, written as conditions (`You use Forgejo, Gitea, or Codeberg`). Both lists are required together. |
@@ -90,13 +91,14 @@ Every entry uses the same criteria so the list can compare hundreds of tools.
 | Key | `true` means |
 | --- | --- |
 | `pricing` | Short string, under 35 characters, for example `$1 to $3 per review`, `$30 per seat`. |
-| `selfHost` | Any team can self-host it without an Enterprise contract, a license deal, or a seat minimum. |
+| `pullRequest` | The product itself posts review comments on pull requests when they open or update, through its app or its own CI integration. Status checks or a separate report only mean `false`. |
+| `issue` | The product itself comments on or labels new issues on the Git host without a command. Reading issues as review context, command only replies, or a separate agent that turns issues into pull requests mean `false`. |
+| `dataOwnership` | Without an Enterprise contract, a license deal, or a seat minimum, a team can run it so code stays on its own infrastructure and reaches only a model endpoint it chooses. A self-hosted part that still calls the vendor cloud means `false`. |
 | `ownModel` | Any paying customer can point it at their own model or API key, including a local model. Enterprise only means `false`. |
-| `gitlab` | GitLab is supported (cloud or self-managed). |
-| `forgejo` | Forgejo or Gitea is supported by the product itself, not by a separate fork or community project. |
 | `openSource` | The product that customers use is under an open source license. When the company also maintains a separate open source project, the value stays `false` and the table names that project with a link. |
+| `gitProviderList` | Git providers the product itself reviews pull requests on, from `github`, `gitlab`, `forgejo` (also Gitea), `bitbucket`, `azure-devops`, `gerrit`. Beta and plan limited support counts, a CLI or a separate fork does not. |
 
-Set a value only when a source confirms it. Never default a competitor to `false` because you could not find the answer. Keep researching, or hold the entry back until the fact is confirmed. These definitions are shown on the list page, so keep them in sync with the footnote in `src/routes/alternatives/+page.svelte`.
+Set a value only when a source confirms it. Never default a competitor to `false` because you could not find the answer. Keep researching, or hold the entry back until the fact is confirmed. The list page footnote in `src/routes/alternatives/+page.svelte` only summarizes them, so it rarely needs to change.
 
 ### Compare table
 

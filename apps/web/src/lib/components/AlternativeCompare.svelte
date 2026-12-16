@@ -109,12 +109,6 @@
                     <span class="sr-only">(opens in new tab)</span>
                 </a>
             </div>
-            {#if competitor.verifiedAt}
-                <p class="mt-10 text-xs text-white/60">
-                    Facts about {competitor.name} verified on
-                    <time datetime={competitor.verifiedAt}>{competitor.verifiedAt}</time>
-                </p>
-            {/if}
         </div>
 
         <div class="relative lg:pl-6">

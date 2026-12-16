@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Self-hosted AI review for GitHub, GitLab, and Forgejo pull requests.",
     summary: {
         pricing: "Free (Apache 2.0)",
-        selfHost: true,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: true,
         ownModel: false,
-        gitlab: false,
-        forgejo: false,
         openSource: true,
+        gitProviderList: ["gerrit"],
     },
     compareGroupList: [
         {

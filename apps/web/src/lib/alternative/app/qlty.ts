@@ -12,11 +12,12 @@ export default {
     ogSubtitle: "Self-hosted AI pull request review you run with your own model.",
     summary: {
         pricing: "$20 per contributor/month",
-        selfHost: false,
+        pullRequest: true,
+        issue: false,
+        dataOwnership: false,
         ownModel: false,
-        gitlab: false,
-        forgejo: false,
         openSource: false,
+        gitProviderList: ["github"],
     },
     compareGroupList: [
         {
