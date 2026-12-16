@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { existsSync, statSync } from "node:fs";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
+import type { Competitor } from "../src/lib/alternative/competitorList";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fontDir = resolve(root, "../../packages/asset/font");
@@ -70,6 +71,18 @@ function el(type: string, props: Record<string, unknown> | null, ...childList: u
     };
 }
 
+// Each competitor writes its own card data in src/lib/alternative/app/<slug>.ts and gets /og-<slug>.png
+const appDir = resolve(root, "src/lib/alternative/app");
+const appCardList: Card[] = [];
+for (const fileName of new Bun.Glob("*.ts").scanSync(appDir)) {
+    const app: Omit<Competitor, "slug"> = (await import(resolve(appDir, fileName))).default;
+    appCardList.push({
+        file: `og-${fileName.slice(0, -".ts".length)}.png`,
+        titleLineList: ["Proval vs", app.name],
+        sub: app.ogSubtitle,
+    });
+}
+
 const cardList: Card[] = [
     {
         file: "og.png",
@@ -79,28 +92,9 @@ const cardList: Card[] = [
     {
         file: "og-alternatives.png",
         titleLineList: ["AI code review", "alternatives"],
-        sub: "Compare Proval to CodeRabbit, Qodo, Greptile, and Graphite.",
+        sub: `Compare Proval with ${appCardList.length} AI code review tools.`,
     },
-    {
-        file: "og-coderabbit.png",
-        titleLineList: ["Proval vs", "CodeRabbit"],
-        sub: "Open source CodeRabbit alternative you self host with your own model.",
-    },
-    {
-        file: "og-qodo.png",
-        titleLineList: ["Proval vs", "Qodo"],
-        sub: "Self-hosted AI code review with your own model on your infrastructure.",
-    },
-    {
-        file: "og-greptile.png",
-        titleLineList: ["Proval vs", "Greptile"],
-        sub: "Self-hosted AI code review with your own model on your infrastructure.",
-    },
-    {
-        file: "og-graphite.png",
-        titleLineList: ["Proval vs", "Graphite"],
-        sub: "Self-hosted AI code review with your own model on your infrastructure.",
-    },
+    ...appCardList,
 ];
 
 type DiffLine = { oldNumber: string; newNumber: string; sign: " " | "+" | "-"; code: string };

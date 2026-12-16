@@ -110,3 +110,7 @@ See [Forgejo: webhook config](https://forgejo.org/docs/latest/admin/config-cheat
 - **Host not allowed** — [Allow internal webhooks](#allow-internal-webhooks)
 - **No review** — Forgejo cannot reach port 7901, or events not enabled
 - **Test connection fails** — invalid token or missing scopes
+
+## Compare
+
+Weighing other reviewers for Forgejo or Gitea? See [Proval vs PR-Agent](/alternatives/pr-agent), [Proval vs Greptile](/alternatives/greptile), and [every comparison](/alternatives).

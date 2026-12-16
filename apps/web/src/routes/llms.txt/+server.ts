@@ -1,4 +1,10 @@
-# Proval
+import { COMPETITOR_LIST } from "$lib/alternative/competitorList";
+import { SITE_URL } from "$lib/constants";
+
+export const prerender = true;
+
+export function GET() {
+    const body = `# Proval
 
 > Self-hosted, privacy-first AI code review agent for GitLab, Forgejo, and GitHub.
 
@@ -14,26 +20,27 @@ Proval connects to your Git provider via webhooks, runs a lightweight agent loop
 
 ## Primary links
 
-- Home: https://proval.app/
-- Docs: https://proval.app/docs
-- Quick start: https://proval.app/docs/quick-start
-- Alternatives: https://proval.app/alternatives
+- Home: ${SITE_URL}/
+- Docs: ${SITE_URL}/docs
+- Quick start: ${SITE_URL}/docs/quick-start
+- Alternatives: ${SITE_URL}/alternatives
 - Demo: https://demo.proval.app
 - GitHub: https://github.com/seoes/proval
-- Sitemap: https://proval.app/sitemap.xml
+- Sitemap: ${SITE_URL}/sitemap.xml
 
 ## Alternative comparison pages
 
-- CodeRabbit: https://proval.app/alternatives/coderabbit
-- Qodo: https://proval.app/alternatives/qodo
-- Greptile: https://proval.app/alternatives/greptile
-- Graphite: https://proval.app/alternatives/graphite
+${COMPETITOR_LIST.map((item) => `- ${item.name}: ${SITE_URL}/alternatives/${item.slug}`).join("\n")}
 
 ## Docs
 
-- GitLab: https://proval.app/docs/gitlab
-- Forgejo: https://proval.app/docs/forgejo
-- GitHub: https://proval.app/docs/github
-- Set LLM: https://proval.app/docs/set-llm
-- llama.cpp: https://proval.app/docs/llama-cpp
-- OpenRouter: https://proval.app/docs/openrouter
+- GitLab: ${SITE_URL}/docs/gitlab
+- Forgejo: ${SITE_URL}/docs/forgejo
+- GitHub: ${SITE_URL}/docs/github
+- Set LLM: ${SITE_URL}/docs/set-llm
+- llama.cpp: ${SITE_URL}/docs/llama-cpp
+- OpenRouter: ${SITE_URL}/docs/openrouter
+`;
+
+    return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+}
