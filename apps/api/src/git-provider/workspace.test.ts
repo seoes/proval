@@ -555,4 +555,63 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
             });
         });
     });
+
+    describe("Workspace grep", () => {
+        it("maps tool options to ripgrep and formats rg style output", async () => {
+            const fileMap = {
+                "src/a.ts": "const alpha = 1\nalphabet()\nfoo(alpha)\n",
+                "src/b.py": "ALPHA = 2\n",
+                "src/long.ts": `alpha${"x".repeat(400)}\n`,
+                "dist/a.js": "alpha\n",
+                ".yarn/patches/a.patch": "alpha\n",
+            };
+            await withGuidance(fileMap, async (workspace) => {
+                const all = await workspace.grep("alpha");
+                expect(all.fileList).toEqual([
+                    { path: "src/a.ts", count: 3 },
+                    { path: "src/long.ts", count: 1 },
+                ]);
+                expect(all.skippedFileCount).toBe(2);
+                expect(all.matchList.at(-1)?.text).toEndWith(" [truncated]");
+
+                const word = await workspace.grep("alpha", { wordRegexp: true, ignoreCase: true, path: "src" });
+                expect(word.fileList).toEqual([
+                    { path: "src/a.ts", count: 2 },
+                    { path: "src/b.py", count: 1 },
+                ]);
+                expect((await workspace.grep("foo(", { fixedStrings: true })).matchList).toEqual([
+                    { path: "src/a.ts", line: 3, text: "foo(alpha)", isContext: false },
+                ]);
+                expect((await workspace.grep("ALPHA", { type: "py" })).fileList).toEqual([
+                    { path: "src/b.py", count: 1 },
+                ]);
+                await expect(workspace.grep("alpha", { path: "../" })).rejects.toThrow("escapes");
+                expect((await workspace.grep("alpha", { path: "dist/a.js" })).fileList).toEqual([
+                    { path: "dist/a.js", count: 1 },
+                ]);
+
+                const { grepTool } = await import("../agent/shared/tool/grep.js");
+                const tool = grepTool(workspace);
+                const output = await tool.execute({ pattern: "alphabet", path: "src/a.ts", context: "1", "-n": true });
+                expect(output).toBe(
+                    "1 matching line in 1 file.\nsrc/a.ts-1-const alpha = 1\nsrc/a.ts:2:alphabet()\nsrc/a.ts-3-foo(alpha)",
+                );
+                expect(await tool.execute({ pattern: "alphabet", "-A": 30 })).toContain("src/a.ts-3-foo(alpha)");
+                expect(await tool.execute({ pattern: "alpha", "-head_limit": 5 })).toEqual({
+                    error: expect.stringContaining('"-head_limit"'),
+                });
+                expect(await tool.execute({ pattern: "alpha", path: "src/missing.ts" })).toEqual({
+                    error: "Path not found: src/missing.ts. Use glob to locate it.",
+                });
+                expect(await tool.execute({ pattern: "missing", path: "src" })).toBe("No matches found.");
+                expect(await tool.execute({ pattern: "alpha", glob: "src/missing.ts" })).toBe(
+                    "No files left to search after glob and type filters. Check paths with the glob tool.",
+                );
+                const paged = await tool.execute({ pattern: "alpha", output_mode: "count", head_limit: 1 });
+                expect(paged).toBe(
+                    "4 matching lines in 2 files. Skipped matches in 2 generated files, set path to the file to search it.\nsrc/a.ts:3\nShowing 1 to 1 of 2. Page with offset or narrow with path, type or glob.",
+                );
+            });
+        });
+    });
 }
