@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 
-import { mkdir, readdir, readFile, realpath, rm } from "node:fs/promises";
-import { join, posix, resolve, sep } from "node:path";
+import { mkdir, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
+import { join, posix, relative, resolve, sep } from "node:path";
 import { compareNormalizedDiff, normalizeDiffList } from "../agent/pull-request/triage/delta.js";
+import { isGeneratedPath } from "../agent/pull-request/triage/rules.js";
 import { log, logAgent, logAgentError, logError } from "../util/log.js";
 import type { GitChangedFile, GitDiff, GitProvider, GitTree } from "./types.js";
 
@@ -10,6 +11,7 @@ export type WorkspaceGrepMatch = {
     path: string;
     line: number;
     text: string;
+    isContext: boolean;
 };
 
 export type WorkspaceVersion = {
@@ -477,53 +479,124 @@ export class Workspace {
         return paths;
     }
 
-    public async grep(query: string, opts?: { glob?: string; maxMatches?: number }): Promise<WorkspaceGrepMatch[]> {
+    /**
+     * Matches and context lines sorted by path, with matching line count per file. Generated, .yarn and large files are skipped unless opts.path names the file.
+     * rg stops once matchList passes lineLimit or fileList passes fileLimit, and isTruncated is set. fileLimit keeps no matchList.
+     */
+    public async grep(
+        pattern: string,
+        opts: {
+            path?: string;
+            glob?: string;
+            type?: string;
+            ignoreCase?: boolean;
+            wordRegexp?: boolean;
+            fixedStrings?: boolean;
+            multiline?: boolean;
+            before?: number;
+            after?: number;
+        } & ({ lineLimit: number } | { fileLimit: number }),
+    ): Promise<{
+        matchList: WorkspaceGrepMatch[];
+        fileList: { path: string; count: number }[];
+        skippedFileCount: number;
+        isNothingSearched: boolean;
+        isTruncated: boolean;
+    }> {
         this.isWorkspaceLoaded();
-        const maxMatches = opts?.maxMatches ?? 50;
-        const args = ["rg", "-n", "--json", "-m", "20", "--max-count", "20", "--hidden", "--glob", "!.git/**"];
-        if (opts?.glob) {
-            args.push("--glob", opts.glob);
-        }
-        args.push("--", query);
+        const abs = opts.path ? await this.safePath(opts.path) : this.rootDir!;
+        const rel = relative(this.rootDir!, abs);
+        const isFile = (await stat(abs)).isFile();
+        // --sort path keeps pages stable across reruns, at the cost of a single threaded search
+        const args = ["rg", "--json", "--sort", "path", "--hidden"];
+        if (!isFile) args.push("--max-filesize", "1M");
+        if (opts.glob) args.push("--glob", opts.glob);
+        // Later globs win in ripgrep, so this exclusion stays after the caller glob
+        args.push("--glob", "!.git/**");
+        if (opts.type) args.push("--type", opts.type);
+        if (opts.ignoreCase) args.push("--ignore-case");
+        if (opts.wordRegexp) args.push("--word-regexp");
+        if (opts.fixedStrings) args.push("--fixed-strings");
+        if (opts.multiline) args.push("--multiline", "--multiline-dotall");
+        if (opts.before) args.push("--before-context", String(opts.before));
+        if (opts.after) args.push("--after-context", String(opts.after));
+        args.push("--", pattern);
+        if (rel) args.push(rel);
 
         const proc = Bun.spawn(args, {
             cwd: this.rootDir!,
             stdout: "pipe",
             stderr: "pipe",
         });
-        const [stdout, stderr, code] = await Promise.all([
-            new Response(proc.stdout).text(),
-            new Response(proc.stderr).text(),
-            proc.exited,
-        ]);
-        if (code !== 0 && code !== 1) {
-            throw new Error(`rg failed with exit code ${code}: ${stderr || stdout}`);
-        }
+        const stderrPromise = new Response(proc.stderr).text();
 
-        const matches: WorkspaceGrepMatch[] = [];
-        for (const line of stdout.split("\n")) {
-            if (!line) continue;
-            try {
+        // ponytail: rg is killed at the limit, so totals stay unknown then and the next page reruns rg from the start
+        const isFileLimit = "fileLimit" in opts;
+        const limit = "fileLimit" in opts ? opts.fileLimit : opts.lineLimit;
+        const matchList: WorkspaceGrepMatch[] = [];
+        const fileList: { path: string; count: number }[] = [];
+        let skippedFileCount = 0;
+        let isTruncated = false;
+        const decoder = new TextDecoder();
+        let buffer = "";
+        read: for await (const chunk of proc.stdout) {
+            buffer += decoder.decode(chunk, { stream: true });
+            const lineList = buffer.split("\n");
+            buffer = lineList.pop()!;
+            for (const line of lineList) {
+                if (!line) continue;
                 const event = JSON.parse(line) as {
-                    type?: string;
-                    data?: {
+                    type: string;
+                    data: {
                         path?: { text?: string };
                         line_number?: number;
                         lines?: { text?: string };
+                        stats?: { matched_lines: number };
                     };
                 };
-                if (event.type !== "match" || !event.data?.path?.text) continue;
-                matches.push({
-                    path: event.data.path.text,
-                    line: event.data.line_number ?? 0,
-                    text: (event.data.lines?.text ?? "").replace(/\n$/, ""),
+                // Non UTF8 paths arrive as bytes without text
+                const path = event.data.path?.text;
+                if (!path) continue;
+                // .yarn holds yarn releases, cache and patches with minified lines, so only grep skips it
+                if (!isFile && (isGeneratedPath(path) || path.startsWith(".yarn/"))) {
+                    if (event.type === "end") skippedFileCount++;
+                    continue;
+                }
+                if (event.type === "end") {
+                    fileList.push({ path, count: event.data.stats!.matched_lines });
+                    if (isFileLimit && fileList.length > limit) {
+                        fileList.pop();
+                        isTruncated = true;
+                        break read;
+                    }
+                    continue;
+                }
+                if (isFileLimit || (event.type !== "match" && event.type !== "context")) continue;
+                // A multiline match spans several lines in one event
+                const textList = (event.data.lines?.text ?? "").replace(/\r?\n$/, "").split(/\r?\n/);
+                textList.forEach((text, index) => {
+                    matchList.push({
+                        path,
+                        line: event.data.line_number! + index,
+                        text: text.length > 300 ? `${text.slice(0, 300)} [truncated]` : text,
+                        isContext: event.type === "context",
+                    });
                 });
-                if (matches.length >= maxMatches) break;
-            } catch {
-                // ignore malformed lines
+                if (matchList.length > limit) {
+                    matchList.length = limit;
+                    isTruncated = true;
+                    break read;
+                }
             }
         }
-        return matches;
+        if (isTruncated) proc.kill();
+        const [stderr, code] = await Promise.all([stderrPromise, proc.exited]);
+        // rg exits 2 when glob or type filters leave no file, which is an empty result rather than a failure
+        const isNothingSearched = code === 2 && stderr.includes("No files were searched");
+        if (!isTruncated && code !== 0 && code !== 1 && !isNothingSearched) {
+            throw new Error(`rg failed with exit code ${code}: ${stderr}`);
+        }
+        return { matchList, fileList, skippedFileCount, isNothingSearched, isTruncated };
     }
 
     private resolveDiffSha(against: WorkspaceDiffAgainst): { fromSha: string; headSha: string } {

@@ -29,10 +29,7 @@
         { key: "forgejo", label: "Forgejo", icon: Forgejo, color: "text-(--brand-forgejo)" },
     ];
     const PROVAL_PROVIDER_LIST: GitProvider[] = ["github", "gitlab", "forgejo"];
-    const filterList: { key: CriterionKey | GitProvider; label: string }[] = [
-        ...providerList,
-        ...criterionList,
-    ];
+    const filterList: { key: CriterionKey | GitProvider; label: string }[] = [...providerList, ...criterionList];
 
     let query = $state("");
     let requiredList = $state<(CriterionKey | GitProvider)[]>([]);

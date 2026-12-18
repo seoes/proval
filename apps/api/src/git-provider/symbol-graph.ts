@@ -703,7 +703,7 @@ export class SymbolGraph {
         const matchList =
             symbol.name.length < 3
                 ? []
-                : await this.workspace.grep(`\\b${escaped}\\b`, { maxMatches: GREP_MATCH_LIMIT });
+                : (await this.workspace.grep(`\\b${escaped}\\b`, { lineLimit: GREP_MATCH_LIMIT })).matchList;
         const pathSet = new Set(matchList.map((match) => match.path).filter((path) => findLanguage(path)));
         if (symbol.name.length >= 3 && matchList.length < GREP_MATCH_LIMIT && pathSet.size <= CANDIDATE_FILE_LIMIT) {
             usageList = [];
