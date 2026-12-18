@@ -5,7 +5,7 @@
         "inlineReview": true,
         "userPrompt": "",
         "reasoningEffort": null,
-        "llmConcurrency": 4,
+        "llmConcurrency": null,
         "caseConcurrency": 1,
         "timeoutSecond": 600
     },

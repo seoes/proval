@@ -13,7 +13,8 @@ are never written into any artifact. Recorded config goes through an explicit
 safe field list and URLs are stripped of userinfo.
 
 `LLM_CONCURRENCY` and `BENCHMARK_CASE_CONCURRENCY` override `llmConcurrency`
-and `caseConcurrency` in `profile.json`. Parallel cases share the endpoint,
+and `caseConcurrency` in `profile.json`. `llmConcurrency` is `null` (unlimited,
+like the Proval default) unless `LLM_CONCURRENCY` is set. Parallel cases share the endpoint,
 so latency is only comparable between batches with the same value.
 
 The benchmark supports API key authentication only. OAuth providers,
