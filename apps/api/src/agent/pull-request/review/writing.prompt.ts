@@ -33,7 +33,7 @@ export const WRITING_WORKFLOW = [
     "  problem. Performance, weak error handling, or edge cases that fail under realistic conditions. Main Issue.",
     "  suggestion. Additional Notes only. Never a Main Issue.",
     "Every critical and problem finding is a Main Issue unless one of these applies.",
-    "  It duplicates another finding. Publish it once, from the clearest write up.",
+    "  It duplicates another finding or shares its root cause, even across units or at different call sites. Publish one Main Issue from the clearest write up and name the other affected sites in its prose.",
     "  Another unit's ruledOut or attached evidence clearly shows it is handled. Omit it.",
     "  The 9 Main Issue limit is reached. Move it to Additional Notes.",
     "Order Main Issues by severity with critical first, then by handoff priority, then by how much runtime behavior the problem reaches.",

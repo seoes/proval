@@ -85,6 +85,7 @@ export const REVIEW_SUB_AGENT_HANDOFF_FIELDS = [
     "",
     "List findings in importance order (priority 1 = most important in this unit).",
     "Use severity critical, problem, or suggestion as defined in the tool schema.",
+    "Submit one finding per root cause. When the same cause shows up at several call sites or flows, anchor it at the most representative position and cite the other sites in relatedCodeList instead of splitting it.",
     "For each finding include: priority, position, severity, verification, problem, impact, fix, optional suggestedCode, and optional relatedCodeList.",
     "verification: 2 to 4 sentences on what you checked (callers, paths, conditions). The writing agent uses this instead of re-reading the code.",
     "problem: 2 to 4 sentences with concrete symbols or behavior at the cited position. impact: 1 to 2 sentences. fix: 1 to 3 sentences.",
