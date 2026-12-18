@@ -64,6 +64,9 @@ export function grepTool(workspace: Workspace): AgentTool {
             if (!parsed.success) return { error: z.prettifyError(parsed.error) };
             const input = parsed.data;
             const contextLine = input["-C"] ?? input.context;
+            const mode = input.output_mode ?? "content";
+            const offset = input.offset ?? 0;
+            const limit = input.head_limit ?? 50;
             let result;
             try {
                 result = await workspace.grep(input.pattern, {
@@ -76,21 +79,21 @@ export function grepTool(workspace: Workspace): AgentTool {
                     multiline: input.multiline,
                     before: input["-B"] ?? contextLine,
                     after: input["-A"] ?? contextLine,
+                    ...(mode === "content" ? { lineLimit: offset + limit } : { fileLimit: offset + limit }),
                 });
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
                 if (message.startsWith("Path not found")) return { error: `${message}. Use glob to locate it.` };
                 throw error;
             }
-            const { matchList, fileList, skippedFileCount, isNothingSearched } = result;
+            const { matchList, fileList, skippedFileCount, isNothingSearched, isTruncated } = result;
             if (isNothingSearched)
                 return "No files left to search after glob and type filters. Check paths with the glob tool.";
             const skippedNote = skippedFileCount
                 ? ` Skipped matches in ${skippedFileCount} generated ${skippedFileCount === 1 ? "file" : "files"}, set path to the file to search it.`
                 : "";
-            if (fileList.length === 0) return `No matches found.${skippedNote}`;
+            if (!isTruncated && fileList.length === 0) return `No matches found.${skippedNote}`;
 
-            const mode = input.output_mode ?? "content";
             const lineList: string[] = [];
             if (mode === "files_with_matches") lineList.push(...fileList.map((file) => file.path));
             else if (mode === "count") lineList.push(...fileList.map((file) => `${file.path}:${file.count}`));
@@ -106,16 +109,16 @@ export function grepTool(workspace: Workspace): AgentTool {
                 });
             }
 
-            const offset = input.offset ?? 0;
-            const limit = input.head_limit ?? 50;
             const total = fileList.reduce((sum, file) => sum + file.count, 0);
             const resultList = [
-                `${total} matching ${total === 1 ? "line" : "lines"} in ${fileList.length} ${fileList.length === 1 ? "file" : "files"}.${skippedNote}`,
+                isTruncated
+                    ? `Search stopped early, so totals are not counted.${skippedNote}`
+                    : `${total} matching ${total === 1 ? "line" : "lines"} in ${fileList.length} ${fileList.length === 1 ? "file" : "files"}.${skippedNote}`,
                 ...lineList.slice(offset, offset + limit),
             ];
-            if (offset + limit < lineList.length) {
+            if (isTruncated || offset + limit < lineList.length) {
                 resultList.push(
-                    `Showing ${offset + 1} to ${offset + limit} of ${lineList.length}. Page with offset or narrow with path, type or glob.`,
+                    `Showing ${offset + 1} to ${offset + limit}${isTruncated ? ". More exist" : ` of ${lineList.length}`}. Page with offset or narrow with path, type or glob.`,
                 );
             }
             return resultList.join("\n");

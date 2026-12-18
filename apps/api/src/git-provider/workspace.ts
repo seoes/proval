@@ -479,7 +479,10 @@ export class Workspace {
         return paths;
     }
 
-    /** Matches and context lines sorted by path, with matching line count per file. Generated, .yarn and large files are skipped unless opts.path names the file. */
+    /**
+     * Matches and context lines sorted by path, with matching line count per file. Generated, .yarn and large files are skipped unless opts.path names the file.
+     * rg stops once matchList passes lineLimit or fileList passes fileLimit, and isTruncated is set. fileLimit keeps no matchList.
+     */
     public async grep(
         pattern: string,
         opts: {
@@ -492,17 +495,19 @@ export class Workspace {
             multiline?: boolean;
             before?: number;
             after?: number;
-        } = {},
+        } & ({ lineLimit: number } | { fileLimit: number }),
     ): Promise<{
         matchList: WorkspaceGrepMatch[];
         fileList: { path: string; count: number }[];
         skippedFileCount: number;
         isNothingSearched: boolean;
+        isTruncated: boolean;
     }> {
         this.isWorkspaceLoaded();
         const abs = opts.path ? await this.safePath(opts.path) : this.rootDir!;
         const rel = relative(this.rootDir!, abs);
         const isFile = (await stat(abs)).isFile();
+        // --sort path keeps pages stable across reruns, at the cost of a single threaded search
         const args = ["rg", "--json", "--sort", "path", "--hidden"];
         if (!isFile) args.push("--max-filesize", "1M");
         if (opts.glob) args.push("--glob", opts.glob);
@@ -523,57 +528,75 @@ export class Workspace {
             stdout: "pipe",
             stderr: "pipe",
         });
-        const [stdout, stderr, code] = await Promise.all([
-            new Response(proc.stdout).text(),
-            new Response(proc.stderr).text(),
-            proc.exited,
-        ]);
-        // rg exits 2 when glob or type filters leave no file, which is an empty result rather than a failure
-        const isNothingSearched = code === 2 && stderr.includes("No files were searched");
-        if (code !== 0 && code !== 1 && !isNothingSearched) {
-            throw new Error(`rg failed with exit code ${code}: ${stderr || stdout}`);
-        }
+        const stderrPromise = new Response(proc.stderr).text();
 
-        // ponytail: whole rg output is buffered to report totals, --max-filesize bounds it per file
+        // ponytail: rg is killed at the limit, so totals stay unknown then and the next page reruns rg from the start
+        const isFileLimit = "fileLimit" in opts;
+        const limit = "fileLimit" in opts ? opts.fileLimit : opts.lineLimit;
         const matchList: WorkspaceGrepMatch[] = [];
         const fileList: { path: string; count: number }[] = [];
         let skippedFileCount = 0;
-        for (const line of stdout.split("\n")) {
-            if (!line) continue;
-            const event = JSON.parse(line) as {
-                type: string;
-                data: {
-                    path?: { text?: string };
-                    line_number?: number;
-                    lines?: { text?: string };
-                    stats?: { matched_lines: number };
+        let isTruncated = false;
+        const decoder = new TextDecoder();
+        let buffer = "";
+        read: for await (const chunk of proc.stdout) {
+            buffer += decoder.decode(chunk, { stream: true });
+            const lineList = buffer.split("\n");
+            buffer = lineList.pop()!;
+            for (const line of lineList) {
+                if (!line) continue;
+                const event = JSON.parse(line) as {
+                    type: string;
+                    data: {
+                        path?: { text?: string };
+                        line_number?: number;
+                        lines?: { text?: string };
+                        stats?: { matched_lines: number };
+                    };
                 };
-            };
-            // Non UTF8 paths arrive as bytes without text
-            const path = event.data.path?.text;
-            if (!path) continue;
-            // .yarn holds yarn releases, cache and patches with minified lines, so only grep skips it
-            if (!isFile && (isGeneratedPath(path) || path.startsWith(".yarn/"))) {
-                if (event.type === "end") skippedFileCount++;
-                continue;
-            }
-            if (event.type === "end") {
-                fileList.push({ path, count: event.data.stats!.matched_lines });
-                continue;
-            }
-            if (event.type !== "match" && event.type !== "context") continue;
-            // A multiline match spans several lines in one event
-            const textList = (event.data.lines?.text ?? "").replace(/\r?\n$/, "").split(/\r?\n/);
-            textList.forEach((text, index) => {
-                matchList.push({
-                    path,
-                    line: event.data.line_number! + index,
-                    text: text.length > 300 ? `${text.slice(0, 300)} [truncated]` : text,
-                    isContext: event.type === "context",
+                // Non UTF8 paths arrive as bytes without text
+                const path = event.data.path?.text;
+                if (!path) continue;
+                // .yarn holds yarn releases, cache and patches with minified lines, so only grep skips it
+                if (!isFile && (isGeneratedPath(path) || path.startsWith(".yarn/"))) {
+                    if (event.type === "end") skippedFileCount++;
+                    continue;
+                }
+                if (event.type === "end") {
+                    fileList.push({ path, count: event.data.stats!.matched_lines });
+                    if (isFileLimit && fileList.length > limit) {
+                        fileList.pop();
+                        isTruncated = true;
+                        break read;
+                    }
+                    continue;
+                }
+                if (isFileLimit || (event.type !== "match" && event.type !== "context")) continue;
+                // A multiline match spans several lines in one event
+                const textList = (event.data.lines?.text ?? "").replace(/\r?\n$/, "").split(/\r?\n/);
+                textList.forEach((text, index) => {
+                    matchList.push({
+                        path,
+                        line: event.data.line_number! + index,
+                        text: text.length > 300 ? `${text.slice(0, 300)} [truncated]` : text,
+                        isContext: event.type === "context",
+                    });
                 });
-            });
+                if (matchList.length > limit) {
+                    matchList.length = limit;
+                    isTruncated = true;
+                    break read;
+                }
+            }
         }
-        return { matchList, fileList, skippedFileCount, isNothingSearched };
+        if (isTruncated) proc.kill();
+        const [stderr, code] = await Promise.all([stderrPromise, proc.exited]);
+        // rg exits 2 when glob or type filters leave no file, which is an empty result rather than a failure
+        const isNothingSearched = code === 2 && stderr.includes("No files were searched");
+        if (!isTruncated && code !== 0 && code !== 1 && !isNothingSearched) {
+            throw new Error(`rg failed with exit code ${code}: ${stderr}`);
+        }
+        return { matchList, fileList, skippedFileCount, isNothingSearched, isTruncated };
     }
 
     private resolveDiffSha(against: WorkspaceDiffAgainst): { fromSha: string; headSha: string } {

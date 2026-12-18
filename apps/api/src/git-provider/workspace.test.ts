@@ -566,27 +566,32 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                 ".yarn/patches/a.patch": "alpha\n",
             };
             await withGuidance(fileMap, async (workspace) => {
-                const all = await workspace.grep("alpha");
+                const all = await workspace.grep("alpha", { lineLimit: 100 });
                 expect(all.fileList).toEqual([
                     { path: "src/a.ts", count: 3 },
                     { path: "src/long.ts", count: 1 },
                 ]);
                 expect(all.skippedFileCount).toBe(2);
                 expect(all.matchList.at(-1)?.text).toEndWith(" [truncated]");
+                expect(await workspace.grep("alpha", { lineLimit: 2 })).toMatchObject({
+                    matchList: [{ line: 1 }, { line: 2 }],
+                    fileList: [],
+                    isTruncated: true,
+                });
 
-                const word = await workspace.grep("alpha", { wordRegexp: true, ignoreCase: true, path: "src" });
+                const word = await workspace.grep("alpha", { wordRegexp: true, ignoreCase: true, path: "src", lineLimit: 100 });
                 expect(word.fileList).toEqual([
                     { path: "src/a.ts", count: 2 },
                     { path: "src/b.py", count: 1 },
                 ]);
-                expect((await workspace.grep("foo(", { fixedStrings: true })).matchList).toEqual([
+                expect((await workspace.grep("foo(", { fixedStrings: true, lineLimit: 100 })).matchList).toEqual([
                     { path: "src/a.ts", line: 3, text: "foo(alpha)", isContext: false },
                 ]);
-                expect((await workspace.grep("ALPHA", { type: "py" })).fileList).toEqual([
+                expect((await workspace.grep("ALPHA", { type: "py", fileLimit: 100 })).fileList).toEqual([
                     { path: "src/b.py", count: 1 },
                 ]);
-                await expect(workspace.grep("alpha", { path: "../" })).rejects.toThrow("escapes");
-                expect((await workspace.grep("alpha", { path: "dist/a.js" })).fileList).toEqual([
+                await expect(workspace.grep("alpha", { path: "../", lineLimit: 100 })).rejects.toThrow("escapes");
+                expect((await workspace.grep("alpha", { path: "dist/a.js", lineLimit: 100 })).fileList).toEqual([
                     { path: "dist/a.js", count: 1 },
                 ]);
 
@@ -609,7 +614,7 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                 );
                 const paged = await tool.execute({ pattern: "alpha", output_mode: "count", head_limit: 1 });
                 expect(paged).toBe(
-                    "4 matching lines in 2 files. Skipped matches in 2 generated files, set path to the file to search it.\nsrc/a.ts:3\nShowing 1 to 1 of 2. Page with offset or narrow with path, type or glob.",
+                    "Search stopped early, so totals are not counted. Skipped matches in 2 generated files, set path to the file to search it.\nsrc/a.ts:3\nShowing 1 to 1. More exist. Page with offset or narrow with path, type or glob.",
                 );
             });
         });
