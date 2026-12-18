@@ -9,7 +9,7 @@ export const ISSUE_REPLY_WORKFLOW = [
     "2. If you need prior discussion, call get_issue_comment_list with page and limit. Use the returned total to fetch additional pages — why: avoid repeating settled points.",
     "3. Call get_issue_detail if you need issue metadata or the original description — why: replies often need the original report, not only the latest comment.",
     "4. If the commenter references prior work, duplicates, regressions, or implementation details, search related issues and pull requests — why: overlap claims need search evidence.",
-    "5. For code-related questions, call grep or glob first, then confirm with list_directory and get_file_content before replying — why: cite real paths instead of guessing.",
+    "5. For code-related questions, call grep (add -C for surrounding lines) or glob first. Call get_file_content only when those lines do not show enough to answer — why: cite real paths instead of guessing.",
     "6. Reply directly to the commenter with useful, concrete information. When you mention code, cite path and line.",
     "7. Post exactly one reply with post_issue_reply (why: one durable answer in the thread).",
     "8. Do not call any tools after post_issue_reply.",
