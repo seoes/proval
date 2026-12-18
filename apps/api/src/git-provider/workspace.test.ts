@@ -579,7 +579,12 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                     isTruncated: true,
                 });
 
-                const word = await workspace.grep("alpha", { wordRegexp: true, ignoreCase: true, path: "src", lineLimit: 100 });
+                const word = await workspace.grep("alpha", {
+                    wordRegexp: true,
+                    ignoreCase: true,
+                    path: "src",
+                    lineLimit: 100,
+                });
                 expect(word.fileList).toEqual([
                     { path: "src/a.ts", count: 2 },
                     { path: "src/b.py", count: 1 },
