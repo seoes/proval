@@ -2,6 +2,7 @@ stages:
     - verify
     - build
     - benchmark
+    - score
     - publish
 
 .bun_verify:
@@ -79,7 +80,6 @@ build_and_push:
 
 .benchmark:
     image: oven/bun:1.3.11
-    stage: benchmark
     tags:
         - container
     rules:
@@ -89,79 +89,119 @@ build_and_push:
     before_script:
         - apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-certificates && rm -rf /var/lib/apt/lists/*
         - bun install --frozen-lockfile
+
+.benchmark_run:
+    extends: .benchmark
+    stage: benchmark
+    artifacts:
+        when: always
+        expire_in: 90 days
+        paths:
+            - apps/api/benchmark/data/output/$BATCH_ID
+    before_script:
+        - !reference [.benchmark, before_script]
         - bun run benchmark ready
 
-benchmark_quick_repeat_3:
-    extends: .benchmark
+# Runs automatically once its run job succeeds, so score can be retried without rerunning the benchmark.
+.benchmark_score:
+    extends: .benchmark_run
+    stage: score
     timeout: 24h
+    before_script: !reference [.benchmark, before_script]
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "web"'
+        - when: never
     script:
-        - export BATCH_ID="quick-r3-${CI_PIPELINE_ID}"
+        - bun run benchmark score "$BATCH_ID"
+
+.benchmark_publish:
+    extends: .benchmark
+    stage: publish
+    script:
+        - bun run benchmark publish "$BATCH_ID"
+
+benchmark_quick_repeat_3:
+    extends: .benchmark_run
+    timeout: 24h
+    variables:
+        BATCH_ID: quick-r3-${CI_PIPELINE_ID}
+    script:
         - bun run benchmark run quick --batch "$BATCH_ID" --repeat 3
-    artifacts:
-        when: always
-        expire_in: 90 days
-        paths:
-            - apps/api/benchmark/data/output/quick-r3-${CI_PIPELINE_ID}
+
+benchmark_quick_repeat_3_score:
+    extends: .benchmark_score
+    variables:
+        BATCH_ID: quick-r3-${CI_PIPELINE_ID}
+    needs:
+        - job: benchmark_quick_repeat_3
+          artifacts: true
+
+benchmark_quick_repeat_3_publish:
+    extends: .benchmark_publish
+    variables:
+        BATCH_ID: quick-r3-${CI_PIPELINE_ID}
+    needs:
+        - job: benchmark_quick_repeat_3_score
+          artifacts: true
 
 benchmark_full:
-    extends: .benchmark
+    extends: .benchmark_run
     timeout: 72h
+    variables:
+        BATCH_ID: full-${CI_PIPELINE_ID}
     script:
-        - export BATCH_ID="full-${CI_PIPELINE_ID}"
         - bun run benchmark run full --batch "$BATCH_ID"
-    artifacts:
-        when: always
-        expire_in: 90 days
-        paths:
-            - apps/api/benchmark/data/output/full-${CI_PIPELINE_ID}
+
+benchmark_full_score:
+    extends: .benchmark_score
+    variables:
+        BATCH_ID: full-${CI_PIPELINE_ID}
+    needs:
+        - job: benchmark_full
+          artifacts: true
+
+benchmark_full_publish:
+    extends: .benchmark_publish
+    variables:
+        BATCH_ID: full-${CI_PIPELINE_ID}
+    needs:
+        - job: benchmark_full_score
+          artifacts: true
 
 # Retries non completed attempts of a previous full batch. Resume requires the original commit, so check it out.
+# The previous artifact unpacks into the same batch directory, so this job's artifact carries old and new results.
 benchmark_full_resume:
-    extends: .benchmark
+    extends: .benchmark_run
     timeout: 72h
     variables:
         # A reused shallow build dir is not deepened by fetch, so clone fresh.
         GIT_STRATEGY: clone
         GIT_DEPTH: 0
-    script:
+        BATCH_ID: full-${RESUME_PIPELINE_ID}
+    before_script:
         - test -n "$RESUME_PIPELINE_ID" -a -n "$RESUME_JOB_ID" -a -n "$RESUME_COMMIT"
-        - apt-get update && apt-get install -y --no-install-recommends curl unzip
+        - apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl unzip && rm -rf /var/lib/apt/lists/*
+        # Install after checkout so dependencies match the original commit.
         - git checkout --detach "$RESUME_COMMIT"
+        - bun install --frozen-lockfile
+        - bun run benchmark ready
+    script:
         - 'curl -fsSL -H "JOB-TOKEN: $CI_JOB_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/jobs/$RESUME_JOB_ID/artifacts" -o /tmp/artifact.zip'
         - unzip -q /tmp/artifact.zip
-        - bun run benchmark run full --batch "full-${RESUME_PIPELINE_ID}" --resume
-    artifacts:
-        when: always
-        expire_in: 90 days
-        paths:
-            - apps/api/benchmark/data/output/full-${RESUME_PIPELINE_ID}
+        - bun run benchmark run full --batch "$BATCH_ID" --resume
 
-benchmark_full_score:
-    extends: .benchmark
-    timeout: 72h
-    script:
-        - export BATCH_ID="full-${CI_PIPELINE_ID}"
-        - bun run benchmark run full --batch "$BATCH_ID"
-        - bun run benchmark score "$BATCH_ID"
-    artifacts:
-        when: always
-        paths:
-            - apps/api/benchmark/data/output/full-${CI_PIPELINE_ID}
-
-benchmark_publish:
-    image: oven/bun:1.3.11
-    stage: publish
-    tags:
-        - container
+benchmark_full_resume_score:
+    extends: .benchmark_score
+    variables:
+        BATCH_ID: full-${RESUME_PIPELINE_ID}
     needs:
-        - job: benchmark_full_score
+        - job: benchmark_full_resume
           artifacts: true
-    rules:
-        - if: '$CI_PIPELINE_SOURCE == "web"'
-          when: manual
-        - when: never
-    before_script:
-        - apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-certificates && rm -rf /var/lib/apt/lists/*
-        - bun install --frozen-lockfile
-    script:
-        - bun run benchmark publish "full-${CI_PIPELINE_ID}"
+
+benchmark_full_resume_publish:
+    extends: .benchmark_publish
+    variables:
+        BATCH_ID: full-${RESUME_PIPELINE_ID}
+    needs:
+        - job: benchmark_full_resume_score
+          artifacts: true
