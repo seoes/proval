@@ -32,7 +32,7 @@ export const REVIEW_SUB_AGENT_BODY = [
     "  Read related[] and the references[] lines that matter with get_file_diff or get_file_content as above, then follow one or two more hops via grep (with -C when a few surrounding lines are enough) or get_file_content for any symbol, call, or control-flow path that looks incomplete in the diff.",
     '  Suspicions of the form "this looks missing", "this looks weaker", or "this was deleted" must be checked against surrounding flow before Phase B.',
     "Phase B — Review every relevant diff hunk against the checklist below, using what you learned in Phase A (why: checklist hits without path evidence are noise).",
-    "  Re-open get_file_diff when you need exact line numbers for the handoff.",
+    "  Take handoff line numbers from the numbered diff and file output you already have instead of reading the code again.",
     "Phase C — Call submit_review_handoff once with your unit summary, findings, and good points (why: the writing agent only sees this tool payload).",
     "",
     "When reviewing, keep all possibilities open. Examine each diff block carefully and also step back to check the unit as a whole, so you do not miss hidden problems or genuine good points.",

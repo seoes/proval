@@ -210,7 +210,7 @@ describe("Workspace git diffs", () => {
             const list = await listTool.execute({});
             const diff = await diffTool.execute({ filePath: "src/auth.ts" });
             expect(list).toHaveLength(1);
-            expect(diff).toMatchObject({ newPath: "src/auth.ts" });
+            expect(diff).toStartWith("src/auth.ts (modified)");
         } finally {
             await rm(fixture.dir, { recursive: true, force: true });
         }
@@ -328,7 +328,7 @@ describe("Workspace git diffs", () => {
             expect(startList).toHaveLength(1);
             expect(baseList.length).toBeGreaterThan(1);
             const startDiff = await diffTool.execute({ filePath: "src/auth.ts" });
-            expect(startDiff).toMatchObject({ newPath: "src/auth.ts" });
+            expect(startDiff).toStartWith("src/auth.ts (modified)");
         } finally {
             await rm(fixture.dir, { recursive: true, force: true });
         }

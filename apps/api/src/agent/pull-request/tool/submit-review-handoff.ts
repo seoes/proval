@@ -59,7 +59,7 @@ export function submitReviewHandoffTool(
                         const message = error instanceof Error ? error.message : String(error);
                         throw new Error(`findingList[${index}].relatedCodeList[${relatedIndex}]: ${message}`);
                     }
-                    const lineList = content.split("\n");
+                    const lineList = content.split(/\r?\n/);
                     if (related.endLine > lineList.length) {
                         throw new Error(
                             `findingList[${index}].relatedCodeList[${relatedIndex}]: endLine ${related.endLine} exceeds ${related.path} (${lineList.length} lines).`,
@@ -67,7 +67,10 @@ export function submitReviewHandoffTool(
                     }
                     relatedCodeList.push({
                         ...related,
-                        code: lineList.slice(related.startLine - 1, related.endLine).join("\n"),
+                        code: lineList
+                            .slice(related.startLine - 1, related.endLine)
+                            .map((line, offset) => `${String(related.startLine + offset).padStart(5)}|${line}`)
+                            .join("\n"),
                     });
                 }
 

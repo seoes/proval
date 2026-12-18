@@ -118,7 +118,7 @@ describe("submitReviewHandoffTool", () => {
                 startLine: 1,
                 endLine: 2,
                 reason: "Unchecked input path.",
-                code: "line one\nline two",
+                code: "    1|line one\n    2|line two",
             },
         ]);
         expect(result.submitted.ruledOut).toBe("Checked error path in caller.");
