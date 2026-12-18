@@ -41,8 +41,11 @@ const grepInputSchema = z
             .number()
             .int()
             .min(0)
+            .max(1000)
             .optional()
-            .describe("Skip this many output lines or files first. Default 0."),
+            .describe(
+                "Skip this many output lines or files first. Default 0, max 1000. Narrow with path, type or glob instead of paging further.",
+            ),
     })
     .strict();
 
