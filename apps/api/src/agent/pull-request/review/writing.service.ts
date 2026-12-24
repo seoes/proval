@@ -5,6 +5,7 @@ import { runAgentLoop, type AgentLoopEvent, type LlmSender } from "../../llm/loo
 import { buildAuthorMentionPolicy, COMMENT_LANGUAGE_RULE } from "../../shared/prompt";
 import {
     INLINE_COMMENT_RULE,
+    PR_APPROVAL_RULE,
     PR_REVIEW_WRITING_USER_PROMPT_HEADER,
     WRITING_EVALUATION_RULE,
     WRITING_WORKFLOW,
@@ -15,9 +16,11 @@ import {
     createSingleLineCommentTool,
     getReviewFindingTool,
     postPullRequestCommentTool,
+    requestPullRequestApprovalTool,
 } from "../tool";
 import { ActivityService } from "../../../api/activity/activity.service.js";
 import { generateUserPrompt } from "../../../util/user-prompt.js";
+import type { ApprovalRequest, PriorFindingCheck } from "./approval.js";
 import type { ReviewHandoff } from "./handoff.schema.js";
 
 const PRIOR_SUMMARY_MAX_CHARS = 4000;
@@ -43,14 +46,18 @@ export async function runReviewWritingAgent(
     userPrompt: string | null = null,
     agentInstructionPrompt = "",
     onEvent?: (event: AgentLoopEvent) => void,
-): Promise<ActivityTokenUsage> {
+    approvalEnabled = false,
+    priorFindingCheckList: PriorFindingCheck[] | null = null,
+): Promise<ActivityTokenUsage & { approvalRequest: ApprovalRequest | null }> {
     // Only the first review judges the pull request. Follow up reviews skip the verdict.
     const isEvaluationRequired = !isFollowUpReview;
+    const approvalRequestState: { value: ApprovalRequest | null } = { value: null };
 
     const system = [
         WRITING_WORKFLOW,
         isEvaluationRequired ? WRITING_EVALUATION_RULE : FOLLOW_UP_REVIEW_RULE,
         isInlineReview ? INLINE_COMMENT_RULE : null,
+        approvalEnabled ? PR_APPROVAL_RULE : null,
         COMMENT_LANGUAGE_RULE,
         buildAuthorMentionPolicy(prAuthor, "review"),
         agentInstructionPrompt,
@@ -91,6 +98,14 @@ export async function runReviewWritingAgent(
         isFollowUpReview && priorBotSummary
             ? `Prior Proval review summary (already posted, do not repeat the same findings):\n\n${priorBotSummary}`
             : null,
+        approvalEnabled
+            ? [
+                  "# Prior Proval finding checks",
+                  priorFindingCheckList === null
+                      ? "Prior findings are unavailable. Do not claim they were resolved."
+                      : JSON.stringify(priorFindingCheckList, null, 2),
+              ].join("\n\n")
+            : null,
         [
             "# Review candidates",
             "Finding list (id, unit, location, severity, one-line summary). Call get_review_finding with the ids you are considering.",
@@ -106,6 +121,7 @@ export async function runReviewWritingAgent(
 
     const result = await runAgentLoop(sender, system, promptPartList.join("\n\n"), `[PR #${prIid}] Writing`, {
         toolList: [
+            ...(approvalEnabled ? [requestPullRequestApprovalTool(approvalRequestState)] : []),
             getReviewFindingTool(reviewHandoffList),
             isInlineReview
                 ? createSingleLineCommentTool(
@@ -132,14 +148,17 @@ export async function runReviewWritingAgent(
                   )
                 : null,
         ],
-        requiredToolList: [postPullRequestCommentTool(provider, prIid, language, activityId, isEvaluationRequired)],
+        requiredToolList: [
+            ...(approvalEnabled ? [requestPullRequestApprovalTool(approvalRequestState)] : []),
+            postPullRequestCommentTool(provider, prIid, language, activityId, isEvaluationRequired),
+        ],
         endWhenRequiredToolsCalled: true,
         activityId,
         onUsage: (stepUsage) => activityService.addTokenUsage(activityId, stepUsage),
         onEvent,
     });
 
-    return result.usage;
+    return { ...result.usage, approvalRequest: approvalRequestState.value };
 }
 
 export function truncatePriorSummary(body: string): string {

@@ -2,6 +2,7 @@ import type { AgentLoopEvent, LlmSender, ActivityTokenUsage } from "../llm/loop.
 import type { GitProvider } from "../../git-provider/types.js";
 import type { Workspace } from "../../git-provider/workspace.js";
 import type { ReviewHandoff } from "./review/handoff.schema.js";
+import type { ApprovalEvidence } from "./review/approval.js";
 import type { ReviewUnit, SkippedFile } from "./review/plan.schema.js";
 
 export type ReviewMeasureEvent =
@@ -27,6 +28,8 @@ type PullRequestReviewParams = {
     previousStartSha?: string | null;
     /** Whether triage may change the review depth or skip it. It always runs and logs either way. */
     triageEnabled?: boolean;
+    /** Collect approval evidence for the server's final decision. Does not approve the PR. */
+    approvalEnabled?: boolean;
     /** Model provider cap on review units. Null leaves it to the planner. */
     reviewUnitCap?: number | null;
     /** Optional diagnostic event sink. Production calls omit it and keep their behavior. */
@@ -58,6 +61,7 @@ export type PullRequestReviewResult = ActivityTokenUsage & {
     reviewUnitList: ReviewUnit[];
     skippedFileList: SkippedFile[];
     subAgentList: PullRequestReviewSubAgentResult[];
+    approvalEvidence: ApprovalEvidence | null;
 };
 
 export type PullRequestReview = (params: PullRequestReviewParams) => Promise<PullRequestReviewResult>;
