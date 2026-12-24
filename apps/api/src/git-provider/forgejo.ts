@@ -845,9 +845,11 @@ export class ForgejoProvider implements GitProvider {
         const reviewPath = `/repos/${this.owner}/${this.repo}/pulls/${prIid}/reviews`;
         type PullReview = {
             id: number;
-            state: string;
+            state?: string;
+            type?: string;
             dismissed?: boolean;
             user?: { login?: string } | null;
+            reviewer?: { login?: string } | null;
         };
         const pullReviewList: PullReview[] = [];
         for (let page = 1; ; page++) {
@@ -859,9 +861,11 @@ export class ForgejoProvider implements GitProvider {
         }
 
         const currentUser = (await this.fetchCurrentUser()).username.toLowerCase();
-        const botReviewList = pullReviewList.filter(
-            (r) => r.user?.login?.toLowerCase() === currentUser && r.state === "APPROVED" && r.dismissed !== true,
-        );
+        const botReviewList = pullReviewList.filter((r) => {
+            const author = (r.reviewer?.login ?? r.user?.login)?.toLowerCase();
+            const state = (r.state ?? r.type)?.toLowerCase();
+            return author === currentUser && state === "approved" && r.dismissed !== true;
+        });
 
         for (const review of botReviewList) {
             await this.requestJson(`${reviewPath}/${review.id}/dismissals`, {

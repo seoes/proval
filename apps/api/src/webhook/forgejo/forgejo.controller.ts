@@ -159,7 +159,6 @@ const handleForgejoPullRequestWebhook = async (
         await revokePreviousApproval({
             repositoryId: repository.id,
             targetIid: pr.number,
-            headSha: pr.head?.sha,
             label: "Forgejo",
             createProvider: () => {
                 const token = access.accessToken;

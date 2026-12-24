@@ -303,7 +303,7 @@ describe("approval flow through runPullRequestReview", () => {
         expect(seenToolNameList).not.toContain("submit_prior_finding_check");
         expect(seenToolNameList).toContain("request_pull_request_approval");
         expect(result.approvalEvidence?.priorFindingList).toBeNull();
-        expect(result.approvalEvidence?.priorFindingCheckList).toEqual([]);
+        expect(result.approvalEvidence?.priorFindingCheckList).toBeNull();
         expect(result.approvalEvidence?.approvalRequest?.isRequested).toBe(true);
         expect(provider.posted.filter((a) => a.type === "approve" || a.type === "unapprove")).toHaveLength(0);
     });

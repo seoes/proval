@@ -441,16 +441,25 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
             expect(unapproveSpy().mock.calls.length).toBe(1);
         });
 
-        it(`${provider}: fails webhook gracefully when unapprove throws`, async () => {
+        it(`${provider}: does not revoke a valid approval for an out-of-order push`, async () => {
+            await insertRepository(provider, { prReviewOnPush: "off", prReviewOnReviewer: false });
+            await insertActivity({ headSha: "sha-new" });
+
+            const response = await postPush(provider, { headSha: "sha-old" });
+
+            expect(response.status).toBe(200);
+            expect(unapproveSpy().mock.calls.length).toBe(0);
+        });
+
+        it(`${provider}: fails webhook when unapprove throws`, async () => {
             unapproveSpy().mockRejectedValue(new Error("unapprove failed"));
             await insertRepository(provider, { prReviewOnPush: "on_every_push" });
             await insertActivity();
 
             const response = await postPush(provider);
 
-            expect(response.status).toBe(202);
-            expect(await response.json()).toEqual({ message: "Review queued" });
-            expect(queuePushSpy.mock.calls.length).toBe(1);
+            expect(response.status).toBe(500);
+            expect(queuePushSpy.mock.calls.length).toBe(0);
         });
 
         it(`${provider}: finishes revocation before queueing review`, async () => {

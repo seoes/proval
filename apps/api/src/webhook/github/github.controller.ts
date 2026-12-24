@@ -135,7 +135,6 @@ async function handlePullRequestWebhook(
         await revokePreviousApproval({
             repositoryId: repository.id,
             targetIid: prNumber,
-            headSha: payload.pull_request?.head?.sha,
             label: "Github",
             createProvider: () => createGitHubProvider(repository, githubApp, installationId),
         });

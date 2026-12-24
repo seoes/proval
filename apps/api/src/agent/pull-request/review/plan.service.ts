@@ -154,7 +154,7 @@ export async function runReviewPlanAgent(
         reviewUnitList,
         skippedFileList,
         plannerSummary: plannerSummaryState.value,
-        priorFindingCheckList: hasPriorFindings ? priorFindingCheckState.value : [],
+        priorFindingCheckList: priorFindingList === null ? null : hasPriorFindings ? priorFindingCheckState.value : [],
         ...result.usage,
     };
 }

@@ -117,7 +117,6 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
         await revokePreviousApproval({
             repositoryId: repository.id,
             targetIid: pullRequest.iid,
-            headSha: (pullRequest as { last_commit?: { id?: string } }).last_commit?.id,
             label: "GitLab",
             createProvider: () => new GitLabProvider(access.baseUrl, token, project.id),
         });

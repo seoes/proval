@@ -273,6 +273,26 @@ describe("ForgejoProvider approval", () => {
         expect(dismissals[0].body).toEqual({ message: "Dismissed by bot" });
     });
 
+    it("accepts reviewer/type review shape", async () => {
+        const { calls, spy } = mockFetch((call, url) => {
+            if (url.pathname.endsWith("/user")) return jsonResponse({ login: "provalbot" });
+            if (call.method === "GET" && url.searchParams.get("page") === "1") {
+                return jsonResponse([{ id: 12, type: "approved", reviewer: { login: "PROVALBOT" } }]);
+            }
+            if (call.method === "GET") return jsonResponse([]);
+            return jsonResponse({}, 200);
+        });
+        restore = () => spy.mockRestore();
+        const provider = new ForgejoProvider("https://forgejo.test", "token", "team", "repo");
+
+        await provider.unapprovePullRequest(7);
+
+        const dismissals = calls.filter((call) => call.method === "POST" && call.url.includes("/dismissals"));
+        expect(dismissals.map((call) => call.url)).toEqual([
+            "https://forgejo.test/api/v1/repos/team/repo/pulls/7/reviews/12/dismissals",
+        ]);
+    });
+
     it("does nothing when there is no active bot approval", async () => {
         const { calls, spy } = mockFetch((call, url) => {
             if (url.pathname.endsWith("/user")) return jsonResponse({ login: "provalbot" });

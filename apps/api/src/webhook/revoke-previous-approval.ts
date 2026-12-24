@@ -5,7 +5,6 @@ import { log, logError } from "../util/log.js";
 export async function revokePreviousApproval(input: {
     repositoryId: number;
     targetIid: number;
-    headSha: string | undefined;
     label: "Github" | "GitLab" | "Forgejo";
     createProvider: () => GitProvider | Promise<GitProvider>;
 }): Promise<void> {
@@ -15,12 +14,15 @@ export async function revokePreviousApproval(input: {
             input.targetIid,
         );
         if (!lastApproval) return;
-        if (input.headSha && lastApproval.headSha && input.headSha === lastApproval.headSha) return;
 
         const provider = await input.createProvider();
+        const current = await provider.fetchPullRequestVersion(input.targetIid);
+        if (lastApproval.headSha && current.headSha === lastApproval.headSha) return;
+
         await provider.unapprovePullRequest(input.targetIid);
         log(`Revoked previous approval for PR #${input.targetIid}`, input.label);
     } catch (error) {
         logError(`Failed to revoke previous approval for PR #${input.targetIid}`, error, input.label);
+        throw error;
     }
 }
