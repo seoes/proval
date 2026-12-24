@@ -1,0 +1,146 @@
+name: Benchmark
+
+on:
+    workflow_dispatch:
+        inputs:
+            benchmark:
+                description: What to run
+                required: true
+                default: quick_repeat_3
+                type: choice
+                options:
+                    - quick_repeat_3
+                    - full
+                    - full_resume
+                    - publish
+            run_number:
+                description: Earlier run number, only for full_resume and publish
+                required: false
+                type: string
+
+defaults:
+    run:
+        shell: bash
+
+env:
+    BENCHMARK: ${{ inputs.benchmark }}
+    SOURCE_RUN_NUMBER: ${{ inputs.run_number }}
+    OUTPUT_DIR: apps/api/benchmark/data/output
+
+jobs:
+    run:
+        if: inputs.benchmark != 'publish'
+        runs-on: orange
+        container:
+            image: oven/bun:1.3.11
+        timeout-minutes: 4320
+        env:
+            LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || vars.LLM_BASE_URL }}
+            LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+            LLM_MODEL: ${{ secrets.LLM_MODEL || vars.LLM_MODEL }}
+            LLM_PROVIDER: ${{ secrets.LLM_PROVIDER || vars.LLM_PROVIDER }}
+            LLM_CONCURRENCY: ${{ vars.LLM_CONCURRENCY }}
+            BENCHMARK_CASE_CONCURRENCY: ${{ vars.BENCHMARK_CASE_CONCURRENCY }}
+        steps:
+            # The bun image has no node, which the checkout and artifact actions need.
+            - run: apt-get update && apt-get install -y --no-install-recommends nodejs git ripgrep ca-certificates curl jq unzip
+
+            # Resume checks out the original commit, so fetch the whole history.
+            - uses: https://data.forgejo.org/actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            - name: Restore the earlier batch and its commit
+              if: inputs.benchmark == 'full_resume'
+              run: |
+                  api="$FORGEJO_API_URL/repos/$FORGEJO_REPOSITORY/actions"
+                  auth="Authorization: token $FORGEJO_TOKEN"
+                  run_id=$(curl -fsSL -H "$auth" "$api/runs?run_number=${SOURCE_RUN_NUMBER:?run_number is required}" | jq -er '.workflow_runs[0].id')
+                  artifact_id=$(curl -fsSL -H "$auth" "$api/runs/$run_id/artifacts?name=run" | jq -er '.[0].id')
+                  curl -fsSL -H "$auth" "$api/artifacts/$artifact_id/zip" -o /tmp/artifact.zip
+                  mkdir -p "$OUTPUT_DIR"
+                  unzip -q /tmp/artifact.zip -d "$OUTPUT_DIR"
+                  git checkout --detach "$(jq -er .provalCommit "$OUTPUT_DIR"/*/run.json)"
+
+            - run: bun install --frozen-lockfile
+
+            - run: bun run benchmark ready
+
+            - name: Run benchmark
+              run: |
+                  case "$BENCHMARK" in
+                      quick_repeat_3) bun run benchmark run quick --batch "quick-r3-$FORGEJO_RUN_NUMBER" --repeat 3 ;;
+                      full) bun run benchmark run full --batch "full-$FORGEJO_RUN_NUMBER" ;;
+                      full_resume) bun run benchmark run full --batch "$(ls "$OUTPUT_DIR")" --resume ;;
+                  esac
+
+            - uses: https://data.forgejo.org/forgejo/upload-artifact@v4
+              if: always()
+              with:
+                  name: run
+                  path: ${{ env.OUTPUT_DIR }}
+                  retention-days: 90
+                  overwrite: true
+
+    # Separate from run, so score can be retried without rerunning the benchmark.
+    score:
+        needs: run
+        runs-on: orange
+        container:
+            image: oven/bun:1.3.11
+        timeout-minutes: 1440
+        env:
+            LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || vars.LLM_BASE_URL }}
+            LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+            LLM_MODEL: ${{ secrets.LLM_MODEL || vars.LLM_MODEL }}
+            JUDGE_BASE_URL: ${{ secrets.JUDGE_BASE_URL || vars.JUDGE_BASE_URL }}
+            JUDGE_API_KEY: ${{ secrets.JUDGE_API_KEY }}
+            JUDGE_MODEL: ${{ secrets.JUDGE_MODEL || vars.JUDGE_MODEL }}
+        steps:
+            - run: apt-get update && apt-get install -y --no-install-recommends nodejs git ripgrep ca-certificates
+
+            - uses: https://data.forgejo.org/actions/checkout@v4
+
+            - run: bun install --frozen-lockfile
+
+            - uses: https://data.forgejo.org/forgejo/download-artifact@v4
+              with:
+                  name: run
+                  path: ${{ env.OUTPUT_DIR }}
+
+            - run: bun run benchmark score "$(ls "$OUTPUT_DIR")"
+
+            - uses: https://data.forgejo.org/forgejo/upload-artifact@v4
+              if: always()
+              with:
+                  name: score
+                  path: ${{ env.OUTPUT_DIR }}
+                  retention-days: 90
+                  overwrite: true
+
+    publish:
+        if: inputs.benchmark == 'publish'
+        runs-on: orange
+        container:
+            image: oven/bun:1.3.11
+        env:
+            RESULT_REPO_URL: ${{ secrets.RESULT_REPO_URL || vars.RESULT_REPO_URL }}
+            RESULT_REPO_TOKEN: ${{ secrets.RESULT_REPO_TOKEN }}
+        steps:
+            - run: apt-get update && apt-get install -y --no-install-recommends nodejs git ca-certificates curl jq unzip
+
+            - uses: https://data.forgejo.org/actions/checkout@v4
+
+            - run: bun install --frozen-lockfile
+
+            - name: Restore the scored batch
+              run: |
+                  api="$FORGEJO_API_URL/repos/$FORGEJO_REPOSITORY/actions"
+                  auth="Authorization: token $FORGEJO_TOKEN"
+                  run_id=$(curl -fsSL -H "$auth" "$api/runs?run_number=${SOURCE_RUN_NUMBER:?run_number is required}" | jq -er '.workflow_runs[0].id')
+                  artifact_id=$(curl -fsSL -H "$auth" "$api/runs/$run_id/artifacts?name=score" | jq -er '.[0].id')
+                  curl -fsSL -H "$auth" "$api/artifacts/$artifact_id/zip" -o /tmp/artifact.zip
+                  mkdir -p "$OUTPUT_DIR"
+                  unzip -q /tmp/artifact.zip -d "$OUTPUT_DIR"
+
+            - run: bun run benchmark publish "$(ls "$OUTPUT_DIR")"

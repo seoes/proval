@@ -74,6 +74,19 @@ After **benchmark_full_score** succeeds, **benchmark_publish** becomes playable.
 
 Set the same `LLM_*` variables (and optional `JUDGE_*` variables) in GitLab CI/CD settings. Set `RESULT_REPO_URL` and `RESULT_REPO_TOKEN` before starting the publish job. Each benchmark job uploads its batch directory as an artifact.
 
+## Forgejo Actions
+
+`.forgejo/workflows/benchmark.yml` is a manual workflow for runners with the `orange` label. Pick one option when you start it.
+
+- **quick_repeat_3** runs `quick --repeat 3`, then scores it.
+- **full** runs `full`, then scores it.
+- **full_resume** continues the `full` batch of an earlier run on its original commit, then scores it.
+- **publish** publishes the scored batch of an earlier run.
+
+`full_resume` and `publish` need `run_number`, the number shown next to the earlier run in the Actions tab. To publish a resumed batch, use the number of the resume run.
+
+Set the same `LLM_*`, `JUDGE_*` and `RESULT_REPO_*` values as repository secrets. A `full` run can take days, so raise `runner.timeout` in the runner config and `ENDLESS_TASK_TIMEOUT` in the `[actions]` section of the Forgejo config above their 3 hour default.
+
 ## Reading a result
 
 Open `apps/api/benchmark/data/output/<batchId>/report.md` in a Markdown preview.

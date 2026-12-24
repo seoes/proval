@@ -11,6 +11,65 @@ interface HunkLine {
     newLine?: number;
 }
 
+/** Hunk headers and hunk lines of a unified diff, each line numbered on the sides it exists on. */
+function parseHunkLineList(diff: string): HunkLine[] {
+    const hunkLineList: HunkLine[] = [];
+    let oldLineNum = 0;
+    let newLineNum = 0;
+    let inHunk = false;
+    for (const line of diff.split("\n")) {
+        if (line.startsWith("@@")) {
+            const match = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+            if (match) {
+                oldLineNum = Number(match[1]);
+                newLineNum = Number(match[2]);
+                inHunk = true;
+                // Every line is numbered, so only the function context after the ranges is worth keeping
+                hunkLineList.push({ text: `@@${line.slice(match[0].length)}` });
+            }
+            continue;
+        }
+        if (!inHunk || line.startsWith("\\")) {
+            continue;
+        }
+        if (line.startsWith(" ")) {
+            hunkLineList.push({ text: line, oldLine: oldLineNum, newLine: newLineNum });
+            oldLineNum += 1;
+            newLineNum += 1;
+        } else if (line.startsWith("+")) {
+            hunkLineList.push({ text: line, newLine: newLineNum });
+            newLineNum += 1;
+        } else if (line.startsWith("-")) {
+            hunkLineList.push({ text: line, oldLine: oldLineNum });
+            oldLineNum += 1;
+        }
+    }
+    return hunkLineList;
+}
+
+// No padding or | separator, they cost agents about a third more tokens on code
+const formatHunkLine = (hunkLine: HunkLine) => `${hunkLine.newLine ?? hunkLine.oldLine ?? ""}${hunkLine.text}`;
+
+/**
+ * A file diff as plain text for agents. Every hunk line starts with the line number a
+ * finding anchors to, new for + and context lines and old for - lines.
+ */
+export function formatNumberedDiff(fileDiff: GitDiff): string {
+    const status = fileDiff.newFile
+        ? "added"
+        : fileDiff.deletedFile
+          ? "deleted"
+          : fileDiff.renamedFile
+            ? `renamed from ${fileDiff.oldPath}`
+            : "modified";
+    const header = `${fileDiff.deletedFile ? fileDiff.oldPath : fileDiff.newPath} (${status})`;
+    const hunkLineList = parseHunkLineList(fileDiff.diff);
+    if (hunkLineList.length === 0) {
+        return `${header}\nNo line changes to show (binary file, empty file, pure rename, or mode change only).`;
+    }
+    return [header, ...hunkLineList.map(formatHunkLine)].join("\n");
+}
+
 function isChangedFileNotFoundError(error: unknown): boolean {
     const message = error instanceof Error ? error.message : String(error);
     return message.startsWith("Changed file not found in pull request:");
@@ -103,36 +162,7 @@ export async function resolveDiffPosition(
         return { error: "Use oldLine for deleted files, not newLine." };
     }
 
-    const hunkLineList: HunkLine[] = [];
-    let oldLineNum = 0;
-    let newLineNum = 0;
-    let inHunk = false;
-    for (const line of fileDiff.diff.split("\n")) {
-        if (line.startsWith("@@")) {
-            const match = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-            if (match) {
-                oldLineNum = Number(match[1]);
-                newLineNum = Number(match[2]);
-                inHunk = true;
-                hunkLineList.push({ text: line });
-            }
-            continue;
-        }
-        if (!inHunk || line.startsWith("\\")) {
-            continue;
-        }
-        if (line.startsWith(" ")) {
-            hunkLineList.push({ text: line, oldLine: oldLineNum, newLine: newLineNum });
-            oldLineNum += 1;
-            newLineNum += 1;
-        } else if (line.startsWith("+")) {
-            hunkLineList.push({ text: line, newLine: newLineNum });
-            newLineNum += 1;
-        } else if (line.startsWith("-")) {
-            hunkLineList.push({ text: line, oldLine: oldLineNum });
-            oldLineNum += 1;
-        }
-    }
+    const hunkLineList = parseHunkLineList(fileDiff.diff);
 
     const resolveEndpoint = (endpoint: GitDiffLine): { error: string } | { index: number; line: GitDiffLine } => {
         // A context line carries both sides, so a lookup on the requested side also yields the other one.
@@ -161,12 +191,7 @@ export async function resolveDiffPosition(
 
     const fromIndex = Math.max(0, Math.min(start.index, end.index) - EXCERPT_CONTEXT_LINE_COUNT);
     const toIndex = Math.max(start.index, end.index) + EXCERPT_CONTEXT_LINE_COUNT + 1;
-    const excerptLineList = hunkLineList
-        .slice(fromIndex, toIndex)
-        .map(
-            (hunkLine) =>
-                `${String(hunkLine.oldLine ?? "").padStart(5)} ${String(hunkLine.newLine ?? "").padStart(5)} ${hunkLine.text}`,
-        );
+    const excerptLineList = hunkLineList.slice(fromIndex, toIndex).map(formatHunkLine);
     const excerpt =
         excerptLineList.length > EXCERPT_MAX_LINE_COUNT
             ? [...excerptLineList.slice(0, EXCERPT_MAX_LINE_COUNT), "… (excerpt truncated)"].join("\n")
