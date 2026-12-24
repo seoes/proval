@@ -15,6 +15,7 @@ import {
     isPullRequestReopenAction,
     skipPullRequestReviewBeforeQueue,
 } from "../pull-request-review-guard.js";
+import { revokePreviousApproval } from "../revoke-previous-approval.js";
 
 type PullRequestWebhookPayload = {
     action?: string;
@@ -129,6 +130,16 @@ async function handlePullRequestWebhook(
     installationId: number,
 ): Promise<Response> {
     const action = payload.action ?? "";
+    const prNumber = payload.pull_request?.number;
+    if (action === "synchronize" && prNumber !== undefined) {
+        await revokePreviousApproval({
+            repositoryId: repository.id,
+            targetIid: prNumber,
+            headSha: payload.pull_request?.head?.sha,
+            label: "Github",
+            createProvider: () => createGitHubProvider(repository, githubApp, installationId),
+        });
+    }
     if (!repository.prEnabled || repository.prReviewOnPush === "off") {
         return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
     }
@@ -147,7 +158,6 @@ async function handlePullRequestWebhook(
         return new Response(JSON.stringify({ message: "Skipped: draft pull request" }), { status: 200 });
     }
 
-    const prNumber = payload.pull_request?.number;
     if (prNumber === undefined) {
         return new Response(JSON.stringify({ message: "No pull request number" }), { status: 200 });
     }

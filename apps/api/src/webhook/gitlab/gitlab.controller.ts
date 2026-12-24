@@ -25,6 +25,7 @@ import {
     isPullRequestReopenAction,
     skipPullRequestReviewBeforeQueue,
 } from "../pull-request-review-guard.js";
+import { revokePreviousApproval } from "../revoke-previous-approval.js";
 import type { Access, ModelProvider, Repository } from "@proval/db";
 
 export const handleGitLabWebhook = async (c: Context) => {
@@ -107,13 +108,26 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
         });
     }
 
+    const pullRequest = payload.object_attributes;
+    const action = pullRequest?.action ?? "";
+    const oldrev = (pullRequest as { oldrev?: string | null } | undefined)?.oldrev;
+    const hasPush = typeof oldrev === "string" && oldrev.length > 0;
+
+    if (action === "update" && hasPush && pullRequest) {
+        await revokePreviousApproval({
+            repositoryId: repository.id,
+            targetIid: pullRequest.iid,
+            headSha: (pullRequest as { last_commit?: { id?: string } }).last_commit?.id,
+            label: "GitLab",
+            createProvider: () => new GitLabProvider(access.baseUrl, token, project.id),
+        });
+    }
+
     const reviewMode = repository.prReviewOnPush;
     if (!repository.prEnabled || (reviewMode === "off" && !repository.prReviewOnReviewer)) {
         return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
     }
 
-    const pullRequest = payload.object_attributes;
-    const action = pullRequest?.action ?? "";
     if (!action) {
         return new Response(JSON.stringify({ message: "No action found" }), { status: 200 });
     }
@@ -122,8 +136,6 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
         (pullRequest as { draft?: boolean; work_in_progress?: boolean }).draft ||
         (pullRequest as { draft?: boolean; work_in_progress?: boolean }).work_in_progress,
     );
-    const oldrev = (pullRequest as { oldrev?: string | null }).oldrev;
-    const hasPush = typeof oldrev === "string" && oldrev.length > 0;
     const changes = (
         payload as {
             changes?: {

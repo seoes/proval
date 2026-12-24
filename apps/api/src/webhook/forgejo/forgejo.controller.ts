@@ -18,6 +18,7 @@ import {
     isPullRequestReopenAction,
     skipPullRequestReviewBeforeQueue,
 } from "../pull-request-review-guard.js";
+import { revokePreviousApproval } from "../revoke-previous-approval.js";
 
 interface ForgejoPullRequestPayload {
     action: string;
@@ -154,6 +155,20 @@ const handleForgejoPullRequestWebhook = async (
     const action = payload.action;
     const pr = payload.pull_request;
     const prInfo = `[#${pr.number}]: ${pr.title}`;
+    if (action === "synchronized" || action === "synchronize") {
+        await revokePreviousApproval({
+            repositoryId: repository.id,
+            targetIid: pr.number,
+            headSha: pr.head?.sha,
+            label: "Forgejo",
+            createProvider: () => {
+                const token = access.accessToken;
+                if (!token) throw new Error("Repository has no access token");
+                const [owner, repo] = payload.repository.full_name.split("/");
+                return new ForgejoProvider(access.baseUrl, token, owner, repo);
+            },
+        });
+    }
     if (!repository.prEnabled || (repository.prReviewOnPush === "off" && !repository.prReviewOnReviewer)) {
         log(`Skipped: automatic review is off - ${prInfo}`, "Forgejo");
         return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
