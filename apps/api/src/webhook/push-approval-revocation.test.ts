@@ -85,6 +85,7 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
     let fixtureCounter = 0;
 
     let unapproveSpies: Array<ReturnType<typeof spyOn>> = [];
+    let versionSpies: Array<ReturnType<typeof spyOn>> = [];
     let permissionSpies: Array<ReturnType<typeof spyOn>> = [];
     let otherSpies: Array<ReturnType<typeof spyOn>> = [];
     let queuePushSpy: ReturnType<typeof spyOn>;
@@ -332,7 +333,25 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
             spyOn(GitLabProvider.prototype, "unapprovePullRequest").mockResolvedValue(),
             spyOn(ForgejoProvider.prototype, "unapprovePullRequest").mockResolvedValue(),
         ];
+        versionSpies = [
+            spyOn(GitHubProvider.prototype, "fetchPullRequestVersion").mockResolvedValue({
+                baseSha: "base-sha",
+                headSha: "sha-new",
+                startSha: "start-sha",
+            }),
+            spyOn(GitLabProvider.prototype, "fetchPullRequestVersion").mockResolvedValue({
+                baseSha: "base-sha",
+                headSha: "sha-new",
+                startSha: "start-sha",
+            }),
+            spyOn(ForgejoProvider.prototype, "fetchPullRequestVersion").mockResolvedValue({
+                baseSha: "base-sha",
+                headSha: "sha-new",
+                startSha: "start-sha",
+            }),
+        ];
         otherSpies = [
+            ...versionSpies,
             spyOn(GitHubProvider.prototype, "fetchCurrentUser").mockResolvedValue({ username: "proval-bot" }),
             spyOn(GitHubProvider.prototype, "fetchPullRequestDetail").mockResolvedValue({
                 title: "Test PR",
@@ -341,11 +360,6 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
                 author: "author",
                 sourceBranch: "feat/test",
                 targetBranch: "main",
-            }),
-            spyOn(GitHubProvider.prototype, "fetchPullRequestVersion").mockResolvedValue({
-                baseSha: "base-sha",
-                headSha: "sha-new",
-                startSha: "start-sha",
             }),
             spyOn(GitHubProvider.prototype, "fetchPullRequestChangedFileCount").mockResolvedValue(2),
             spyOn(GitLabProvider.prototype, "fetchCurrentUser").mockResolvedValue({ username: "proval-bot" }),
@@ -357,11 +371,6 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
                 sourceBranch: "feat/test",
                 targetBranch: "main",
             }),
-            spyOn(GitLabProvider.prototype, "fetchPullRequestVersion").mockResolvedValue({
-                baseSha: "base-sha",
-                headSha: "sha-new",
-                startSha: "start-sha",
-            }),
             spyOn(GitLabProvider.prototype, "fetchPullRequestChangedFileCount").mockResolvedValue(2),
             spyOn(GitLabProvider.prototype, "fetchPullRequestReviewerList").mockResolvedValue([]),
             spyOn(ForgejoProvider.prototype, "fetchCurrentUser").mockResolvedValue({ username: "proval-bot" }),
@@ -372,11 +381,6 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
                 author: "author",
                 sourceBranch: "feat/test",
                 targetBranch: "main",
-            }),
-            spyOn(ForgejoProvider.prototype, "fetchPullRequestVersion").mockResolvedValue({
-                baseSha: "base-sha",
-                headSha: "sha-new",
-                startSha: "start-sha",
             }),
             spyOn(ForgejoProvider.prototype, "fetchPullRequestChangedFileCount").mockResolvedValue(2),
             spyOn(ForgejoProvider.prototype, "fetchPullRequestReviewerList").mockResolvedValue([]),
@@ -398,6 +402,7 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
 
     for (const provider of providers) {
         const unapproveSpy = () => unapproveSpies[providers.indexOf(provider)];
+        const versionSpy = () => versionSpies[providers.indexOf(provider)];
 
         it(`${provider}: revokes previous approval on push when automatic review is off`, async () => {
             await insertRepository(provider, { prReviewOnPush: "off", prReviewOnReviewer: false });
@@ -439,6 +444,7 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
             await postPush(provider);
 
             expect(unapproveSpy().mock.calls.length).toBe(1);
+            expect(versionSpy().mock.calls.length).toBe(0);
         });
 
         it(`${provider}: does not revoke a valid approval for an out-of-order push`, async () => {
@@ -459,6 +465,18 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
             const response = await postPush(provider);
 
             expect(response.status).toBe(500);
+            expect(queuePushSpy.mock.calls.length).toBe(0);
+        });
+
+        it(`${provider}: fails webhook without revoking when current head lookup throws`, async () => {
+            versionSpy().mockRejectedValue(new Error("version lookup failed"));
+            await insertRepository(provider, { prReviewOnPush: "on_every_push" });
+            await insertActivity();
+
+            const response = await postPush(provider);
+
+            expect(response.status).toBe(500);
+            expect(unapproveSpy().mock.calls.length).toBe(0);
             expect(queuePushSpy.mock.calls.length).toBe(0);
         });
 

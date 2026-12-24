@@ -16,8 +16,10 @@ export async function revokePreviousApproval(input: {
         if (!lastApproval) return;
 
         const provider = await input.createProvider();
-        const current = await provider.fetchPullRequestVersion(input.targetIid);
-        if (lastApproval.headSha && current.headSha === lastApproval.headSha) return;
+        if (lastApproval.headSha) {
+            const current = await provider.fetchPullRequestVersion(input.targetIid);
+            if (current.headSha === lastApproval.headSha) return;
+        }
 
         await provider.unapprovePullRequest(input.targetIid);
         log(`Revoked previous approval for PR #${input.targetIid}`, input.label);
