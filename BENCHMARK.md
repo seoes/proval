@@ -85,6 +85,8 @@ Set the same `LLM_*` variables (and optional `JUDGE_*` variables) in GitLab CI/C
 
 `full_resume` and `publish` need `run_number`, the number shown next to the earlier run in the Actions tab. To publish a resumed batch, use the number of the resume run.
 
+`llm_model` sets the model to benchmark and falls back to `LLM_MODEL` when empty. `full_resume` needs the same model as the original run. Scoring ignores this input, so set `JUDGE_MODEL` to keep one judge across models.
+
 Set the same `LLM_*`, `JUDGE_*` and `RESULT_REPO_*` values as repository secrets. A `full` run can take days, so raise `runner.timeout` in the runner config and `ENDLESS_TASK_TIMEOUT` in the `[actions]` section of the Forgejo config above their 3 hour default.
 
 ## Reading a result

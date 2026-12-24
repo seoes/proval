@@ -17,6 +17,10 @@ on:
                 description: Earlier run number, only for full_resume and publish
                 required: false
                 type: string
+            llm_model:
+                description: Model to benchmark, empty uses LLM_MODEL. full_resume needs the original model
+                required: false
+                type: string
 
 defaults:
     run:
@@ -37,7 +41,7 @@ jobs:
         env:
             LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || vars.LLM_BASE_URL }}
             LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-            LLM_MODEL: ${{ secrets.LLM_MODEL || vars.LLM_MODEL }}
+            LLM_MODEL: ${{ inputs.llm_model || secrets.LLM_MODEL || vars.LLM_MODEL }}
             LLM_PROVIDER: ${{ secrets.LLM_PROVIDER || vars.LLM_PROVIDER }}
             LLM_CONCURRENCY: ${{ vars.LLM_CONCURRENCY }}
             BENCHMARK_CASE_CONCURRENCY: ${{ vars.BENCHMARK_CASE_CONCURRENCY }}
@@ -92,6 +96,7 @@ jobs:
         env:
             LLM_BASE_URL: ${{ secrets.LLM_BASE_URL || vars.LLM_BASE_URL }}
             LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+            # Not the llm_model input, so the fallback judge stays the same across benchmarked models.
             LLM_MODEL: ${{ secrets.LLM_MODEL || vars.LLM_MODEL }}
             JUDGE_BASE_URL: ${{ secrets.JUDGE_BASE_URL || vars.JUDGE_BASE_URL }}
             JUDGE_API_KEY: ${{ secrets.JUDGE_API_KEY }}
