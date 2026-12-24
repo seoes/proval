@@ -781,11 +781,18 @@ export class GitLabProvider implements GitProvider {
         }
     }
 
-    public async approvePullRequest(prIid: number): Promise<void> {
-        await this.gitlab.MergeRequestApprovals.approve(this.projectId, prIid);
+    public async approvePullRequest(prIid: number, headSha: string): Promise<void> {
+        await this.gitlab.MergeRequestApprovals.approve(this.projectId, prIid, { sha: headSha });
     }
 
     public async unapprovePullRequest(prIid: number): Promise<void> {
+        const projectPath = encodeURIComponent(String(this.projectId));
+        const approvals = await this.requestJson<{ user_has_approved?: boolean }>(
+            `/projects/${projectPath}/merge_requests/${prIid}/approvals`,
+        );
+        if (approvals.user_has_approved === false) {
+            return;
+        }
         await this.gitlab.MergeRequestApprovals.unapprove(this.projectId, prIid);
     }
 

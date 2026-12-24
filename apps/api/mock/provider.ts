@@ -45,7 +45,7 @@ const defaultVersion: GitPullRequestVersion = {
     startSha: "start333333333333333333333333333333333333",
 };
 
-export type PostedAction = { type: "comment" | "inline" | "approve" | "unapprove"; body: string };
+export type PostedAction = { type: "comment" | "inline" | "approve" | "unapprove"; body: string; headSha?: string };
 
 export class MockProvider implements GitProvider {
     public readonly posted: PostedAction[] = [];
@@ -317,8 +317,8 @@ export class MockProvider implements GitProvider {
         };
     }
 
-    public async approvePullRequest(_prIid: number): Promise<void> {
-        this.posted.push({ type: "approve", body: "" });
+    public async approvePullRequest(_prIid: number, headSha: string): Promise<void> {
+        this.posted.push({ type: "approve", body: "", headSha });
     }
 
     public async unapprovePullRequest(_prIid: number): Promise<void> {

@@ -830,38 +830,46 @@ export class ForgejoProvider implements GitProvider {
         }
     }
 
-    public async approvePullRequest(prIid: number): Promise<void> {
+    public async approvePullRequest(prIid: number, headSha: string): Promise<void> {
         await this.requestJson(`/repos/${this.owner}/${this.repo}/pulls/${prIid}/reviews`, {
             method: "POST",
             body: JSON.stringify({
                 body: "",
                 event: "APPROVED",
+                commit_id: headSha,
             }),
         });
     }
 
     public async unapprovePullRequest(prIid: number): Promise<void> {
-        const pullReviewList = await this.requestJson<
-            Array<{
-                id: number;
-                state: string;
-                user: { login: string };
-            }>
-        >(`/repos/${this.owner}/${this.repo}/pulls/${prIid}/reviews`);
+        const reviewPath = `/repos/${this.owner}/${this.repo}/pulls/${prIid}/reviews`;
+        type PullReview = {
+            id: number;
+            state: string;
+            dismissed?: boolean;
+            user?: { login?: string } | null;
+        };
+        const pullReviewList: PullReview[] = [];
+        for (let page = 1; ; page++) {
+            const pageList = await this.requestJson<PullReview[]>(`${reviewPath}?page=${page}&limit=50`);
+            if (pageList.length === 0) {
+                break;
+            }
+            pullReviewList.push(...pageList);
+        }
 
-        const currentUser = await this.fetchCurrentUser();
-        const userReview = pullReviewList.find((r) => r.user.login === currentUser.username && r.state === "APPROVED");
+        const currentUser = (await this.fetchCurrentUser()).username.toLowerCase();
+        const botReviewList = pullReviewList.filter(
+            (r) => r.user?.login?.toLowerCase() === currentUser && r.state === "APPROVED" && r.dismissed !== true,
+        );
 
-        if (userReview) {
-            await this.requestJson(
-                `/repos/${this.owner}/${this.repo}/pulls/${prIid}/reviews/${userReview.id}/dismissals`,
-                {
-                    method: "POST",
-                    body: JSON.stringify({
-                        message: "Dismissed by bot",
-                    }),
-                },
-            );
+        for (const review of botReviewList) {
+            await this.requestJson(`${reviewPath}/${review.id}/dismissals`, {
+                method: "POST",
+                body: JSON.stringify({
+                    message: "Dismissed by bot",
+                }),
+            });
         }
     }
 
