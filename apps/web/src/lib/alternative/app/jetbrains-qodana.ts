@@ -129,7 +129,7 @@ export default {
         },
         {
             title: "Auditable quality gates",
-            body: "Qodana fails a build on problem counts, severity or coverage thresholds, and license findings, and GitHub can block a merge on the status check. Proval has no gate or approval product.",
+            body: "Qodana fails a build on problem counts, severity or coverage thresholds, and license findings, and GitHub can block a merge on the status check. Proval has optional approval but no quality gate.",
         },
         {
             title: "Baseline and quick-fix PRs",

@@ -131,7 +131,7 @@ export default {
         },
         {
             title: "Quality gates and merge blocking",
-            body: "SonarQube sets conditions on new or overall code, reports status to CI, and can block a merge when a gate fails. Proval has no approval or gate product.",
+            body: "SonarQube sets conditions on new or overall code, reports status to CI, and can block a merge when a gate fails. Proval has optional approval but no quality gate.",
         },
         {
             title: "Security and compliance",

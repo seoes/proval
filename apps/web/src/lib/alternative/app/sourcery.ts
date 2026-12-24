@@ -75,7 +75,7 @@ export default {
                     competitor: "Glob list in the dashboard",
                     proval: "Custom prompt (no glob filter yet)",
                 },
-                { label: "Auto approve pull requests", competitor: true, proval: false },
+                { label: "Auto approve pull requests", competitor: true, proval: "Optional, off by default" },
                 {
                     label: "Configuration",
                     competitor: "Dashboard and agent instruction files",
@@ -111,7 +111,7 @@ export default {
         },
         {
             title: "Merge gating and approval",
-            body: "Sourcery posts a GitHub status check that can gate merges and can approve a pull request. Proval does neither.",
+            body: "Sourcery posts a GitHub status check that can gate merges and can approve a pull request. Proval has optional approval but no status check.",
         },
         {
             title: "Analytics and issue tracking",
