@@ -12,7 +12,7 @@ export function getReviewFindingTool(reviewHandoffList: ReviewHandoff[]): AgentT
         description: [
             "Fetch full details for review findings by id.",
             "Returns problem, impact, fix, verification, the hunk excerpt around the cited position, attached related code, and suggestedCode.",
-            "Excerpt lines start with old and new line numbers and a |, related code lines with the line number and a |. Neither is part of the code.",
+            "Excerpt lines are the line number, one marker (space, + or -), then the code, with old numbers on - lines and new numbers on the rest. Related code lines are the line number, one space, then the code. Numbers and markers are not part of the code.",
             "Only inline candidates have ids. Use one call with several ids to read the findings you are considering publishing.",
         ].join(" "),
         untrustedResult: true,

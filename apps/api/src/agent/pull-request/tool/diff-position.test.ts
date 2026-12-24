@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { formatNumberedDiff } from "./diff-position.js";
 
 describe("formatNumberedDiff", () => {
-    it("numbers each hunk line on the sides it exists on", () => {
+    it("numbers - lines on the old side and all other lines on the new side", () => {
         const text = formatNumberedDiff({
             oldPath: "a.ts",
             newPath: "a.ts",
@@ -13,28 +13,27 @@ describe("formatNumberedDiff", () => {
                 "diff --git a/a.ts b/a.ts",
                 "--- a/a.ts",
                 "+++ b/a.ts",
-                "@@ -10,3 +10,3 @@ function f() {",
+                "@@ -10,3 +12,3 @@ function f() {",
                 " keep",
                 "-old",
                 "+new",
                 " tail",
                 "\\ No newline at end of file",
-                "@@ -40 +40,2 @@",
+                "@@ -40 +42,2 @@",
                 " x",
                 "+y",
             ].join("\n"),
         });
         expect(text.split("\n")).toEqual([
             "a.ts (modified)",
-            "  old   new",
-            "           |@@ -10,3 +10,3 @@ function f() {",
-            "   10    10| keep",
-            "   11      |-old",
-            "         11|+new",
-            "   12    12| tail",
-            "           |@@ -40 +40,2 @@",
-            "   40    40| x",
-            "         41|+y",
+            "@@ function f() {",
+            "12 keep",
+            "11-old",
+            "13+new",
+            "14 tail",
+            "@@",
+            "42 x",
+            "43+y",
         ]);
     });
 

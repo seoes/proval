@@ -69,7 +69,7 @@ export function submitReviewHandoffTool(
                         ...related,
                         code: lineList
                             .slice(related.startLine - 1, related.endLine)
-                            .map((line, offset) => `${String(related.startLine + offset).padStart(5)}|${line}`)
+                            .map((line, offset) => `${related.startLine + offset} ${line}`)
                             .join("\n"),
                     });
                 }

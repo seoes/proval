@@ -17,7 +17,7 @@ function paginateLines(content: string, fromLine?: number, toLine?: number): str
 
     const numbered = lines
         .slice(from - 1, to)
-        .map((line, index) => `${String(from + index).padStart(5)}|${line}`)
+        .map((line, index) => `${from + index} ${line}`)
         .join("\n");
     if (from === 1 && to === lines.length) return numbered;
     return `${numbered}\n(Showing lines ${from} to ${to} of ${lines.length}. Use fromLine and toLine for other lines.)`;
@@ -29,7 +29,7 @@ export function getFileContentTool(workspace: Workspace): AgentTool {
         description: [
             "Read file content from the workspace snapshot (PR head, or default-branch tip for issues).",
             "There is no base checkout — for before/after of a PR change, use get_file_diff first.",
-            "Each line starts with its line number and a | separator, which are not part of the code.",
+            "Each line is its line number, one space, then the code. The number and that one space are not part of the code, any further spaces are indentation.",
             `At most ${FILE_CONTENT_MAX_LINES} lines per call. Use fromLine/toLine (1-based inclusive) to read only the range you need or to paginate.`,
             "Use this to: (1) read head context around a change, (2) trace caller/callee paths, (3) verify interface contracts.",
             "Do NOT read the whole repository — only files that validate a specific suspicion.",

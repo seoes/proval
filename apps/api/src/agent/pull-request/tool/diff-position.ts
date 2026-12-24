@@ -24,7 +24,8 @@ function parseHunkLineList(diff: string): HunkLine[] {
                 oldLineNum = Number(match[1]);
                 newLineNum = Number(match[2]);
                 inHunk = true;
-                hunkLineList.push({ text: line });
+                // Every line is numbered, so only the function context after the ranges is worth keeping
+                hunkLineList.push({ text: `@@${line.slice(match[0].length)}` });
             }
             continue;
         }
@@ -46,15 +47,14 @@ function parseHunkLineList(diff: string): HunkLine[] {
     return hunkLineList;
 }
 
-const formatHunkLine = (hunkLine: HunkLine) =>
-    `${String(hunkLine.oldLine ?? "").padStart(5)} ${String(hunkLine.newLine ?? "").padStart(5)}|${hunkLine.text}`;
+// No padding or | separator, they cost agents about a third more tokens on code
+const formatHunkLine = (hunkLine: HunkLine) => `${hunkLine.newLine ?? hunkLine.oldLine ?? ""}${hunkLine.text}`;
 
 /**
- * A file diff as plain text for agents. Every hunk line starts with its old and
- * new line numbers, so findings can be anchored without counting from the hunk header.
- * oldLabel names the first column, which is not the PR start side for push diffs.
+ * A file diff as plain text for agents. Every hunk line starts with the line number a
+ * finding anchors to, new for + and context lines and old for - lines.
  */
-export function formatNumberedDiff(fileDiff: GitDiff, oldLabel = "old"): string {
+export function formatNumberedDiff(fileDiff: GitDiff): string {
     const status = fileDiff.newFile
         ? "added"
         : fileDiff.deletedFile
@@ -67,7 +67,7 @@ export function formatNumberedDiff(fileDiff: GitDiff, oldLabel = "old"): string 
     if (hunkLineList.length === 0) {
         return `${header}\nNo line changes to show (binary file, empty file, pure rename, or mode change only).`;
     }
-    return [header, `${oldLabel.padStart(5)}   new`, ...hunkLineList.map(formatHunkLine)].join("\n");
+    return [header, ...hunkLineList.map(formatHunkLine)].join("\n");
 }
 
 function isChangedFileNotFoundError(error: unknown): boolean {
