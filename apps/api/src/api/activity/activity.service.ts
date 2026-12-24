@@ -21,6 +21,7 @@ import type {
     ActivityLogEntry,
     ActivityLogResponse,
     ActivityStatusResponse,
+    ApprovalStatus,
     CommonLogEntry,
     ActivityResponse,
     ActivityStats,
@@ -545,6 +546,7 @@ export class ActivityService {
                 inputToken: activityTable.inputToken,
                 cachedInputToken: activityTable.cachedInputToken,
                 outputToken: activityTable.outputToken,
+                approvalStatus: activityTable.approvalStatus,
             })
             .from(activityTable)
             .where(eq(activityTable.id, id))
@@ -581,6 +583,26 @@ export class ActivityService {
             .orderBy(desc(activityTable.completedAt), desc(activityTable.id))
             .limit(1);
         return rows[0]?.headSha ? { headSha: rows[0].headSha, startSha: rows[0].startSha } : null;
+    }
+
+    public async findLastApprovedPullRequestReview(
+        repositoryId: number,
+        targetIid: number,
+    ): Promise<{ id: number; headSha: string | null } | null> {
+        const rows = await db
+            .select({ id: activityTable.id, headSha: activityTable.headSha })
+            .from(activityTable)
+            .where(
+                and(
+                    eq(activityTable.repositoryId, repositoryId),
+                    eq(activityTable.targetIid, targetIid),
+                    eq(activityTable.type, "pr_review"),
+                    eq(activityTable.approvalStatus, "approved"),
+                ),
+            )
+            .orderBy(desc(activityTable.id))
+            .limit(1);
+        return rows[0] ?? null;
     }
 
     public async hasCompletedPullRequestReview(repositoryId: number, targetIid: number): Promise<boolean> {
@@ -674,6 +696,11 @@ export class ActivityService {
                     eq(activityTable.headSha, pullRequestHeadSha),
                 ),
             );
+    }
+
+    public async updateApprovalStatus(id: number, approvalStatus: ApprovalStatus): Promise<void> {
+        if (id <= 0) return;
+        await db.update(activityTable).set({ approvalStatus }).where(eq(activityTable.id, id));
     }
 
     public async findLogListById(id: number, from?: number): Promise<ActivityLogResponse | null> {

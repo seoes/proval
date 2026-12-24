@@ -204,6 +204,7 @@ export const repositoryTable = sqliteTable(
         prIgnoreDraft: integer({ mode: "boolean" }).notNull().default(true),
         // Triage always runs and logs its outcome. Only when this is on does it change the review depth or skip it.
         prTriageEnabled: integer({ mode: "boolean" }).notNull().default(false),
+        prApprovalEnabled: integer({ mode: "boolean" }).notNull().default(false),
         prAllowedTargetBranchList: text({ mode: "json" }).$type<string[]>().notNull().default([]),
         userPrompt: text(),
 
@@ -269,6 +270,7 @@ export const activityTable = sqliteTable(
         headSha: text(),
         // Merge base of the head with the target branch, so a rebased branch can be compared to the last review.
         startSha: text(),
+        approvalStatus: text({ enum: ["approved", "held"] }),
         inputToken: integer(),
         cachedInputToken: integer(),
         outputToken: integer(),

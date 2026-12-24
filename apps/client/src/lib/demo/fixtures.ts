@@ -183,6 +183,7 @@ export const repositoryList: RepositoryResponse[] = [
         autoRetry: false,
         maxRetries: 1,
         prTriageEnabled: false,
+        prApprovalEnabled: false,
         prAllowedTargetBranchList: [],
         userPrompt: null,
         prReplyEnabled: true,
@@ -221,6 +222,7 @@ export const repositoryList: RepositoryResponse[] = [
         autoRetry: false,
         maxRetries: 1,
         prTriageEnabled: false,
+        prApprovalEnabled: false,
         prAllowedTargetBranchList: [],
         userPrompt: null,
         prReplyEnabled: true,
@@ -259,6 +261,7 @@ export const repositoryList: RepositoryResponse[] = [
         autoRetry: false,
         maxRetries: 1,
         prTriageEnabled: false,
+        prApprovalEnabled: false,
         prAllowedTargetBranchList: [],
         userPrompt: null,
         prReplyEnabled: false,
@@ -370,13 +373,20 @@ function pickType(rng: () => number): ActivityResponse["type"] {
 
 type DemoActivity = Omit<
     ActivityResponse,
-    "targetCommentId" | "targetInlineReviewId" | "reasoningEffort" | "queuedAt" | "retryAt" | "retryCount"
+    | "targetCommentId"
+    | "targetInlineReviewId"
+    | "reasoningEffort"
+    | "queuedAt"
+    | "retryAt"
+    | "retryCount"
+    | "approvalStatus"
 >;
 
 function withReplyTarget(activity: DemoActivity): ActivityResponse {
     const isReply = activity.type === "pr_reply" || activity.type === "issue_reply";
     return {
         ...activity,
+        approvalStatus: null,
         queuedAt: activity.createdAt,
         retryCount: 0,
         retryAt: null,
