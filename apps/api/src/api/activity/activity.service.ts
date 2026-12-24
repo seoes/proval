@@ -40,6 +40,7 @@ import { logAgent, logError } from "../../util/log.js";
 import { ModelProviderService } from "../model/model.service.js";
 import { RepositoryService } from "../repository/repository.service.js";
 import { runWithActivity } from "./activity.runner.js";
+import { settlePullRequestApproval } from "./pull-request-approval.js";
 import { activityQueue } from "./activity.queue.js";
 
 const RETRY_TYPES = ["pr_review", "pr_reply", "issue_open", "issue_reply"] as const;
@@ -989,8 +990,8 @@ export class ActivityService {
                     await this.complete(id, { inputToken: 0, cachedInputToken: 0, outputToken: 0 });
                     return;
                 }
-                await runWithActivity(id, (activityId) =>
-                    runPullRequestReview({
+                await runWithActivity(id, async (activityId) => {
+                    const result = await runPullRequestReview({
                         provider: gitProvider,
                         workspace,
                         llmSender,
@@ -1004,8 +1005,20 @@ export class ActivityService {
                         previousStartSha: baseline?.startSha ?? null,
                         triageEnabled: repository.prTriageEnabled,
                         reviewUnitCap: modelProvider.reviewUnitCap,
-                    }),
-                );
+                        approvalEnabled: repository.prApprovalEnabled,
+                    });
+                    if (result.approvalEvidence) {
+                        await settlePullRequestApproval({
+                            provider: gitProvider,
+                            activityService: this,
+                            activityId,
+                            repositoryId: repository.id,
+                            prIid: activity.targetIid,
+                            evidence: result.approvalEvidence,
+                        });
+                    }
+                    return result;
+                });
                 return;
             }
 

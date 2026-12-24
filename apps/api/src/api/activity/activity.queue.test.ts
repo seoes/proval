@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { resolve } from "node:path";
 import { MockProvider } from "../../../mock/provider.js";
+import type { ApprovalEvidence } from "../../agent/pull-request/review/approval.js";
 
 if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
     it("passes activity queue integration in an isolated process", () => {
@@ -19,12 +20,14 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
     process.env.ENCRYPTION_KEY = Buffer.alloc(32, 17).toString("base64");
 
     const usage = { inputToken: 1, cachedInputToken: 0, outputToken: 1 };
+    const approvalHeadSha = "head111111111111111111111111111111111111";
     let reviewHold: Promise<void> | null = null;
     let releaseReview: (() => void) | null = null;
+    let approvalEvidence: ApprovalEvidence | null = null;
 
-    const runPullRequestReviewMock = mock(async (_input: { prIid?: number }) => {
+    const runPullRequestReviewMock = mock(async (input: { prIid?: number; approvalEnabled?: boolean }) => {
         if (reviewHold) await reviewHold;
-        return usage;
+        return { ...usage, approvalEvidence: input.approvalEnabled ? approvalEvidence : null };
     });
     const runPullRequestReplyMock = mock(async () => usage);
     const runIssueReplyOnOpenMock = mock(async () => usage);
@@ -118,13 +121,17 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
     }
 
     async function waitForStatus(id: number, status: string, timeoutMs = 15000) {
+        let lastRow;
         const deadline = Date.now() + timeoutMs;
         while (Date.now() < deadline) {
             const [row] = await db.select().from(activityTable).where(eq(activityTable.id, id));
             if (row?.status === status) return row;
+            lastRow = row;
             await Bun.sleep(10);
         }
-        throw new Error(`Timed out waiting for activity ${id} to become ${status}`);
+        throw new Error(
+            `Timed out waiting for activity ${id} to become ${status} (last status: ${lastRow?.status}, error: ${lastRow?.errorMessage})`,
+        );
     }
 
     async function drainSettled() {
@@ -132,10 +139,47 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
         await Bun.sleep(50);
     }
 
+    function createApprovalProvider() {
+        const provider = new MockProvider({
+            detail: {
+                title: "Test",
+                description: null,
+                sourceBranch: "feature",
+                targetBranch: "main",
+                author: "dev",
+                state: "opened",
+            },
+            diffs: [],
+        });
+        return provider;
+    }
+
+    function validApprovalEvidence(overrides: Partial<ApprovalEvidence> = {}): ApprovalEvidence {
+        return {
+            reviewedHeadSha: approvalHeadSha,
+            isPlanCompleted: true,
+            reviewHandoffList: [
+                {
+                    unitId: 1,
+                    unitName: "unit",
+                    files: ["src/a.ts"],
+                    summary: "summary",
+                    findingList: [],
+                    goodPointList: [],
+                },
+            ],
+            priorFindingList: [],
+            priorFindingCheckList: [],
+            approvalRequest: { isRequested: true, reason: "All clear" },
+            ...overrides,
+        };
+    }
+
     describe("activity queue", () => {
         beforeEach(async () => {
             await db.delete(activityTable);
             runPullRequestReviewMock.mockClear();
+            approvalEvidence = null;
             reviewHold = new Promise<void>((resolve) => {
                 releaseReview = resolve;
             });
@@ -662,6 +706,131 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             } finally {
                 getQuota.mockRestore();
                 requeue.mockRestore();
+            }
+        });
+
+        it("passes the approval toggle and approves the reviewed head when enabled", async () => {
+            const { modelProvider, repository } = await insertProvider();
+            await db
+                .update(repositoryTable)
+                .set({ prApprovalEnabled: true })
+                .where(eq(repositoryTable.id, repository.id));
+            approvalEvidence = validApprovalEvidence();
+            const provider = createApprovalProvider();
+            const createProvider = spyOn(RepositoryService.prototype, "createGitProvider").mockResolvedValue(provider);
+            try {
+                const id = await activityQueue.push(
+                    reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha),
+                );
+                releaseReview?.();
+                activityQueue.drain();
+                const row = await waitForStatus(id, "completed");
+                expect(runPullRequestReviewMock).toHaveBeenCalledWith(
+                    expect.objectContaining({ approvalEnabled: true }),
+                );
+                expect(row.approvalStatus).toBe("approved");
+                expect(provider.posted).toEqual([{ type: "approve", body: "", headSha: approvalHeadSha }]);
+            } finally {
+                createProvider.mockRestore();
+            }
+        });
+
+        it("completes with held status when approval fails without automatic retry", async () => {
+            const { modelProvider, repository } = await insertProvider();
+            await db
+                .update(repositoryTable)
+                .set({ prApprovalEnabled: true })
+                .where(eq(repositoryTable.id, repository.id));
+            approvalEvidence = validApprovalEvidence();
+            const provider = createApprovalProvider();
+            const approveSpy = spyOn(provider, "approvePullRequest").mockRejectedValue(
+                new Error("approve API unavailable"),
+            );
+            const createProvider = spyOn(RepositoryService.prototype, "createGitProvider").mockResolvedValue(provider);
+            try {
+                const id = await activityQueue.push(
+                    reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha),
+                );
+                releaseReview?.();
+                activityQueue.drain();
+                const row = await waitForStatus(id, "completed");
+                expect(row.approvalStatus).toBe("held");
+                expect(approveSpy).toHaveBeenCalledTimes(1);
+                expect(provider.posted.map((action) => action.type)).toEqual(["unapprove"]);
+                expect(runPullRequestReviewMock).toHaveBeenCalledTimes(1);
+            } finally {
+                createProvider.mockRestore();
+            }
+        });
+
+        it("leaves approvalStatus null and makes no approval calls when the toggle is off", async () => {
+            const { modelProvider, repository } = await insertProvider();
+            approvalEvidence = validApprovalEvidence();
+            const provider = createApprovalProvider();
+            const createProvider = spyOn(RepositoryService.prototype, "createGitProvider").mockResolvedValue(provider);
+            try {
+                const id = await activityQueue.push(
+                    reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha),
+                );
+                releaseReview?.();
+                activityQueue.drain();
+                const row = await waitForStatus(id, "completed");
+                expect(runPullRequestReviewMock).toHaveBeenCalledWith(
+                    expect.objectContaining({ approvalEnabled: false }),
+                );
+                expect(row.approvalStatus).toBeNull();
+                expect(provider.posted).toEqual([]);
+            } finally {
+                createProvider.mockRestore();
+            }
+        });
+
+        it("revokes a previous approval on follow-up review with an unresolved prior finding", async () => {
+            const { modelProvider, repository } = await insertProvider();
+            await db
+                .update(repositoryTable)
+                .set({ prApprovalEnabled: true })
+                .where(eq(repositoryTable.id, repository.id));
+            approvalEvidence = validApprovalEvidence({
+                priorFindingList: [
+                    {
+                        id: "p-1",
+                        source: "comment",
+                        commentId: 100,
+                        path: null,
+                        line: null,
+                        body: "Still broken",
+                        isMarkedResolved: false,
+                    },
+                ],
+                priorFindingCheckList: [{ id: "p-1", status: "unresolved", evidence: "Still broken at head" }],
+            });
+            const provider = createApprovalProvider();
+            const createProvider = spyOn(RepositoryService.prototype, "createGitProvider").mockResolvedValue(provider);
+            try {
+                await db.insert(activityTable).values({
+                    ...reviewInput(repository.id, modelProvider.id, 12, "older-head"),
+                    provider: repository.provider,
+                    repositoryPath: repository.path,
+                    status: "completed",
+                    completedAt: new Date(),
+                    approvalStatus: "approved",
+                });
+                const id = await activityQueue.push(
+                    reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha),
+                );
+                releaseReview?.();
+                activityQueue.drain();
+                const row = await waitForStatus(id, "completed");
+                expect(row.approvalStatus).toBe("held");
+                expect(provider.posted.map((action) => action.type)).toEqual(["unapprove"]);
+                const previous = await db
+                    .select({ approvalStatus: activityTable.approvalStatus })
+                    .from(activityTable)
+                    .where(eq(activityTable.headSha, "older-head"));
+                expect(previous[0]?.approvalStatus).toBe("approved");
+            } finally {
+                createProvider.mockRestore();
             }
         });
 
