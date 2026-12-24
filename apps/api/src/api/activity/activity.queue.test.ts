@@ -719,9 +719,7 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             const provider = createApprovalProvider();
             const createProvider = spyOn(RepositoryService.prototype, "createGitProvider").mockResolvedValue(provider);
             try {
-                const id = await activityQueue.push(
-                    reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha),
-                );
+                const id = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha));
                 releaseReview?.();
                 activityQueue.drain();
                 const row = await waitForStatus(id, "completed");
@@ -748,9 +746,7 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             );
             const createProvider = spyOn(RepositoryService.prototype, "createGitProvider").mockResolvedValue(provider);
             try {
-                const id = await activityQueue.push(
-                    reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha),
-                );
+                const id = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha));
                 releaseReview?.();
                 activityQueue.drain();
                 const row = await waitForStatus(id, "completed");
@@ -769,9 +765,7 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             const provider = createApprovalProvider();
             const createProvider = spyOn(RepositoryService.prototype, "createGitProvider").mockResolvedValue(provider);
             try {
-                const id = await activityQueue.push(
-                    reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha),
-                );
+                const id = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha));
                 releaseReview?.();
                 activityQueue.drain();
                 const row = await waitForStatus(id, "completed");
@@ -816,9 +810,7 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
                     completedAt: new Date(),
                     approvalStatus: "approved",
                 });
-                const id = await activityQueue.push(
-                    reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha),
-                );
+                const id = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha));
                 releaseReview?.();
                 activityQueue.drain();
                 const row = await waitForStatus(id, "completed");

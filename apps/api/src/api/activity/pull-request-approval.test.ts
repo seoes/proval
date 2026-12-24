@@ -211,12 +211,7 @@ describe("settlePullRequestApproval", () => {
     it("holds on a head change before approval", async () => {
         const h = createHarness({ headSha: otherSha });
         await h.settle();
-        expect(h.callList).toEqual([
-            "isCanceledOrFailed",
-            "findLastApproved",
-            "head",
-            "status:held",
-        ]);
+        expect(h.callList).toEqual(["isCanceledOrFailed", "findLastApproved", "head", "status:held"]);
         expect(h.statusList).toEqual(["held"]);
         expect(logMessages.join("\n")).toContain("head_changed");
     });
@@ -224,12 +219,7 @@ describe("settlePullRequestApproval", () => {
     it("holds when the pre-approval head check fails", async () => {
         const h = createHarness({ headError: true });
         await h.settle();
-        expect(h.callList).toEqual([
-            "isCanceledOrFailed",
-            "findLastApproved",
-            "head",
-            "status:held",
-        ]);
+        expect(h.callList).toEqual(["isCanceledOrFailed", "findLastApproved", "head", "status:held"]);
         expect(h.statusList).toEqual(["held"]);
         expect(logMessages.join("\n")).toContain("head_check_failed");
     });
@@ -361,12 +351,7 @@ describe("settlePullRequestApproval", () => {
     it("holds on previous approval revoke failure and does not call approve", async () => {
         const h = createHarness({ lastApproved: { id: 5, headSha }, unapproveError: true });
         await h.settle();
-        expect(h.callList).toEqual([
-            "isCanceledOrFailed",
-            "findLastApproved",
-            "unapprove",
-            "status:held",
-        ]);
+        expect(h.callList).toEqual(["isCanceledOrFailed", "findLastApproved", "unapprove", "status:held"]);
         expect(h.statusList).toEqual(["held"]);
         expect(logMessages.join("\n")).toContain("previous_approval_failed");
     });
