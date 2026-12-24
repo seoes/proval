@@ -59,7 +59,7 @@ export function submitReviewHandoffTool(
                         const message = error instanceof Error ? error.message : String(error);
                         throw new Error(`findingList[${index}].relatedCodeList[${relatedIndex}]: ${message}`);
                     }
-                    const lineList = content.split(/\r?\n/);
+                    const lineList = content.replace(/\r?\n$/, "").split(/\r?\n/);
                     if (related.endLine > lineList.length) {
                         throw new Error(
                             `findingList[${index}].relatedCodeList[${relatedIndex}]: endLine ${related.endLine} exceeds ${related.path} (${lineList.length} lines).`,
