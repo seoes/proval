@@ -25,6 +25,7 @@
     import Button from "../atom/Button.svelte";
     import Modal from "../atom/Modal.svelte";
     import { openAlert, openConfirm } from "$lib/store/modal";
+    import { approvalNotice } from "$lib/utils/label";
     import Description from "../atom/Description.svelte";
     import ToggleSwitch from "../atom/ToggleSwitch.svelte";
     import FieldTitle from "../atom/FieldTitle.svelte";
@@ -48,6 +49,7 @@
         prReviewOnClose: PrReviewOnClose;
         prIgnoreDraft: boolean;
         prTriageEnabled: boolean;
+        prApprovalEnabled: boolean;
         prAllowedTargetBranchList: string[];
         userPrompt: string | null;
         prReplyEnabled: boolean;
@@ -196,6 +198,8 @@
     let prReviewOnClose = $state<PrReviewOnClose>(config.prReviewOnClose);
     let prIgnoreDraft = $state<boolean>(config.prIgnoreDraft);
     let prTriageEnabled = $state<boolean>(config.prTriageEnabled);
+    let prApprovalEnabled = $state<boolean>(config.prApprovalEnabled);
+    const approvalNoticeText = $derived(approvalNotice(prApprovalEnabled, prReviewOnPush));
     let allowedTargetBranchText = $state(config.prAllowedTargetBranchList.join(", "));
     let userPrompt = $state<string>(config.userPrompt ?? "");
     let prReplyEnabled = $state<boolean>(config.prReplyEnabled);
@@ -409,6 +413,7 @@
             prReviewOnClose,
             prIgnoreDraft,
             prTriageEnabled,
+            prApprovalEnabled,
             prAllowedTargetBranchList: allowedTargetBranchText
                 .split(",")
                 .map((branch) => branch.trim())
@@ -749,6 +754,27 @@
                         <FieldTitle>Inline review</FieldTitle>
                         <ToggleSwitch bind:checked={prInlineReview} />
                     </div>
+                    <div
+                        class="flex items-center justify-between gap-2"
+                        class:opacity-40={prEnabled && reviewOff}
+                        inert={reviewOff}>
+                        <div class="min-w-0">
+                            <FieldTitle>Approve pull requests</FieldTitle>
+                            <Description class="mb-0">
+                                Approve when no blocking findings remain. A new push removes the approval
+                                {#if provider.type === "forgejo"}
+                                    <br />
+                                    The bot needs admin access to remove an approval
+                                {/if}
+                            </Description>
+                        </div>
+                        <div class="shrink-0">
+                            <ToggleSwitch label="Approve pull requests" bind:checked={prApprovalEnabled} />
+                        </div>
+                    </div>
+                    {#if approvalNoticeText}
+                        <p class="text-sm text-warning">{approvalNoticeText}</p>
+                    {/if}
                 </div>
             </div>
 

@@ -183,7 +183,7 @@ export const repositoryList: RepositoryResponse[] = [
         autoRetry: false,
         maxRetries: 1,
         prTriageEnabled: false,
-        prApprovalEnabled: false,
+        prApprovalEnabled: true,
         prAllowedTargetBranchList: [],
         userPrompt: null,
         prReplyEnabled: true,
@@ -222,7 +222,7 @@ export const repositoryList: RepositoryResponse[] = [
         autoRetry: false,
         maxRetries: 1,
         prTriageEnabled: false,
-        prApprovalEnabled: false,
+        prApprovalEnabled: true,
         prAllowedTargetBranchList: [],
         userPrompt: null,
         prReplyEnabled: true,
@@ -380,13 +380,15 @@ type DemoActivity = Omit<
     | "retryAt"
     | "retryCount"
     | "approvalStatus"
->;
+> & {
+    approvalStatus?: ActivityResponse["approvalStatus"];
+};
 
 function withReplyTarget(activity: DemoActivity): ActivityResponse {
     const isReply = activity.type === "pr_reply" || activity.type === "issue_reply";
     return {
         ...activity,
-        approvalStatus: null,
+        approvalStatus: activity.approvalStatus ?? null,
         queuedAt: activity.createdAt,
         retryCount: 0,
         retryAt: null,
@@ -452,6 +454,7 @@ const recentActivitySeedList: DemoActivity[] = [
         modelName: MODEL_OPUS,
         type: "pr_review",
         status: "completed",
+        approvalStatus: "approved",
         targetIid: 141,
         headSha: "a1b2c3d4e5f6789012345678abcdef0123456789",
         startSha: null,
@@ -474,6 +477,7 @@ const recentActivitySeedList: DemoActivity[] = [
         modelName: MODEL_QWEN,
         type: "pr_review",
         status: "completed",
+        approvalStatus: "held",
         targetIid: 86,
         headSha: "a1b2c3d4e5f6789012345678abcdef0123456789",
         startSha: null,

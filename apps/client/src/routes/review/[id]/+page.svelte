@@ -7,7 +7,13 @@
     import { openAlert, openConfirm } from "$lib/store/modal";
     import Modal from "$lib/components/atom/Modal.svelte";
     import Spinner from "$lib/components/atom/Spinner.svelte";
-    import { activityModelLabel, activityStatusBadge, activityTargetLabel, activityTypeLabel } from "$lib/utils/label";
+    import {
+        activityModelLabel,
+        activityStatusBadge,
+        activityTargetLabel,
+        activityTypeLabel,
+        approvalStatusBadge,
+    } from "$lib/utils/label";
     import { formatDuration, formatTimeAgo } from "$lib/utils";
     import fetchApi from "$lib/utils";
     import { activityTargetWebUrl, viewInProviderLabel } from "../../repository/[id]/load.js";
@@ -34,6 +40,7 @@
     let pollInFlight = false;
     let pollAgain = false;
     const status = $derived(activityStatusBadge(review.status));
+    const approvalBadge = $derived(approvalStatusBadge(review));
     const target = $derived(activityTargetLabel(review.type, review.targetIid));
     const typeLabel = $derived(activityTypeLabel(review.type));
     const detailTimeLabelOption = { absoluteAfterMinutes: 60 };
@@ -296,6 +303,9 @@
                         <span class="truncate text-base font-medium text-foreground">{review.repositoryPath}</span>
                     {/if}
                     <Badge variant={status.variant}>{status.label}</Badge>
+                    {#if approvalBadge}
+                        <Badge variant={approvalBadge.variant}>{approvalBadge.label}</Badge>
+                    {/if}
                 </div>
                 <p class="mt-1 text-sm text-muted-foreground">
                     {target}

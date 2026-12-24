@@ -1,7 +1,7 @@
 <script lang="ts">
     import ResourceCard from "$lib/components/molecule/ResourceCard.svelte";
     import Badge from "$lib/components/atom/Badge.svelte";
-    import { activityStatusBadge, activityTargetLabel, activityTypeLabel } from "$lib/utils/label";
+    import { activityStatusBadge, activityTargetLabel, activityTypeLabel, approvalStatusBadge } from "$lib/utils/label";
     import { formatTimeAgo } from "$lib/utils";
     import type { Snippet } from "svelte";
     import type { ActivityResponse } from "@proval/types";
@@ -37,6 +37,7 @@
         <div class="space-y-1 surface">
             {#each activityList as activity (activity.id)}
                 {@const status = activityStatusBadge(activity.status)}
+                {@const approvalBadge = approvalStatusBadge(activity)}
                 {@const target = activityTargetLabel(activity.type, activity.targetIid)}
                 {@const timeLabel = formatTimeAgo(activity.completedAt ?? activity.createdAt)}
                 {@const isFailed = activity.status === "failed"}
@@ -63,6 +64,9 @@
                 {/snippet}
                 {#snippet badge()}
                     <Badge variant={status.variant}>{status.label}</Badge>
+                    {#if approvalBadge}
+                        <Badge variant={approvalBadge.variant}>{approvalBadge.label}</Badge>
+                    {/if}
                     <span class="text-xs text-muted-foreground lg:hidden">{activity.modelName}</span>
                     <span class="text-sm text-muted-foreground lg:hidden">{timeLabel}</span>
                     <Badge variant="neutral" class="hidden lg:inline-flex">{activity.modelName}</Badge>

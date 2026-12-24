@@ -1,5 +1,5 @@
 import type { BadgeVariant } from "$lib/components/atom/Badge.svelte";
-import type { ActivityResponse, LlmApiProvider, RepositoryProvider } from "@proval/types";
+import type { ActivityResponse, LlmApiProvider, PrReviewOnPush, RepositoryProvider } from "@proval/types";
 
 export type OptionBadge = { variant: BadgeVariant; label: string };
 
@@ -58,6 +58,20 @@ export function activityTargetLabel(type: ActivityResponse["type"], targetIid: n
 
 export function activityModelLabel(activity: Pick<ActivityResponse, "modelName" | "reasoningEffort">): string {
     return `${activity.modelName} (${activity.reasoningEffort ?? "Default"})`;
+}
+
+const autoApprovalNotice =
+    "Pull requests are not approved automatically after fixes. Set Auto Review to Every push to change this";
+
+export function approvalNotice(isApprovalEnabled: boolean, reviewOnPush: PrReviewOnPush): string | null {
+    if (!isApprovalEnabled || reviewOnPush === "on_every_push") return null;
+    return autoApprovalNotice;
+}
+
+export function approvalStatusBadge(activity: Pick<ActivityResponse, "status" | "approvalStatus">): OptionBadge | null {
+    if (!activity.approvalStatus || activity.status === "queued" || activity.status === "started") return null;
+    if (activity.approvalStatus === "approved") return { variant: "success", label: "Approved" };
+    return { variant: "warning", label: "Approval held" };
 }
 
 export function truncateUrl(url: string, max = 40): string {
