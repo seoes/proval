@@ -1,7 +1,9 @@
-import { describe, expect, it, mock } from "bun:test";
+import { afterAll, describe, expect, it, mock } from "bun:test";
 
 mock.module("../../api/activity/activity.service.js", () => ({
     ActivityService: class {
+        public async addTokenUsage() {}
+        public async recordPullRequestVersion() {}
         public async isCanceledOrFailed() {
             return false;
         }
@@ -20,6 +22,8 @@ mock.module("../../util/log.js", () => {
         logAgentResult: noop,
     };
 });
+
+afterAll(() => mock.restore());
 
 import type { AgentTool, LlmResponse, LlmSender } from "./loop.js";
 
