@@ -361,27 +361,22 @@ export class ForgejoProvider implements GitProvider {
                 })),
             );
         } else {
-            for (let page = 1; ; page++) {
-                const data = await this.requestJson<
-                    Array<{
-                        id: number;
-                        body: string;
-                        user: { login: string } | null;
-                        created_at: string;
-                    }>
-                >(`${path}?page=${page}&limit=50`);
-                commentList.push(
-                    ...data.map((comment) => ({
-                        id: comment.id,
-                        body: comment.body,
-                        author: comment.user?.login ?? "",
-                        createdAt: comment.created_at,
-                    })),
-                );
-                if (data.length < 50) {
-                    break;
-                }
-            }
+            const data = await this.requestJson<
+                Array<{
+                    id: number;
+                    body: string;
+                    user: { login: string } | null;
+                    created_at: string;
+                }>
+            >(path);
+            commentList.push(
+                ...data.map((comment) => ({
+                    id: comment.id,
+                    body: comment.body,
+                    author: comment.user?.login ?? "",
+                    createdAt: comment.created_at,
+                })),
+            );
         }
         commentList.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
         return commentList;

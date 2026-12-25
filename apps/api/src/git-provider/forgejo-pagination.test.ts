@@ -77,4 +77,23 @@ describe("ForgejoProvider pagination behavior", () => {
             fetchSpy.mockRestore();
         }
     });
+
+    it("does not paginate issue comments when the server ignores page", async () => {
+        const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (input: RequestInfo | URL) => {
+            const url = new URL(typeof input === "string" ? input : input.toString());
+            if (url.pathname.endsWith("/issues/7/comments")) {
+                return jsonResponse(commentItems(0, "issue comment"));
+            }
+            throw new Error(`Unexpected URL: ${url.toString()}`);
+        }) as typeof fetch);
+
+        try {
+            const provider = new ForgejoProvider("https://forgejo.example.com", "token", "org", "repo");
+            const commentList = await provider.fetchIssueCommentList(7);
+            expect(commentList.length).toBe(COMMENT_COUNT);
+            expect(fetchSpy.mock.calls.length).toBe(1);
+        } finally {
+            fetchSpy.mockRestore();
+        }
+    });
 });
