@@ -101,7 +101,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             const approvalEvidence: ApprovalEvidence | null = approvalEnabled
                 ? {
                       reviewedHeadSha: headSha,
-                      isPlanCompleted: true,
+                      isPlanCompleted: false,
                       reviewHandoffList: [],
                       priorFindingList: null,
                       priorFindingCheckList: null,

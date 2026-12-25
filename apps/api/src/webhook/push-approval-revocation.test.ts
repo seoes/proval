@@ -591,6 +591,27 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
         expect(queuePushSpy.mock.calls.length).toBe(1);
     });
 
+    it("GitLab: returns failure when reviewer assignment is skipped after revocation failure", async () => {
+        await insertRepository("gitlab", {
+            prReviewOnPush: "off",
+            prReviewOnReviewer: true,
+            prApprovalEnabled: true,
+            prMinAccessLevel: 10,
+        });
+        await insertActivity();
+        unapproveSpies[1].mockRejectedValue(new Error("unapprove failed"));
+
+        const response = await postPush("gitlab", {
+            oldrev: "sha-old",
+            changes: {
+                reviewers: { previous: [], current: [{ username: "proval-bot" }] },
+            },
+        });
+
+        expect(response.status).toBe(500);
+        expect(queuePushSpy.mock.calls.length).toBe(0);
+    });
+
     it.each<[string, Record<string, unknown>]>([
         ["title change without oldrev", { oldrev: null, changes: { title: { previous: "a", current: "b" } } }],
         ["draft without oldrev", { oldrev: null, draft: true, changes: {} }],

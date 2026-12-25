@@ -119,6 +119,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
             repositoryId: repository.id,
             targetIid: pullRequest.iid,
             label: "GitLab",
+            activityService: new ActivityService(),
             createProvider: () => new GitLabProvider(access.baseUrl, token, project.id),
         }));
     }
@@ -165,7 +166,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
         if (isBotNewlyAddedReviewer(botUsername, changes.reviewers.previous, changes.reviewers.current)) {
             if (revocationFailed && !repository.prApprovalEnabled) return revocationFailure();
             const requesterId = payload.user?.id ?? authorId;
-            return await queueTriggeredPullRequestReview(
+            const response = await queueTriggeredPullRequestReview(
                 gitlabProvider,
                 repository,
                 modelProvider,
@@ -173,6 +174,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
                 null,
                 requesterId == null ? null : { userId: requesterId },
             );
+            return revocationFailed && response.status !== 202 ? revocationFailure() : response;
         }
         return skipped("Skipped: bot was not newly assigned as reviewer");
     }
@@ -184,7 +186,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
             const reviewerList = await gitlabProvider.fetchPullRequestReviewerList(pullRequest.iid);
             if (reviewerList.some((username) => isSameUsername(username, botUsername))) {
                 if (revocationFailed && !repository.prApprovalEnabled) return revocationFailure();
-                return await queueTriggeredPullRequestReview(
+                const response = await queueTriggeredPullRequestReview(
                     gitlabProvider,
                     repository,
                     modelProvider,
@@ -192,6 +194,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
                     null,
                     authorId == null ? null : { userId: authorId },
                 );
+                return revocationFailed && response.status !== 202 ? revocationFailure() : response;
             }
             return skipped("Skipped: bot is not assigned as reviewer");
         }

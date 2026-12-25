@@ -161,6 +161,7 @@ const handleForgejoPullRequestWebhook = async (
             repositoryId: repository.id,
             targetIid: pr.number,
             label: "Forgejo",
+            activityService: new ActivityService(),
             createProvider: () => {
                 const token = access.accessToken;
                 if (!token) throw new Error("Repository has no access token");
@@ -202,7 +203,7 @@ const handleForgejoPullRequestWebhook = async (
         }
         if (revocationFailed && !repository.prApprovalEnabled) return revocationFailure();
         const requesterLogin = payload.sender?.login ?? pr.user?.login;
-        return await queueTriggeredPullRequestReview(
+        const response = await queueTriggeredPullRequestReview(
             forgejoProvider,
             repository,
             modelProvider,
@@ -210,6 +211,7 @@ const handleForgejoPullRequestWebhook = async (
             null,
             requesterLogin ? { login: requesterLogin } : null,
         );
+        return revocationFailed && response.status !== 202 ? revocationFailure() : response;
     }
 
     if (repository.prReviewOnPush === "off") {
@@ -226,7 +228,7 @@ const handleForgejoPullRequestWebhook = async (
             const reviewerList = await forgejoProvider.fetchPullRequestReviewerList(pr.number);
             if (reviewerList.some((login) => isSameUsername(login, botUsername))) {
                 if (revocationFailed && !repository.prApprovalEnabled) return revocationFailure();
-                return await queueTriggeredPullRequestReview(
+                const response = await queueTriggeredPullRequestReview(
                     forgejoProvider,
                     repository,
                     modelProvider,
@@ -234,6 +236,7 @@ const handleForgejoPullRequestWebhook = async (
                     null,
                     pr.user?.login ? { login: pr.user.login } : null,
                 );
+                return revocationFailed && response.status !== 202 ? revocationFailure() : response;
             }
             log(`Skipped: bot is not assigned as reviewer - ${prInfo}`, "Forgejo");
             return skipped("Skipped: bot is not assigned as reviewer");

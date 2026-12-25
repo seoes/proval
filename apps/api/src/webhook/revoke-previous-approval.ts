@@ -1,4 +1,4 @@
-import { ActivityService } from "../api/activity/activity.service.js";
+import type { ActivityService } from "../api/activity/activity.service.js";
 import type { GitProvider } from "../git-provider/types.js";
 import { log, logError } from "../util/log.js";
 
@@ -6,10 +6,11 @@ export async function revokePreviousApproval(input: {
     repositoryId: number;
     targetIid: number;
     label: "Github" | "GitLab" | "Forgejo";
+    activityService: Pick<ActivityService, "findLastApprovedPullRequestReview">;
     createProvider: () => GitProvider | Promise<GitProvider>;
 }): Promise<boolean> {
     try {
-        const lastApproval = await new ActivityService().findLastApprovedPullRequestReview(
+        const lastApproval = await input.activityService.findLastApprovedPullRequestReview(
             input.repositoryId,
             input.targetIid,
         );

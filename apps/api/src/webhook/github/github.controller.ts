@@ -137,6 +137,7 @@ async function handlePullRequestWebhook(
             repositoryId: repository.id,
             targetIid: prNumber,
             label: "Github",
+            activityService: new ActivityService(),
             createProvider: () => createGitHubProvider(repository, githubApp, installationId),
         }));
     }

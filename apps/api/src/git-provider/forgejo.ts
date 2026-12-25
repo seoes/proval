@@ -232,7 +232,7 @@ export class ForgejoProvider implements GitProvider {
                     user: { login: string } | null;
                     created_at: string;
                 }>
-            >(`${path}?page=${options.page}&limit=${options.limit}`);
+            >(path);
             commentList.push(
                 ...data.map((comment) => ({
                     id: comment.id,
@@ -351,7 +351,7 @@ export class ForgejoProvider implements GitProvider {
                     user: { login: string } | null;
                     created_at: string;
                 }>
-            >(`${path}?page=${options.page}&limit=${options.limit}`);
+            >(path);
             commentList.push(
                 ...data.map((comment) => ({
                     id: comment.id,

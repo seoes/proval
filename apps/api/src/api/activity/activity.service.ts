@@ -41,6 +41,7 @@ import { ModelProviderService } from "../model/model.service.js";
 import { RepositoryService } from "../repository/repository.service.js";
 import { runWithActivity } from "./activity.runner.js";
 import { settlePullRequestApproval } from "./pull-request-approval.js";
+import { revokePreviousApproval } from "../../webhook/revoke-previous-approval.js";
 import { activityQueue } from "./activity.queue.js";
 
 const RETRY_TYPES = ["pr_review", "pr_reply", "issue_open", "issue_reply"] as const;
@@ -991,22 +992,39 @@ export class ActivityService {
                     return;
                 }
                 await runWithActivity(id, async (activityId) => {
-                    const result = await runPullRequestReview({
-                        provider: gitProvider,
-                        workspace,
-                        llmSender,
-                        prIid: activity.targetIid,
-                        isInlineReview: repository.prInlineReview,
-                        language: repository.language,
-                        userPrompt: repository.userPrompt,
-                        activityId,
-                        isFollowUpReview: previous != null,
-                        previousHeadSha: baseline?.headSha ?? null,
-                        previousStartSha: baseline?.startSha ?? null,
-                        triageEnabled: repository.prTriageEnabled,
-                        reviewUnitCap: modelProvider.reviewUnitCap,
-                        approvalEnabled: repository.prApprovalEnabled,
-                    });
+                    let result;
+                    try {
+                        result = await runPullRequestReview({
+                            provider: gitProvider,
+                            workspace,
+                            llmSender,
+                            prIid: activity.targetIid,
+                            isInlineReview: repository.prInlineReview,
+                            language: repository.language,
+                            userPrompt: repository.userPrompt,
+                            activityId,
+                            isFollowUpReview: previous != null,
+                            previousHeadSha: baseline?.headSha ?? null,
+                            previousStartSha: baseline?.startSha ?? null,
+                            triageEnabled: repository.prTriageEnabled,
+                            reviewUnitCap: modelProvider.reviewUnitCap,
+                            approvalEnabled: repository.prApprovalEnabled,
+                        });
+                    } catch (error) {
+                        await revokePreviousApproval({
+                            repositoryId: repository.id,
+                            targetIid: activity.targetIid,
+                            label:
+                                repository.provider === "github"
+                                    ? "Github"
+                                    : repository.provider === "gitlab"
+                                      ? "GitLab"
+                                      : "Forgejo",
+                            activityService: this,
+                            createProvider: () => gitProvider,
+                        });
+                        throw error;
+                    }
                     if (result.approvalEvidence) {
                         await settlePullRequestApproval({
                             provider: gitProvider,
