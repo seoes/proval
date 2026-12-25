@@ -101,8 +101,12 @@ export async function settlePullRequestApproval(input: {
             await provider.approvePullRequest(prIid, evidence.reviewedHeadSha);
         } catch (error) {
             logAgentError(activityId, `approve failed for head=${shortSha}…`, error, label);
-            await tryUnapprove("revoked approval after approve failure");
-            await saveStatus("held");
+            const revoked = await tryUnapprove("revoked approval after approve failure");
+            if (revoked) {
+                await saveStatus("held");
+            } else {
+                logAgentError(activityId, "approval status kept because cleanup revoke failed", undefined, label);
+            }
             return;
         }
 

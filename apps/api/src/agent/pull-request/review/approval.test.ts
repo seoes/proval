@@ -68,9 +68,9 @@ describe("findApprovalHoldReasonList", () => {
             expected: ["review_incomplete"],
         },
         {
-            name: "holds when no review handoff exists",
+            name: "allows a completed plan with no review handoff when every file was skipped",
             input: evidence({ reviewHandoffList: [] }),
-            expected: ["review_incomplete"],
+            expected: [],
         },
         {
             name: "holds on a critical handoff finding even if not posted",

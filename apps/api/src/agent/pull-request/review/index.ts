@@ -98,6 +98,16 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         );
         if (triage.depth === "skip") {
             emit({ type: "phase-end", phase: "setup" });
+            const approvalEvidence: ApprovalEvidence | null = approvalEnabled
+                ? {
+                      reviewedHeadSha: headSha,
+                      isPlanCompleted: true,
+                      reviewHandoffList: [],
+                      priorFindingList: [],
+                      priorFindingCheckList: [],
+                      approvalRequest: null,
+                  }
+                : null;
             return {
                 inputToken: 0,
                 outputToken: 0,
@@ -105,7 +115,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                 reviewUnitList: [],
                 skippedFileList: [],
                 subAgentList: [],
-                approvalEvidence: null,
+                approvalEvidence,
             };
         }
 

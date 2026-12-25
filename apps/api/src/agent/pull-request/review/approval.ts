@@ -64,7 +64,7 @@ export function findApprovalHoldReasonList(evidence: ApprovalEvidence): Approval
     const reasonList: ApprovalHoldReason[] = [];
     const handoffList = evidence.reviewHandoffList;
 
-    if (!evidence.isPlanCompleted || handoffList.length === 0) {
+    if (!evidence.isPlanCompleted) {
         reasonList.push("review_incomplete");
     }
     if (

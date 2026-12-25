@@ -242,27 +242,22 @@ export class ForgejoProvider implements GitProvider {
                 })),
             );
         } else {
-            for (let page = 1; ; page++) {
-                const data = await this.requestJson<
-                    Array<{
-                        id: number;
-                        body: string;
-                        user: { login: string } | null;
-                        created_at: string;
-                    }>
-                >(`${path}?page=${page}&limit=50`);
-                commentList.push(
-                    ...data.map((comment) => ({
-                        id: comment.id,
-                        body: comment.body,
-                        author: comment.user?.login ?? "",
-                        createdAt: comment.created_at,
-                    })),
-                );
-                if (data.length === 0) {
-                    break;
-                }
-            }
+            const data = await this.requestJson<
+                Array<{
+                    id: number;
+                    body: string;
+                    user: { login: string } | null;
+                    created_at: string;
+                }>
+            >(path);
+            commentList.push(
+                ...data.map((comment) => ({
+                    id: comment.id,
+                    body: comment.body,
+                    author: comment.user?.login ?? "",
+                    createdAt: comment.created_at,
+                })),
+            );
         }
         commentList.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
         return commentList;
@@ -1100,50 +1095,45 @@ export class ForgejoProvider implements GitProvider {
             }
             const path = `/repos/${this.owner}/${this.repo}/pulls/${prIid}/reviews/${review.id}/comments`;
             try {
-                for (let commentPage = 1; ; commentPage++) {
-                    const data = await this.requestJson<
-                        Array<{
-                            id: number;
-                            body?: string;
-                            content?: string;
-                            user?: { login?: string } | null;
-                            created_at?: string;
-                            in_reply_to?: number | null;
-                            in_reply_to_id?: number | null;
-                            path?: string | null;
-                            line?: number | null;
-                            original_line?: number | null;
-                            position?: number | null;
-                            original_position?: number | null;
-                            new_position?: number | null;
-                            old_position?: number | null;
-                            side?: string | null;
-                            pull_request_review_id?: number | null;
-                        }>
-                    >(`${path}?page=${commentPage}&limit=50`);
-                    const commentBatch = Array.isArray(data) ? data : [];
-                    inlineReviewCommentList.push(
-                        ...commentBatch.map((raw) => {
-                            const line = raw.line ?? raw.new_position ?? raw.position ?? null;
-                            const originalLine = raw.original_line ?? raw.old_position ?? raw.original_position ?? null;
-                            return {
-                                id: raw.id,
-                                body: raw.body ?? raw.content ?? "",
-                                author: raw.user?.login ?? "",
-                                createdAt: raw.created_at ?? "",
-                                inReplyToId: raw.in_reply_to ?? raw.in_reply_to_id ?? null,
-                                path: raw.path ?? null,
-                                line,
-                                originalLine,
-                                side: raw.side ?? ((line ?? 0) > 0 ? "RIGHT" : (originalLine ?? 0) > 0 ? "LEFT" : null),
-                                reviewId: raw.pull_request_review_id ?? review.id,
-                            };
-                        }),
-                    );
-                    if (commentBatch.length === 0) {
-                        break;
-                    }
-                }
+                const data = await this.requestJson<
+                    Array<{
+                        id: number;
+                        body?: string;
+                        content?: string;
+                        user?: { login?: string } | null;
+                        created_at?: string;
+                        in_reply_to?: number | null;
+                        in_reply_to_id?: number | null;
+                        path?: string | null;
+                        line?: number | null;
+                        original_line?: number | null;
+                        position?: number | null;
+                        original_position?: number | null;
+                        new_position?: number | null;
+                        old_position?: number | null;
+                        side?: string | null;
+                        pull_request_review_id?: number | null;
+                    }>
+                >(path);
+                const commentBatch = Array.isArray(data) ? data : [];
+                inlineReviewCommentList.push(
+                    ...commentBatch.map((raw) => {
+                        const line = raw.line ?? raw.new_position ?? raw.position ?? null;
+                        const originalLine = raw.original_line ?? raw.old_position ?? raw.original_position ?? null;
+                        return {
+                            id: raw.id,
+                            body: raw.body ?? raw.content ?? "",
+                            author: raw.user?.login ?? "",
+                            createdAt: raw.created_at ?? "",
+                            inReplyToId: raw.in_reply_to ?? raw.in_reply_to_id ?? null,
+                            path: raw.path ?? null,
+                            line,
+                            originalLine,
+                            side: raw.side ?? ((line ?? 0) > 0 ? "RIGHT" : (originalLine ?? 0) > 0 ? "LEFT" : null),
+                            reviewId: raw.pull_request_review_id ?? review.id,
+                        };
+                    }),
+                );
             } catch (error) {
                 if ((error as { status?: number }).status === 404) {
                     continue;

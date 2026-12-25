@@ -25,6 +25,7 @@ export async function revokePreviousApproval(input: {
         log(`Revoked previous approval for PR #${input.targetIid}`, input.label);
     } catch (error) {
         logError(`Failed to revoke previous approval for PR #${input.targetIid}`, error, input.label);
-        throw error;
+        // Do not block the webhook: the review must still run. Settlement retries
+        // revocation when approval is enabled, and fails closed as previous_approval_failed.
     }
 }

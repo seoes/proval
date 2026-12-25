@@ -131,7 +131,7 @@ async function handlePullRequestWebhook(
 ): Promise<Response> {
     const action = payload.action ?? "";
     const prNumber = payload.pull_request?.number;
-    if (action === "synchronize" && prNumber !== undefined) {
+    if ((action === "synchronize" || isPullRequestReopenAction(action, "github")) && prNumber !== undefined) {
         await revokePreviousApproval({
             repositoryId: repository.id,
             targetIid: prNumber,

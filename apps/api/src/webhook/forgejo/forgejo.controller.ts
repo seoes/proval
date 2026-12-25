@@ -155,7 +155,7 @@ const handleForgejoPullRequestWebhook = async (
     const action = payload.action;
     const pr = payload.pull_request;
     const prInfo = `[#${pr.number}]: ${pr.title}`;
-    if (action === "synchronized" || action === "synchronize") {
+    if (action === "synchronized" || action === "synchronize" || isPullRequestReopenAction(action, "forgejo")) {
         await revokePreviousApproval({
             repositoryId: repository.id,
             targetIid: pr.number,

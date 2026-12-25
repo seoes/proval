@@ -255,10 +255,10 @@ describe("settlePullRequestApproval", () => {
     });
 
     for (const unapproveError of [false, true]) {
-        it(`holds after approve failure when cleanup revoke ${unapproveError ? "fails" : "succeeds"}`, async () => {
+        it(`after approve failure, ${unapproveError ? "keeps approved" : "saves held"} when cleanup revoke ${unapproveError ? "fails" : "succeeds"}`, async () => {
             const h = createHarness({ approveError: true, unapproveError });
             await h.settle();
-            expect(h.statusList.at(-1)).toBe("held");
+            expect(h.statusList.at(-1)).toBe(unapproveError ? "approved" : "held");
         });
     }
 

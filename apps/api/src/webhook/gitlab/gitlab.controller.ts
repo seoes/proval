@@ -113,7 +113,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
     const oldrev = (pullRequest as { oldrev?: string | null } | undefined)?.oldrev;
     const hasPush = typeof oldrev === "string" && oldrev.length > 0;
 
-    if (action === "update" && hasPush && pullRequest) {
+    if (((action === "update" && hasPush) || isPullRequestReopenAction(action, "gitlab")) && pullRequest) {
         await revokePreviousApproval({
             repositoryId: repository.id,
             targetIid: pullRequest.iid,
