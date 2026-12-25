@@ -763,6 +763,44 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             }
         });
 
+        it("logs when previous approval revocation fails after review failure", async () => {
+            const { modelProvider, repository } = await insertProvider();
+            await db
+                .update(repositoryTable)
+                .set({ prApprovalEnabled: true })
+                .where(eq(repositoryTable.id, repository.id));
+            const provider = createApprovalProvider();
+            const unapproveSpy = spyOn(provider, "unapprovePullRequest").mockRejectedValue(
+                new Error("unapprove failed"),
+            );
+            const createProvider = spyOn(RepositoryService.prototype, "createGitProvider").mockResolvedValue(provider);
+            try {
+                await db.insert(activityTable).values({
+                    ...reviewInput(repository.id, modelProvider.id, 12, "older-head"),
+                    provider: repository.provider,
+                    repositoryPath: repository.path,
+                    status: "completed",
+                    completedAt: new Date(),
+                    approvalStatus: "approved",
+                });
+                runPullRequestReviewMock.mockRejectedValueOnce(new Error("review failed"));
+                const id = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 12, approvalHeadSha));
+                releaseReview?.();
+                activityQueue.drain();
+
+                const row = await waitForStatus(id, "failed");
+                const logList = row.logs as Array<{ message?: string }>;
+                expect(
+                    logList.some((entry) =>
+                        entry.message?.includes("Failed to revoke previous approval after review failure"),
+                    ),
+                ).toBe(true);
+            } finally {
+                createProvider.mockRestore();
+                unapproveSpy.mockRestore();
+            }
+        });
+
         it("completes with held status when approval fails without automatic retry", async () => {
             const { modelProvider, repository } = await insertProvider();
             await db

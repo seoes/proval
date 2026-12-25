@@ -260,6 +260,10 @@ export class ForgejoProvider implements GitProvider {
             );
         }
         commentList.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+        if (options) {
+            const start = (options.page - 1) * options.limit;
+            return commentList.slice(start, start + options.limit);
+        }
         return commentList;
     }
 
@@ -379,6 +383,10 @@ export class ForgejoProvider implements GitProvider {
             );
         }
         commentList.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+        if (options) {
+            const start = (options.page - 1) * options.limit;
+            return commentList.slice(start, start + options.limit);
+        }
         return commentList;
     }
 

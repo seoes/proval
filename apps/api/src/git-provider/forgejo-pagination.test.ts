@@ -92,6 +92,9 @@ describe("ForgejoProvider pagination behavior", () => {
             const commentList = await provider.fetchIssueCommentList(7);
             expect(commentList.length).toBe(COMMENT_COUNT);
             expect(fetchSpy.mock.calls.length).toBe(1);
+            const pageList = await provider.fetchIssueCommentList(7, { page: 2, limit: 10 });
+            expect(pageList.map((comment) => comment.id)).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+            expect(fetchSpy.mock.calls.length).toBe(2);
         } finally {
             fetchSpy.mockRestore();
         }

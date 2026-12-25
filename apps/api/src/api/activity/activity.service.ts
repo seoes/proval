@@ -1011,7 +1011,7 @@ export class ActivityService {
                             approvalEnabled: repository.prApprovalEnabled,
                         });
                     } catch (error) {
-                        await revokePreviousApproval({
+                        const revoked = await revokePreviousApproval({
                             repositoryId: repository.id,
                             targetIid: activity.targetIid,
                             label:
@@ -1023,6 +1023,15 @@ export class ActivityService {
                             activityService: this,
                             createProvider: () => gitProvider,
                         });
+                        if (!revoked) {
+                            await this.appendLog(id, {
+                                type: "common",
+                                timestamp: new Date().toISOString(),
+                                level: "error",
+                                label: "Approval",
+                                message: "Failed to revoke previous approval after review failure",
+                            }).catch(() => {});
+                        }
                         throw error;
                     }
                     if (result.approvalEvidence) {
