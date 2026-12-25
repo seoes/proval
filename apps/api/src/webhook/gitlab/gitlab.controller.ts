@@ -113,22 +113,27 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
     const oldrev = (pullRequest as { oldrev?: string | null } | undefined)?.oldrev;
     const hasPush = typeof oldrev === "string" && oldrev.length > 0;
 
+    let revocationFailed = false;
     if (((action === "update" && hasPush) || isPullRequestReopenAction(action, "gitlab")) && pullRequest) {
-        await revokePreviousApproval({
+        revocationFailed = !(await revokePreviousApproval({
             repositoryId: repository.id,
             targetIid: pullRequest.iid,
             label: "GitLab",
             createProvider: () => new GitLabProvider(access.baseUrl, token, project.id),
-        });
+        }));
     }
+    const revocationFailure = () =>
+        new Response(JSON.stringify({ error: "Failed to revoke previous approval" }), { status: 500 });
+    const skipped = (message: string) =>
+        revocationFailed ? revocationFailure() : new Response(JSON.stringify({ message }), { status: 200 });
 
     const reviewMode = repository.prReviewOnPush;
     if (!repository.prEnabled || (reviewMode === "off" && !repository.prReviewOnReviewer)) {
-        return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
+        return skipped("Skipped: automatic review is off");
     }
 
     if (!action) {
-        return new Response(JSON.stringify({ message: "No action found" }), { status: 200 });
+        return skipped("No action found");
     }
 
     const isDraft = Boolean(
@@ -158,6 +163,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
         const gitlabProvider = new GitLabProvider(access.baseUrl, token, project.id);
         const botUsername = (await gitlabProvider.fetchCurrentUser()).username;
         if (isBotNewlyAddedReviewer(botUsername, changes.reviewers.previous, changes.reviewers.current)) {
+            if (revocationFailed && !repository.prApprovalEnabled) return revocationFailure();
             const requesterId = payload.user?.id ?? authorId;
             return await queueTriggeredPullRequestReview(
                 gitlabProvider,
@@ -168,9 +174,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
                 requesterId == null ? null : { userId: requesterId },
             );
         }
-        return new Response(JSON.stringify({ message: "Skipped: bot was not newly assigned as reviewer" }), {
-            status: 200,
-        });
+        return skipped("Skipped: bot was not newly assigned as reviewer");
     }
 
     if (reviewMode === "off") {
@@ -179,6 +183,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
             const botUsername = (await gitlabProvider.fetchCurrentUser()).username;
             const reviewerList = await gitlabProvider.fetchPullRequestReviewerList(pullRequest.iid);
             if (reviewerList.some((username) => isSameUsername(username, botUsername))) {
+                if (revocationFailed && !repository.prApprovalEnabled) return revocationFailure();
                 return await queueTriggeredPullRequestReview(
                     gitlabProvider,
                     repository,
@@ -188,22 +193,18 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
                     authorId == null ? null : { userId: authorId },
                 );
             }
-            return new Response(JSON.stringify({ message: "Skipped: bot is not assigned as reviewer" }), {
-                status: 200,
-            });
+            return skipped("Skipped: bot is not assigned as reviewer");
         }
-        return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
+        return skipped("Skipped: automatic review is off");
     }
 
     const allowedAction = action === "open" || action === "reopen" || (action === "update" && (hasPush || becameReady));
     if (!allowedAction) {
-        return new Response(JSON.stringify({ message: `Skipped: action '${action}'` }), {
-            status: 200,
-        });
+        return skipped(`Skipped: action '${action}'`);
     }
 
     if (repository.prIgnoreDraft && isDraft && !becameReady) {
-        return new Response(JSON.stringify({ message: "Skipped: draft merge request" }), { status: 200 });
+        return skipped("Skipped: draft merge request");
     }
 
     const prInfo = `[!${pullRequest.iid}]: ${(pullRequest as { title?: string }).title ?? ""}`;
@@ -212,7 +213,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
     if (!isAllowedTargetBranch(repository.prAllowedTargetBranchList, targetBranch)) {
         const message = `Skipped: target branch '${targetBranch}' is not allowed`;
         log(`${message} - ${prInfo}`, "GitLab");
-        return new Response(JSON.stringify({ message }), { status: 200 });
+        return skipped(message);
     }
 
     const gitlabProvider = new GitLabProvider(access.baseUrl, token, project.id);
@@ -222,7 +223,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
         repository.prMinAccessLevel,
         "Skipped: missing author",
     );
-    if (accessSkip) return accessSkip;
+    if (accessSkip) return revocationFailed ? revocationFailure() : accessSkip;
 
     const isReopen = isPullRequestReopenAction(action, "gitlab");
     const pullRequestState = (pullRequest as { state?: string }).state;
@@ -233,7 +234,7 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
             pullRequestState,
         })
     ) {
-        return new Response(JSON.stringify({ message: "Skipped: pull request is closed" }), { status: 200 });
+        return skipped("Skipped: pull request is closed");
     }
 
     const activityService = new ActivityService();
@@ -250,12 +251,16 @@ const handleGitLabPullRequestWebhook: HandleGitLabPullRequestWebhook = async (
         event: isReopen ? "reopen" : "push",
     });
     if (skipMessage) {
-        return new Response(JSON.stringify({ message: skipMessage }), { status: 200 });
+        return skipped(skipMessage);
     }
 
     const changedFileCount = await gitlabProvider.fetchPullRequestChangedFileCount(prIid);
     if (changedFileCount === 0) {
-        return new Response(JSON.stringify({ message: "Skipped: no changed files" }), { status: 200 });
+        return skipped("Skipped: no changed files");
+    }
+
+    if (revocationFailed && !repository.prApprovalEnabled) {
+        return revocationFailure();
     }
 
     await activityQueue.push({

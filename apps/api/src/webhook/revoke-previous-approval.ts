@@ -7,25 +7,25 @@ export async function revokePreviousApproval(input: {
     targetIid: number;
     label: "Github" | "GitLab" | "Forgejo";
     createProvider: () => GitProvider | Promise<GitProvider>;
-}): Promise<void> {
+}): Promise<boolean> {
     try {
         const lastApproval = await new ActivityService().findLastApprovedPullRequestReview(
             input.repositoryId,
             input.targetIid,
         );
-        if (!lastApproval) return;
+        if (!lastApproval) return true;
 
         const provider = await input.createProvider();
         if (lastApproval.headSha) {
             const current = await provider.fetchPullRequestVersion(input.targetIid);
-            if (current.headSha === lastApproval.headSha) return;
+            if (current.headSha === lastApproval.headSha) return true;
         }
 
         await provider.unapprovePullRequest(input.targetIid);
         log(`Revoked previous approval for PR #${input.targetIid}`, input.label);
+        return true;
     } catch (error) {
         logError(`Failed to revoke previous approval for PR #${input.targetIid}`, error, input.label);
-        // Do not block the webhook: the review must still run. Settlement retries
-        // revocation when approval is enabled, and fails closed as previous_approval_failed.
+        return false;
     }
 }

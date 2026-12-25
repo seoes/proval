@@ -457,9 +457,9 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
             expect(unapproveSpy().mock.calls.length).toBe(0);
         });
 
-        it(`${provider}: continues review when unapprove throws`, async () => {
+        it(`${provider}: continues review when unapprove throws and approval is enabled`, async () => {
             unapproveSpy().mockRejectedValue(new Error("unapprove failed"));
-            await insertRepository(provider, { prReviewOnPush: "on_every_push" });
+            await insertRepository(provider, { prReviewOnPush: "on_every_push", prApprovalEnabled: true });
             await insertActivity();
 
             const response = await postPush(provider);
@@ -469,9 +469,20 @@ if (process.env.PROVAL_PUSH_APPROVAL_REVOCATION_TEST_CHILD !== "1") {
             expect(queuePushSpy.mock.calls.length).toBe(1);
         });
 
-        it(`${provider}: continues review when current head lookup throws`, async () => {
+        it(`${provider}: fails webhook when unapprove throws and approval is disabled`, async () => {
+            unapproveSpy().mockRejectedValue(new Error("unapprove failed"));
+            await insertRepository(provider, { prReviewOnPush: "on_every_push", prApprovalEnabled: false });
+            await insertActivity();
+
+            const response = await postPush(provider);
+
+            expect(response.status).toBe(500);
+            expect(queuePushSpy.mock.calls.length).toBe(0);
+        });
+
+        it(`${provider}: continues review when current head lookup throws and approval is enabled`, async () => {
             versionSpy().mockRejectedValueOnce(new Error("version lookup failed"));
-            await insertRepository(provider, { prReviewOnPush: "on_every_push" });
+            await insertRepository(provider, { prReviewOnPush: "on_every_push", prApprovalEnabled: true });
             await insertActivity();
 
             const response = await postPush(provider);

@@ -103,8 +103,8 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                       reviewedHeadSha: headSha,
                       isPlanCompleted: true,
                       reviewHandoffList: [],
-                      priorFindingList: [],
-                      priorFindingCheckList: [],
+                      priorFindingList: null,
+                      priorFindingCheckList: null,
                       approvalRequest: null,
                   }
                 : null;
