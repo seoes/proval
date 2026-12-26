@@ -48,6 +48,7 @@
         prReviewOnClose: PrReviewOnClose;
         prIgnoreDraft: boolean;
         prTriageEnabled: boolean;
+        prArtifactEnabled: boolean;
         prAllowedTargetBranchList: string[];
         userPrompt: string | null;
         prReplyEnabled: boolean;
@@ -196,6 +197,7 @@
     let prReviewOnClose = $state<PrReviewOnClose>(config.prReviewOnClose);
     let prIgnoreDraft = $state<boolean>(config.prIgnoreDraft);
     let prTriageEnabled = $state<boolean>(config.prTriageEnabled);
+    let prArtifactEnabled = $state<boolean>(config.prArtifactEnabled);
     let allowedTargetBranchText = $state(config.prAllowedTargetBranchList.join(", "));
     let userPrompt = $state<string>(config.userPrompt ?? "");
     let prReplyEnabled = $state<boolean>(config.prReplyEnabled);
@@ -218,6 +220,14 @@
     let webhookSecretModalOpen = $state(false);
     let modelListModalOpen = $state(false);
     let modelNameDraft = $state("");
+
+    $effect(() => {
+        console.log(prReviewOnPush);
+        console.log(prReviewOnPush === "off");
+        console.log(!prReviewOnTrigger);
+        console.log(provider.type === "github" || !prReviewOnReviewer);
+        console.log(reviewOff);
+    });
 
     async function loadModelList() {
         const id = selectedModelProviderId;
@@ -409,6 +419,7 @@
             prReviewOnClose,
             prIgnoreDraft,
             prTriageEnabled,
+            prArtifactEnabled,
             prAllowedTargetBranchList: allowedTargetBranchText
                 .split(",")
                 .map((branch) => branch.trim())
@@ -814,6 +825,16 @@
                             <Description class="mb-0 ml-1">For docs, tests, or small changes</Description>
                         </div>
                         <ToggleSwitch bind:checked={prTriageEnabled} />
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <FieldTitle class="ml-1">Visual overview (experimental)</FieldTitle>
+                            <Description class="mb-0 ml-1">
+                                Also build two pages that explain the change, one after planning and one after review,
+                                so you can compare them. Uses extra tokens and skips follow up pushes
+                            </Description>
+                        </div>
+                        <ToggleSwitch bind:checked={prArtifactEnabled} />
                     </div>
                     <FormField
                         label="Allowed target branches"

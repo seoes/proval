@@ -1,9 +1,10 @@
 import type { PullRequestReview, ReviewMeasureEvent } from "../index.js";
-import type { AgentLoopEvent } from "../../llm/loop.js";
+import type { ActivityTokenUsage, AgentLoopEvent } from "../../llm/loop.js";
 import { postDevDebugPullRequestComment } from "../../shared/util/debug.js";
 import { generatePullRequestPrompt } from "../prompt/context.js";
 import { buildAgentInstructionPrompt } from "../prompt/agents-md.js";
 import { runReviewPlanAgent } from "./plan.service.js";
+import { runReviewArtifactAgent } from "./artifact.service.js";
 import { runReviewSubAgent } from "./sub.service.js";
 import type { ReviewHandoff } from "./handoff.schema.js";
 import { runReviewWritingAgent, truncatePriorSummary } from "./writing.service.js";
@@ -48,6 +49,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         previousHeadSha = null,
         previousStartSha = null,
         triageEnabled = false,
+        artifactEnabled = false,
         reviewUnitCap = null,
         onEvent,
     } = params;
@@ -55,6 +57,8 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
     const emitLoop = (agent: string) => (event: AgentLoopEvent) => emit({ type: "agent", agent, event });
     const label = `[PR #${prIid}] Setup`;
     const activityService = new ActivityService();
+    const artifactAbort = new AbortController();
+    const artifactPromiseList: Promise<ActivityTokenUsage>[] = [];
     emit({ type: "phase-start", phase: "setup" });
     try {
         logAgent(activityId, "fetching pull request version", label);
@@ -188,6 +192,24 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         });
         const plannerSummaryPrompt = plannerSummary ? `# Planner summary\n\n${plannerSummary}` : null;
         const subPrompt = [pullRequestPrompt, plannerSummaryPrompt].filter(Boolean).join("\n\n");
+        if (artifactEnabled && !previousHeadSha) {
+            const artifactPromise = runReviewArtifactAgent(
+                "plan",
+                workspace,
+                llmSender,
+                subPrompt,
+                prIid,
+                planResult.reviewUnitList,
+                language,
+                activityId,
+                agentInstructionPrompt,
+                artifactAbort.signal,
+                emitLoop("artifact-plan"),
+            );
+            // It can reject on cancel long before it is awaited below.
+            artifactPromise.catch(() => {});
+            artifactPromiseList.push(artifactPromise);
+        }
         emit({ type: "phase-start", phase: "sub" });
         const total = planResult.reviewUnitList.length;
         const reviewHandoffList: ReviewHandoff[] = [];
@@ -237,11 +259,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         }
 
         const sortedHandoffList = [...reviewHandoffList].sort((a, b) => a.unitId - b.unitId);
-        const writingContextPrompt = [
-            pullRequestPrompt,
-            pushScopePrompt,
-            threadContext,
-            plannerSummaryPrompt,
+        const unitSummaryPrompt =
             sortedHandoffList.length > 0
                 ? [
                       "# Unit summaries",
@@ -250,10 +268,34 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                               `## ${handoff.unitName}\n\nFiles: ${handoff.files.join(", ")}\n\n${handoff.summary}`,
                       ),
                   ].join("\n\n")
-                : null,
+                : null;
+        const writingContextPrompt = [
+            pullRequestPrompt,
+            pushScopePrompt,
+            threadContext,
+            plannerSummaryPrompt,
+            unitSummaryPrompt,
         ]
             .filter(Boolean)
             .join("\n\n");
+
+        if (artifactEnabled && !previousHeadSha) {
+            const artifactPromise = runReviewArtifactAgent(
+                "sub",
+                workspace,
+                llmSender,
+                [subPrompt, unitSummaryPrompt].filter(Boolean).join("\n\n"),
+                prIid,
+                planResult.reviewUnitList,
+                language,
+                activityId,
+                agentInstructionPrompt,
+                artifactAbort.signal,
+                emitLoop("artifact-sub"),
+            );
+            artifactPromise.catch(() => {});
+            artifactPromiseList.push(artifactPromise);
+        }
 
         const writingResult = await runReviewWritingAgent(
             provider,
@@ -280,19 +322,23 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         emit({ type: "phase-end", phase: "writing" });
         emit({ type: "phase-start", phase: "finalize" });
 
+        const artifactUsageList = await Promise.all(artifactPromiseList);
         const usage = {
             inputToken:
                 planResult.inputToken +
                 subAgentResultList.reduce((acc, curr) => acc + curr.inputToken, 0) +
-                writingResult.inputToken,
+                writingResult.inputToken +
+                artifactUsageList.reduce((acc, curr) => acc + curr.inputToken, 0),
             outputToken:
                 planResult.outputToken +
                 subAgentResultList.reduce((acc, curr) => acc + curr.outputToken, 0) +
-                writingResult.outputToken,
+                writingResult.outputToken +
+                artifactUsageList.reduce((acc, curr) => acc + curr.outputToken, 0),
             cachedInputToken:
                 planResult.cachedInputToken +
                 subAgentResultList.reduce((acc, curr) => acc + curr.cachedInputToken, 0) +
-                writingResult.cachedInputToken,
+                writingResult.cachedInputToken +
+                artifactUsageList.reduce((acc, curr) => acc + curr.cachedInputToken, 0),
         };
 
         await postDevDebugPullRequestComment(provider, prIid, activityId, {
@@ -323,6 +369,9 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             })),
         };
     } finally {
+        // Artifact agents read the workspace, so they have to stop first. Their error must not replace the review error.
+        artifactAbort.abort();
+        await Promise.allSettled(artifactPromiseList);
         await workspace.clean();
     }
 };

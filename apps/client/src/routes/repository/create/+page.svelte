@@ -187,6 +187,7 @@
                     prReviewOnClose: "continue",
                     prIgnoreDraft: true,
                     prTriageEnabled: false,
+                    prArtifactEnabled: false,
                     prAllowedTargetBranchList: [],
                     userPrompt: null,
                     prReplyEnabled: true,

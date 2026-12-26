@@ -16,13 +16,16 @@
         ActivityLogResponse,
         ActivityResponse,
         ActivityStatusResponse,
+        ArtifactResponse,
     } from "@proval/types";
     import type { PageProps } from "./$types";
     import { readReviewListBackHref } from "../filterQuery.js";
     import { untrack } from "svelte";
-    import { SvelteSet } from "svelte/reactivity";
+    import { MediaQuery, SvelteSet } from "svelte/reactivity";
     import { CaretRightIcon, WrenchIcon } from "phosphor-svelte";
     import { CODE_HIGHLIGHT_CLASS, messageHtml, serializeActivityLogList } from "./activity-log.js";
+    import { buildArtifactDocument } from "./artifact-document.js";
+    import { theme } from "$lib/store/theme.js";
     import { toolIconRecord, transformToolName } from "$lib/utils/tool.js";
 
     const POLL_MS = 1000;
@@ -264,6 +267,30 @@
         });
     });
 
+    const systemDark = new MediaQuery("(prefers-color-scheme: dark)");
+    const isDark = $derived($theme === "dark" || ($theme === "system" && systemDark.current));
+    let artifactList = $state<ArtifactResponse[]>([]);
+    let selectedArtifactId = $state<number | null>(null);
+    const shownArtifact = $derived(
+        artifactList.find((artifact) => artifact.id === selectedArtifactId) ?? artifactList[0],
+    );
+    const submittedArtifactCount = $derived(
+        log?.entryList.filter((entry) => entry.type === "tool-result" && entry.toolName === "submit_artifact").length ??
+            0,
+    );
+    $effect(() => {
+        const id = data.review.id;
+        if (submittedArtifactCount === 0) {
+            artifactList = [];
+            return;
+        }
+        void fetchApi(`/activity/${id}/artifact`).then(async (response) => {
+            if (!response.ok) return;
+            const next = (await response.json()) as ArtifactResponse[];
+            if (id === data.review.id) artifactList = next;
+        });
+    });
+
     $effect(() => {
         if (!isQueuedOrStarted) {
             return;
@@ -435,6 +462,35 @@
             </div>
         </div>
     </Card>
+
+    {#if shownArtifact}
+        <div class="mt-4">
+            <Card>
+                <h2 class="mb-2 text-sm font-medium text-foreground">Overview</h2>
+                <div class="mb-3 flex gap-1.5">
+                    {#each artifactList as artifact (artifact.id)}
+                        <button
+                            type="button"
+                            class="shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium {artifact.id ===
+                            shownArtifact.id
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-border text-secondary-foreground'}"
+                            aria-pressed={artifact.id === shownArtifact.id}
+                            onclick={() => (selectedArtifactId = artifact.id)}>
+                            {artifact.name === "plan" ? "After planning" : "After review"}
+                        </button>
+                    {/each}
+                </div>
+                <!-- The body is written by a model from pull request content, so the empty sandbox must stay -->
+                <iframe
+                    title="Overview"
+                    sandbox=""
+                    srcdoc={buildArtifactDocument(shownArtifact.body, isDark)}
+                    class="h-[70vh] w-full rounded-md border border-border">
+                </iframe>
+            </Card>
+        </div>
+    {/if}
 
     <div class="mt-4">
         <Card>

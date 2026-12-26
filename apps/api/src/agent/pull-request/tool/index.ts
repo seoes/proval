@@ -16,6 +16,7 @@ export { approvePullRequestTool } from "./approve-pull-request.js";
 export { unapprovePullRequestTool } from "./unapprove-pull-request.js";
 export { appendReviewUnitTool } from "./append-review-unit.js";
 export { skipFileTool } from "./skip-file.js";
+export { submitArtifactTool } from "./submit-artifact.js";
 export { submitSummaryTool } from "./submit-summary.js";
 export { submitReviewHandoffTool } from "./submit-review-handoff.js";
 export { getReviewFindingTool } from "./get-review-finding.js";

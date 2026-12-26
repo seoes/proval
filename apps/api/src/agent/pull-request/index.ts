@@ -27,6 +27,8 @@ type PullRequestReviewParams = {
     previousStartSha?: string | null;
     /** Whether triage may change the review depth or skip it. It always runs and logs either way. */
     triageEnabled?: boolean;
+    /** Whether to also build the HTML pages that explain the change, one after planning and one after the sub agents. Only a review of the whole pull request does. */
+    artifactEnabled?: boolean;
     /** Model provider cap on review units. Null leaves it to the planner. */
     reviewUnitCap?: number | null;
     /** Optional diagnostic event sink. Production calls omit it and keep their behavior. */

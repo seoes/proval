@@ -423,4 +423,12 @@ describe("model call retries", () => {
         ).rejects.toThrow("slow down");
         expect(s.calls()).toBe(3);
     });
+
+    it("makes no model call once its signal is aborted", async () => {
+        const s = sender([]);
+        await expect(
+            runAgentLoop(s.sender, "system", "prompt", "test", { activityId: 9005, signal: AbortSignal.abort() }),
+        ).rejects.toThrow("Job canceled");
+        expect(s.calls()).toBe(0);
+    });
 });

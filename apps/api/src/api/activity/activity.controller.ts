@@ -222,3 +222,12 @@ export const findActivityLogById: Handler = async (c) => {
         return c.json({ error: "Failed to load activity logs" }, 500);
     }
 };
+
+export const findActivityArtifactList: Handler = async (c) => {
+    const activityService = new ActivityService();
+    try {
+        return c.json(await activityService.findArtifactList(Number(c.req.param("id"))), 200);
+    } catch {
+        return c.json({ error: "Failed to load activity artifacts" }, 500);
+    }
+};

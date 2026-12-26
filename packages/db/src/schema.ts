@@ -204,6 +204,7 @@ export const repositoryTable = sqliteTable(
         prIgnoreDraft: integer({ mode: "boolean" }).notNull().default(true),
         // Triage always runs and logs its outcome. Only when this is on does it change the review depth or skip it.
         prTriageEnabled: integer({ mode: "boolean" }).notNull().default(false),
+        prArtifactEnabled: integer({ mode: "boolean" }).notNull().default(false),
         prAllowedTargetBranchList: text({ mode: "json" }).$type<string[]>().notNull().default([]),
         userPrompt: text(),
 
@@ -296,6 +297,22 @@ export const activityTable = sqliteTable(
     ],
 );
 export type Activity = typeof activityTable.$inferSelect;
+
+export const artifactTable = sqliteTable(
+    "artifact",
+    {
+        id: integer().primaryKey({ autoIncrement: true }),
+        activityId: integer()
+            .references(() => activityTable.id, { onDelete: "cascade" })
+            .notNull(),
+        name: text().notNull(),
+        // Inner body HTML only. The dashboard adds the document frame and style when it renders.
+        body: text().notNull(),
+        ...timeStamp,
+    },
+    (table) => [unique().on(table.activityId, table.name)],
+);
+export type Artifact = typeof artifactTable.$inferSelect;
 
 export const commentTable = sqliteTable(
     "comment",

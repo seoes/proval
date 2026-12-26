@@ -225,6 +225,7 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                     const { runPullRequestReview } = await import("../agent/pull-request/review/index.js");
                     const canceledSpy = spyOn(ActivityService.prototype, "isCanceledOrFailed").mockResolvedValue(false);
                     const commentSpy = spyOn(CommentService.prototype, "create").mockResolvedValue(undefined);
+                    const artifactSpy = spyOn(ActivityService.prototype, "saveArtifact").mockResolvedValue(undefined);
                     const loadSpy = spyOn(workspace, "loadAgentInstructionList");
                     try {
                         for (const mode of ["initial", "push", "manual"]) {
@@ -269,7 +270,33 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                         ? "plan"
                                         : toolList.some((tool) => tool.name === "submit_review_handoff")
                                           ? "sub"
-                                          : "writing";
+                                          : toolList.some((tool) => tool.name === "submit_artifact")
+                                            ? "artifact"
+                                            : "writing";
+                                    if (stage === "artifact") {
+                                        expect(messageList[1].content).toContain("# Review units");
+                                        if (!messageList[1].content?.includes("# Unit summaries")) {
+                                            stageSet.add("artifact plan");
+                                            throw new Error("artifact model failed");
+                                        }
+                                        stageSet.add("artifact sub");
+                                        return {
+                                            message: {
+                                                role: "assistant",
+                                                content: null,
+                                                toolCalls: [
+                                                    {
+                                                        id: "artifact",
+                                                        name: "submit_artifact",
+                                                        arguments: JSON.stringify({ body: "<p>Sample</p>" }),
+                                                    },
+                                                ],
+                                            },
+                                            finishReason: "tool_calls",
+                                            requestId: null,
+                                            usage: { inputToken: 1, cachedInputToken: 0, outputToken: 1 },
+                                        };
+                                    }
                                     if (stage === "plan") {
                                         expect(toolList.some((tool) => tool.name === "get_push_file_diff")).toBe(
                                             mode === "push",
@@ -358,12 +385,21 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                 isFollowUpReview: mode !== "initial",
                                 previousHeadSha: mode === "push" ? previousSha : null,
                                 triageEnabled: mode === "manual",
+                                artifactEnabled: mode !== "manual",
                             });
-                            expect([...stageSet]).toEqual(["plan", "sub", "writing"]);
+                            // A failed artifact leaves the review intact, and a push review never starts one.
+                            expect([...stageSet].sort()).toEqual(
+                                mode === "initial"
+                                    ? ["artifact plan", "artifact sub", "plan", "sub", "writing"]
+                                    : ["plan", "sub", "writing"],
+                            );
                         }
+                        // Only the initial review submits, and the failed plan artifact saves nothing.
+                        expect(artifactSpy.mock.calls).toEqual([[0, "sub", "<p>Sample</p>"]]);
                     } finally {
                         canceledSpy.mockRestore();
                         commentSpy.mockRestore();
+                        artifactSpy.mockRestore();
                         loadSpy.mockRestore();
                     }
                 });
