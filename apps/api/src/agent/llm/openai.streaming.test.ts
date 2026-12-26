@@ -165,9 +165,8 @@ describe("createOpenAiSender streaming", () => {
         expect(result.finishReason).toBe("stop");
     });
 
-    test("ignores reasoning deltas and reports zero usage when the provider omits it", async () => {
+    test("reports zero usage when the provider omits it", async () => {
         const { fetchStub } = captureFetch([
-            chunkFrame({ delta: { reasoning_content: "let me think about the diff" } }),
             chunkFrame({ delta: { content: "answer" } }),
             chunkFrame({ delta: {}, finishReason: "stop" }),
             "data: [DONE]\n\n",
@@ -183,6 +182,68 @@ describe("createOpenAiSender streaming", () => {
         const result = await sender.send([{ role: "user", content: "hi" }], []);
         expect(result.message.content).toBe("answer");
         expect(result.usage).toEqual({ inputToken: 0, outputToken: 0, cachedInputToken: 0 });
+    });
+
+    test.each([
+        ["reasoning_content", { reasoning_content: "let me " }, { reasoning_content: "think" }],
+        ["reasoning", { reasoning: "let me " }, { reasoning: "think" }],
+        [
+            "reasoning_content",
+            { reasoning_content: "let me ", reasoning: "let me " },
+            { reasoning_content: "think", reasoning: "think" },
+        ],
+    ])("sends reasoning back as %s", async (field, first, second) => {
+        const toolCall = { index: 0, id: "call_1", type: "function", function: { name: tool.name, arguments: "{}" } };
+        const { requests, fetchStub } = captureFetch([
+            chunkFrame({ delta: first }),
+            chunkFrame({ delta: second }),
+            chunkFrame({ delta: { tool_calls: [toolCall] }, finishReason: "tool_calls" }),
+            "data: [DONE]\n\n",
+        ]);
+        const sender = createOpenAiSender({
+            apiKey: "test-key",
+            baseURL: "https://gateway.example/v1",
+            model: "m",
+            timeoutSecond: 60,
+            fetch: fetchStub,
+        });
+
+        const { message } = await sender.send([{ role: "user", content: "hi" }], [tool]);
+        expect(message.content).toBeNull();
+        await sender.send(
+            [{ role: "user", content: "hi" }, message, { role: "tool", toolCallId: "call_1", content: "ok" }],
+            [tool],
+        );
+
+        const { index: _, ...sentToolCall } = toolCall;
+        expect((requests[1]?.messages as unknown[])[1]).toEqual({
+            role: "assistant",
+            content: null,
+            [field]: "let me think",
+            tool_calls: [sentToolCall],
+        });
+    });
+
+    test.each([
+        ["deepseek-v4.1-flash", "max", { reasoning_content: "" }],
+        ["deepseek-v4.1-flash", "none", {}],
+        ["m", "max", {}],
+    ])("fills missing reasoning only for DeepSeek thinking mode (%s, %s)", async (model, reasoningEffort, expected) => {
+        const { requests, fetchStub } = captureFetch([
+            chunkFrame({ delta: { content: "ok" }, finishReason: "stop" }),
+            "data: [DONE]\n\n",
+        ]);
+        const sender = createOpenAiSender({
+            apiKey: "test-key",
+            baseURL: "https://gateway.example/v1",
+            model,
+            reasoningEffort,
+            timeoutSecond: 60,
+            fetch: fetchStub,
+        });
+
+        await sender.send([{ role: "assistant", content: "earlier answer" }], [tool]);
+        expect(requests[0]?.messages).toEqual([{ role: "assistant", content: "earlier answer", ...expected }]);
     });
 
     test("fails when the provider reports the error inside the stream", async () => {

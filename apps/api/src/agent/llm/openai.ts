@@ -19,6 +19,10 @@ export function createOpenAiRequest(config: SenderSDKConfig): SenderRequest {
         fetch: config.fetch,
     });
 
+    // DeepSeek rejects thinking mode history that lacks reasoning_content, so a turn without reasoning sends "".
+    const requiresReasoningContent =
+        config.model.toLowerCase().includes("deepseek") && config.reasoningEffort !== "none";
+
     return async (messages, tools, { signal, touch }) => {
         const openAiTools: OpenAI.Chat.ChatCompletionTool[] = tools.map((t) => ({
             type: "function",
@@ -33,7 +37,7 @@ export function createOpenAiRequest(config: SenderSDKConfig): SenderRequest {
             const stream = await client.chat.completions.create(
                 {
                     model: config.model,
-                    messages: messages.map(convertToOpenAiMessage),
+                    messages: messages.map((message) => convertToOpenAiMessage(message, requiresReasoningContent)),
                     ...(config.maxOutputToken !== undefined ? { max_tokens: config.maxOutputToken } : {}),
                     ...(openAiTools.length > 0 ? { tools: openAiTools, tool_choice: "auto" as const } : {}),
                     ...(config.reasoningEffort
@@ -57,6 +61,7 @@ export function createOpenAiRequest(config: SenderSDKConfig): SenderRequest {
                     role: "assistant",
                     content: accumulated.content,
                     toolCalls: accumulated.toolCalls,
+                    reasoning: accumulated.reasoning,
                 },
                 finishReason: accumulated.finishReason,
                 requestId: accumulated.id,
@@ -81,6 +86,7 @@ export function createOpenAiRequest(config: SenderSDKConfig): SenderRequest {
 type AccumulatedChatCompletion = {
     id: string | null;
     content: string | null;
+    reasoning: Message["reasoning"];
     toolCalls: { id: string; name: string; arguments: string }[] | undefined;
     finishReason: OpenAI.Chat.ChatCompletion.Choice["finish_reason"] | null;
     promptTokens: number;
@@ -94,6 +100,7 @@ export async function accumulateChatCompletionStream(
 ): Promise<AccumulatedChatCompletion> {
     let id: string | null = null;
     let content = "";
+    let reasoning: Message["reasoning"];
     let finishReason: OpenAI.Chat.ChatCompletion.Choice["finish_reason"] | null = null;
     let promptTokens = 0;
     let completionTokens = 0;
@@ -118,6 +125,16 @@ export async function accumulateChatCompletionStream(
         if (!delta) continue;
         if (delta.content) content += delta.content;
 
+        // The SDK types omit these fields. Some gateways send both with the same text, so keep only one.
+        const reasoningDelta = delta as { reasoning_content?: string | null; reasoning?: string | null };
+        const reasoningField =
+            reasoning?.field ?? (reasoningDelta.reasoning_content ? "reasoning_content" : "reasoning");
+        const reasoningText = reasoningDelta[reasoningField];
+        if (reasoningText) {
+            reasoning ??= { field: reasoningField, text: "" };
+            reasoning.text += reasoningText;
+        }
+
         for (const toolCall of delta.tool_calls ?? []) {
             const index = toolCall.index ?? 0;
             let current = latestToolCallByIndex.get(index);
@@ -136,6 +153,7 @@ export async function accumulateChatCompletionStream(
     return {
         id,
         content: content.length > 0 ? content : null,
+        reasoning,
         toolCalls:
             toolCalls.length > 0
                 ? toolCalls.sort((a, b) => a.index - b.index).map(({ index: _, ...toolCall }) => toolCall)
@@ -147,17 +165,23 @@ export async function accumulateChatCompletionStream(
     };
 }
 
-function convertToOpenAiMessage(m: Message): OpenAI.Chat.ChatCompletionMessageParam {
+function convertToOpenAiMessage(m: Message, requiresReasoningContent: boolean): OpenAI.Chat.ChatCompletionMessageParam {
     switch (m.role) {
         case "system":
             return { role: "system", content: m.content ?? "" };
         case "user":
             return { role: "user", content: m.content ?? "" };
-        case "assistant":
+        case "assistant": {
+            const reasoning = m.reasoning
+                ? { [m.reasoning.field]: m.reasoning.text }
+                : requiresReasoningContent
+                  ? { reasoning_content: "" }
+                  : {};
             if (m.toolCalls && m.toolCalls.length > 0) {
                 return {
                     role: "assistant",
                     content: m.content ?? null,
+                    ...reasoning,
                     tool_calls: m.toolCalls.map((tc) => ({
                         id: tc.id,
                         type: "function",
@@ -165,7 +189,8 @@ function convertToOpenAiMessage(m: Message): OpenAI.Chat.ChatCompletionMessagePa
                     })),
                 };
             }
-            return { role: "assistant", content: m.content ?? null };
+            return { role: "assistant", content: m.content ?? null, ...reasoning };
+        }
         case "tool":
             return {
                 role: "tool",

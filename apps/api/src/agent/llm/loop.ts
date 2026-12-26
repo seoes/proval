@@ -32,6 +32,8 @@ export interface Message {
     toolCalls?: ToolCall[];
     toolCallId?: string;
     responseOutputList?: unknown[];
+    /** Chat Completions reasoning, sent back under the field name the provider used. */
+    reasoning?: { field: "reasoning_content" | "reasoning"; text: string };
 }
 
 export type ActivityTokenUsage = {
