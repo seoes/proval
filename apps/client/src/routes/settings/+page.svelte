@@ -186,13 +186,8 @@
             {/if}
         </Card>
 
-        <Card shadow title="Custom prompt">
+        <Card shadow title="Custom instruction">
             <div class="space-y-3">
-                <Description>
-                    Applied to pull request reviews and to replies on pull requests and issues. Not applied to the
-                    initial comment on new issues. Added before repository instructions, which take precedence when they
-                    conflict.
-                </Description>
                 <div>
                     <textarea
                         aria-label="Instance custom prompt"
@@ -203,7 +198,13 @@
                         rows={4}
                         class="w-full resize-y rounded-lg bg-input-background px-4 py-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50">
                     </textarea>
-                    <div class="mt-1 flex items-center justify-between gap-2">
+                    <Description>
+                        Applied to pull request reviews and to replies on pull requests and issues. Not applied to the
+                        initial comment on new issues.
+                    </Description>
+                </div>
+                <div class="mt-2 flex items-center justify-end gap-4">
+                    <div>
                         <p class="text-xs text-muted-foreground">
                             {#if !canEditUserPrompt}
                                 Only admins can change this.
@@ -213,8 +214,6 @@
                             {userPromptLength}/{USER_PROMPT_MAX_LENGTH}
                         </p>
                     </div>
-                </div>
-                <div class="flex justify-end">
                     <Button
                         primary
                         disabled={!canEditUserPrompt || !isUserPromptDirty || isSavingUserPrompt}
@@ -222,6 +221,8 @@
                         {isSavingUserPrompt ? "Saving…" : "Save"}
                     </Button>
                 </div>
+                <!-- <div class="flex justify-end"> -->
+                <!-- </div> -->
             </div>
         </Card>
 
