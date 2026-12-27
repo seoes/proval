@@ -26,7 +26,7 @@ import { GitLabProvider } from "../../git-provider/gitlab.js";
 import type { GitProvider } from "../../git-provider/types.js";
 import { logError } from "../../util/log.js";
 import { decrypt, encrypt } from "../../util/encrypt.js";
-import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
+import { normalizeUserPrompt } from "../../util/user-prompt.js";
 import type { ReasoningEffort, RepositoryCreateInput, RepositoryResponse, RepositoryUpdateInput } from "@proval/types";
 
 const accessService = new GitLabAccessService();
@@ -82,7 +82,7 @@ export class RepositoryService {
 
     public async create(data: RepositoryCreateInput): Promise<RepositoryResponse> {
         if (Object.hasOwn(data, "userPrompt")) {
-            data.userPrompt = this.normalizeUserPrompt(data.userPrompt);
+            data.userPrompt = normalizeUserPrompt(data.userPrompt);
         }
 
         if (Object.hasOwn(data, "reasoningEffort")) {
@@ -163,7 +163,7 @@ export class RepositoryService {
         }
         const cleanData = this.removeUndefined(data);
         if (Object.hasOwn(cleanData, "userPrompt")) {
-            cleanData.userPrompt = this.normalizeUserPrompt(cleanData.userPrompt);
+            cleanData.userPrompt = normalizeUserPrompt(cleanData.userPrompt);
         }
         if (Object.hasOwn(cleanData, "reasoningEffort")) {
             cleanData.reasoningEffort = this.normalizeReasoningEffort(cleanData.reasoningEffort);
@@ -485,23 +485,6 @@ export class RepositoryService {
         const trimmed = reasoningEffort.trim();
         if (!trimmed) {
             return null;
-        }
-        return trimmed;
-    }
-
-    private normalizeUserPrompt(userPrompt: unknown): string | null {
-        if (userPrompt == null) {
-            return null;
-        }
-        if (typeof userPrompt !== "string") {
-            throw new Error("Custom instructions must be a string");
-        }
-        const trimmed = userPrompt.trim();
-        if (!trimmed) {
-            return null;
-        }
-        if (trimmed.length > USER_PROMPT_MAX_LENGTH) {
-            throw new Error(`Custom instructions must be at most ${USER_PROMPT_MAX_LENGTH} characters`);
         }
         return trimmed;
     }
