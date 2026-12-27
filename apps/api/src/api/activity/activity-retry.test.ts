@@ -310,9 +310,7 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
             });
             await service.retry(failedId);
             await waitForRetriedActivity(failedId);
-            expect(runIssueReplyMock).toHaveBeenLastCalledWith(
-                expect.objectContaining({ userPrompt: combinedPrompt }),
-            );
+            expect(runIssueReplyMock).toHaveBeenLastCalledWith(expect.objectContaining({ userPrompt: combinedPrompt }));
         });
 
         it("passes only the side that has instructions", async () => {
@@ -344,9 +342,7 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
             let failedId = await insertFailedActivity({ type: "pr_review", targetIid: 36 });
             await service.retry(failedId);
             await waitForRetriedActivity(failedId);
-            expect(runPullRequestReviewMock).toHaveBeenLastCalledWith(
-                expect.objectContaining({ userPrompt: null }),
-            );
+            expect(runPullRequestReviewMock).toHaveBeenLastCalledWith(expect.objectContaining({ userPrompt: null }));
 
             failedId = await insertFailedActivity({
                 type: "pr_reply",
@@ -355,9 +351,7 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
             });
             await service.retry(failedId);
             await waitForRetriedActivity(failedId);
-            expect(runPullRequestReplyMock).toHaveBeenLastCalledWith(
-                expect.objectContaining({ userPrompt: null }),
-            );
+            expect(runPullRequestReplyMock).toHaveBeenLastCalledWith(expect.objectContaining({ userPrompt: null }));
 
             failedId = await insertFailedActivity({
                 type: "issue_reply",
