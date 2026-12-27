@@ -657,7 +657,9 @@
                 {/snippet}
             </FormField>
         {/if}
-        <FormField label="Custom prompt" description="Applied to all agent activity for this repository.">
+        <FormField
+            label="Custom prompt"
+            description="Applied to all agent activity for this repository. The instance custom prompt from Settings is prepended before this repository prompt.">
             {#snippet children({ id })}
                 <textarea
                     {id}
