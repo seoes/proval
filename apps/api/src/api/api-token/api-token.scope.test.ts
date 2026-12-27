@@ -18,6 +18,11 @@ describe("findRequiredScope", () => {
         expect(findRequiredScope("PUT", "/settings")).toBe("settings:write");
     });
 
+    test("maps the user prompt route as a settings write without a read rule", () => {
+        expect(findRequiredScope("PUT", "/settings/user-prompt")).toBe("settings:write");
+        expect(findRequiredScope("GET", "/settings/user-prompt")).toBeNull();
+    });
+
     test("covers every access route, so a scoped token is not denied one by omission", () => {
         // Each of these is registered in access/access.routes.ts. A missing rule here
         // does not fail open, it fails closed with a 403 that looks like a

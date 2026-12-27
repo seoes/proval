@@ -55,6 +55,7 @@ const scopeRuleList: ScopeRule[] = [
 
     { method: "GET", pattern: /^\/settings$/, scope: "settings:read" },
     { method: "PUT", pattern: /^\/settings$/, scope: "settings:write" },
+    { method: "PUT", pattern: /^\/settings\/user-prompt$/, scope: "settings:write" },
 ];
 
 /**

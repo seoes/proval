@@ -180,6 +180,11 @@ export type InstanceSettingResponse = {
     isRegistrationEnabled: boolean;
     isRerunInterruptedActivity: boolean;
     isWaitForRunningActivityOnShutdown: boolean;
+    userPrompt: string | null;
+};
+
+export type InstanceUserPromptUpdateInput = {
+    userPrompt: string | null;
 };
 
 export type InstanceSettingUpdateInput = {

@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { AuthCredentialInput, InstanceSettingUpdateInput } from "@proval/types";
+import type { AuthCredentialInput, InstanceSettingUpdateInput, InstanceUserPromptUpdateInput } from "@proval/types";
 import { authService, SESSION_COOKIE_NAME } from "./auth.service.js";
 import type { AuthVariables } from "./auth.middleware.js";
 
@@ -125,6 +125,30 @@ export const removeUser = async (c: Context<{ Variables: AuthVariables }>) => {
         }
         if (msg === "Cannot delete the signed-in user" || msg === "Cannot delete the last admin") {
             return c.json({ error: msg }, 409);
+        }
+        throw e;
+    }
+};
+
+export const putUserPrompt = async (c: Context<{ Variables: AuthVariables }>) => {
+    const setting = await authService.getOrCreateInstanceSetting();
+    if (setting.authEnabled) {
+        const user = c.get("user");
+        if (!user) {
+            return c.json({ error: "Unauthorized" }, 401);
+        }
+        if (user.role !== "admin") {
+            return c.json({ error: "Admin access required" }, 403);
+        }
+    }
+    const body = await c.req.json<InstanceUserPromptUpdateInput>().catch(() => null);
+    try {
+        const updated = await authService.updateUserPrompt(body);
+        return c.json(updated, 200);
+    } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.startsWith("Custom instructions")) {
+            return c.json({ error: msg }, 400);
         }
         throw e;
     }
