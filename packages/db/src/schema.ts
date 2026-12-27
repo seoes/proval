@@ -18,6 +18,7 @@ export const instanceSettingTable = sqliteTable("instance_setting", {
     registrationEnabled: integer({ mode: "boolean" }).notNull().default(false),
     rerunInterruptedActivity: integer({ mode: "boolean" }).notNull().default(false),
     waitForRunningActivityOnShutdown: integer({ mode: "boolean" }).notNull().default(false),
+    userPrompt: text(),
     ...timeStamp,
 });
 

@@ -4,8 +4,10 @@ import type {
     AuthMeResponse,
     InstanceSettingResponse,
     InstanceSettingUpdateInput,
+    InstanceUserPromptUpdateInput,
     UserResponse,
 } from "@proval/types";
+import { normalizeUserPrompt } from "../../util/user-prompt.js";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const SESSION_COOKIE_NAME = "proval_session";
@@ -76,6 +78,7 @@ export class AuthService {
             isRegistrationEnabled: setting.registrationEnabled,
             isRerunInterruptedActivity: setting.rerunInterruptedActivity,
             isWaitForRunningActivityOnShutdown: setting.waitForRunningActivityOnShutdown,
+            userPrompt: setting.userPrompt,
         };
     }
 
@@ -343,6 +346,22 @@ export class AuthService {
                 rerunInterruptedActivity: nextRerunInterrupted,
                 waitForRunningActivityOnShutdown: nextWaitOnShutdown,
             })
+            .where(eq(instanceSettingTable.id, 1))
+            .returning();
+        return this.toInstanceSettingResponse(updated[0]);
+    }
+
+    public async updateUserPrompt(
+        input: Partial<InstanceUserPromptUpdateInput> | null,
+    ): Promise<InstanceSettingResponse> {
+        if (input?.userPrompt === undefined) {
+            throw new Error("Custom instructions are required");
+        }
+        const userPrompt = normalizeUserPrompt(input.userPrompt);
+        await this.getOrCreateInstanceSetting();
+        const updated = await db
+            .update(instanceSettingTable)
+            .set({ userPrompt })
             .where(eq(instanceSettingTable.id, 1))
             .returning();
         return this.toInstanceSettingResponse(updated[0]);

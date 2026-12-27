@@ -7,6 +7,7 @@ import {
     setupAuth,
     getSettings,
     putSettings,
+    putUserPrompt,
 } from "./auth.controller.js";
 import { checkIfAdmin, type AuthVariables } from "./auth.middleware.js";
 
@@ -22,3 +23,4 @@ export const settingsRouter = new Hono<{ Variables: AuthVariables }>();
 
 settingsRouter.get("/", getSettings);
 settingsRouter.put("/", checkIfAdmin, putSettings);
+settingsRouter.put("/user-prompt", putUserPrompt);

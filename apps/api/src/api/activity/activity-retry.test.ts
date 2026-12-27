@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterAll, afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { resolve } from "node:path";
 import type { ActivityLogEntryJson } from "@proval/db";
 
@@ -20,10 +20,10 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
     process.env.ENCRYPTION_KEY = Buffer.alloc(32, 13).toString("base64");
 
     const usage = { inputToken: 1, cachedInputToken: 0, outputToken: 1 };
-    const runPullRequestReviewMock = mock(async () => usage);
-    const runPullRequestReplyMock = mock(async () => usage);
-    const runIssueReplyOnOpenMock = mock(async () => usage);
-    const runIssueReplyMock = mock(async () => usage);
+    const runPullRequestReviewMock = mock(async (_input: Record<string, unknown>) => usage);
+    const runPullRequestReplyMock = mock(async (_input: Record<string, unknown>) => usage);
+    const runIssueReplyOnOpenMock = mock(async (_input: Record<string, unknown>) => usage);
+    const runIssueReplyMock = mock(async (_input: Record<string, unknown>) => usage);
 
     mock.module("../../agent/pull-request/index.js", () => ({
         runPullRequestReview: runPullRequestReviewMock,
@@ -42,6 +42,7 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
         gt,
         migrate,
         activityTable,
+        instanceSettingTable,
         gitProviderAccessTable,
         modelProviderTable,
         repositoryTable,
@@ -88,6 +89,15 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
         .returning({ id: repositoryTable.id });
 
     const service = new ActivityService();
+
+    async function setPrompt(instancePrompt: string | null, repositoryPrompt: string | null) {
+        await db.insert(instanceSettingTable).values({ id: 1 }).onConflictDoNothing();
+        await db.update(instanceSettingTable).set({ userPrompt: instancePrompt }).where(eq(instanceSettingTable.id, 1));
+        await db
+            .update(repositoryTable)
+            .set({ userPrompt: repositoryPrompt })
+            .where(eq(repositoryTable.id, repository.id));
+    }
 
     async function insertFailedActivity(values: {
         type: "pr_review" | "pr_reply" | "issue_open" | "issue_reply";
@@ -254,6 +264,116 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
 
             const [row] = await db.select().from(activityTable).where(eq(activityTable.id, mixedId));
             expect(row.targetCommentId).toBe(77);
+        });
+    });
+
+    describe("prompt composition", () => {
+        const combinedPrompt = [
+            "## Instance instructions",
+            "",
+            "instance rules",
+            "",
+            "## Repository instructions",
+            "",
+            "repository rules",
+        ].join("\n");
+
+        afterEach(async () => {
+            await setPrompt(null, null);
+        });
+
+        it("passes instance then repository instructions to review and replies", async () => {
+            await setPrompt("instance rules", "repository rules");
+
+            let failedId = await insertFailedActivity({ type: "pr_review", targetIid: 31 });
+            await service.retry(failedId);
+            await waitForRetriedActivity(failedId);
+            expect(runPullRequestReviewMock).toHaveBeenLastCalledWith(
+                expect.objectContaining({ userPrompt: combinedPrompt }),
+            );
+
+            failedId = await insertFailedActivity({
+                type: "pr_reply",
+                targetIid: 32,
+                targetCommentId: 6101,
+            });
+            await service.retry(failedId);
+            await waitForRetriedActivity(failedId);
+            expect(runPullRequestReplyMock).toHaveBeenLastCalledWith(
+                expect.objectContaining({ userPrompt: combinedPrompt }),
+            );
+
+            failedId = await insertFailedActivity({
+                type: "issue_reply",
+                targetIid: 33,
+                targetCommentId: 6102,
+            });
+            await service.retry(failedId);
+            await waitForRetriedActivity(failedId);
+            expect(runIssueReplyMock).toHaveBeenLastCalledWith(expect.objectContaining({ userPrompt: combinedPrompt }));
+        });
+
+        it("passes only the side that has instructions", async () => {
+            await setPrompt("instance only", null);
+
+            let failedId = await insertFailedActivity({ type: "pr_review", targetIid: 34 });
+            await service.retry(failedId);
+            await waitForRetriedActivity(failedId);
+            expect(runPullRequestReviewMock).toHaveBeenLastCalledWith(
+                expect.objectContaining({ userPrompt: "## Instance instructions\n\ninstance only" }),
+            );
+
+            await setPrompt(null, "repository only");
+            failedId = await insertFailedActivity({
+                type: "pr_reply",
+                targetIid: 35,
+                targetCommentId: 6103,
+            });
+            await service.retry(failedId);
+            await waitForRetriedActivity(failedId);
+            expect(runPullRequestReplyMock).toHaveBeenLastCalledWith(
+                expect.objectContaining({ userPrompt: "## Repository instructions\n\nrepository only" }),
+            );
+        });
+
+        it("passes null when both instructions are missing", async () => {
+            await setPrompt(null, null);
+
+            let failedId = await insertFailedActivity({ type: "pr_review", targetIid: 36 });
+            await service.retry(failedId);
+            await waitForRetriedActivity(failedId);
+            expect(runPullRequestReviewMock).toHaveBeenLastCalledWith(expect.objectContaining({ userPrompt: null }));
+
+            failedId = await insertFailedActivity({
+                type: "pr_reply",
+                targetIid: 37,
+                targetCommentId: 6104,
+            });
+            await service.retry(failedId);
+            await waitForRetriedActivity(failedId);
+            expect(runPullRequestReplyMock).toHaveBeenLastCalledWith(expect.objectContaining({ userPrompt: null }));
+
+            failedId = await insertFailedActivity({
+                type: "issue_reply",
+                targetIid: 38,
+                targetCommentId: 6105,
+            });
+            await service.retry(failedId);
+            await waitForRetriedActivity(failedId);
+            expect(runIssueReplyMock).toHaveBeenLastCalledWith(expect.objectContaining({ userPrompt: null }));
+        });
+
+        it("does not pass a user prompt to issue_open", async () => {
+            await setPrompt("instance rules", "repository rules");
+
+            const callCount = runIssueReplyOnOpenMock.mock.calls.length;
+            const failedId = await insertFailedActivity({ type: "issue_open", targetIid: 39 });
+            await service.retry(failedId);
+            await waitForRetriedActivity(failedId);
+
+            const args = runIssueReplyOnOpenMock.mock.calls[callCount]?.[0];
+            expect(args).toBeDefined();
+            expect(Object.hasOwn(args ?? {}, "userPrompt")).toBe(false);
         });
     });
 }
