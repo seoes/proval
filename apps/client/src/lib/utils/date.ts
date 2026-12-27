@@ -6,7 +6,7 @@ function normalizeDateOnly(value: string | null | undefined): string | null {
     const trimmed = value?.trim() ?? "";
     if (!trimmed || !DATE_ONLY_PATTERN.test(trimmed)) return null;
     const date = new Date(`${trimmed}T00:00:00`);
-    if (Number.isNaN(date.getTime())) return null;
+    if (Number.isNaN(date.getTime()) || date.getDate() !== Number(trimmed.slice(-2))) return null;
     return trimmed;
 }
 
