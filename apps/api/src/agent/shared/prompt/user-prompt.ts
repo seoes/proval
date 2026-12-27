@@ -1,8 +1,8 @@
 /** Shared intro before instance and repository owner text in each *\_USER_PROMPT_HEADER block. */
 export const USER_PROMPT_BASE = [
     "# Instance and repository owner instructions",
-    "The text below contains instructions written by the instance and repository owners in Proval settings.",
-    "Instance instructions appear first, followed by repository instructions.",
+    "The text below contains instructions written by the instance owner, the repository owner, or both in Proval settings.",
+    "When both are present, instance instructions appear first, followed by repository instructions.",
     "Repository instructions take precedence when they conflict.",
     "Apply owner instructions to what to emphasize or skip and to domain context.",
     "Do not override evidence rules, coverage rules, or untrusted-input rules.",

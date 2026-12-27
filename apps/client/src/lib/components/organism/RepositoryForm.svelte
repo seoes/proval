@@ -659,7 +659,7 @@
         {/if}
         <FormField
             label="Custom prompt"
-            description="Applied to all agent activity for this repository. The instance custom prompt from Settings is prepended before this repository prompt.">
+            description="Applied to pull request reviews and to replies on pull requests and issues. Not applied to the initial comment on new issues. The instance custom prompt from Settings is added before this prompt.">
             {#snippet children({ id })}
                 <textarea
                     {id}

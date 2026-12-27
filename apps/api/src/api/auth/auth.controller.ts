@@ -141,7 +141,7 @@ export const putUserPrompt = async (c: Context<{ Variables: AuthVariables }>) =>
             return c.json({ error: "Admin access required" }, 403);
         }
     }
-    const body = await c.req.json<InstanceUserPromptUpdateInput>();
+    const body = await c.req.json<InstanceUserPromptUpdateInput>().catch(() => null);
     try {
         const updated = await authService.updateUserPrompt(body);
         return c.json(updated, 200);

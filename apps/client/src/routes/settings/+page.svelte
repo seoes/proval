@@ -189,8 +189,9 @@
         <Card shadow title="Custom prompt">
             <div class="space-y-3">
                 <Description>
-                    Applied to pull request reviews and replies before repository instructions. Repository instructions
-                    take precedence when they conflict.
+                    Applied to pull request reviews and to replies on pull requests and issues. Not applied to the
+                    initial comment on new issues. Added before repository instructions, which take precedence when they
+                    conflict.
                 </Description>
                 <div>
                     <textarea

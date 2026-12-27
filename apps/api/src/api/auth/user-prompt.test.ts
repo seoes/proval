@@ -139,6 +139,15 @@ if (process.env.PROVAL_USER_PROMPT_TEST_CHILD !== "1") {
             expect(missing.status).toBe(400);
             expect(await missing.json()).toEqual({ error: "Custom instructions are required" });
 
+            const malformed = await app.request("/settings/user-prompt", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: "{",
+            });
+            expect(malformed.status).toBe(400);
+            expect(await malformed.json()).toEqual({ error: "Custom instructions are required" });
+            expect((await readSetting()).userPrompt).toBe("keep");
+
             const invalidBodyList: unknown[] = [
                 42,
                 { userPrompt: 42 },
