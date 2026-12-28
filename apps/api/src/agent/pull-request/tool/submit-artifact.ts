@@ -22,7 +22,7 @@ export function submitArtifactTool(language: string, save: (body: string) => Pro
             properties: {
                 body: {
                     type: "string",
-                    description: `Inner body HTML with every tag closed. All visible text MUST be in ${language}. Code identifiers and file paths stay unchanged. Aim for at most 8000 characters.`,
+                    description: `Inner body HTML with every tag closed. All visible text MUST be in ${language}. Code identifiers and file paths stay unchanged. Aim for at most 10000 characters, or 18000 with a mock.`,
                 },
             },
             required: ["body"],
@@ -37,6 +37,7 @@ export function submitArtifactTool(language: string, save: (body: string) => Pro
             }
 
             let unclosedCount = 0;
+            const mockStateList: (string | null)[] = [];
             new HTMLRewriter()
                 .on("*", {
                     element(element) {
@@ -52,6 +53,9 @@ export function submitArtifactTool(language: string, save: (body: string) => Pro
                                 problemSet.add(`The ${name} attribute on <${tagName}> is not allowed`);
                             }
                         }
+                        if (element.getAttribute("class")?.split(/\s+/).includes("mock")) {
+                            mockStateList.push(element.getAttribute("data-state"));
+                        }
                         if (!element.canHaveContent) return;
                         unclosedCount++;
                         element.onEndTag((end) => {
@@ -65,6 +69,18 @@ export function submitArtifactTool(language: string, save: (body: string) => Pro
             // The parser drops a tag that is cut in the middle, so compare the last brackets too.
             if (unclosedCount > 0 || body.lastIndexOf("<") > body.lastIndexOf(">")) {
                 problemSet.add("The page ends before every tag is closed. If your output was cut off, make it shorter");
+            }
+
+            if (mockStateList.some((state) => !["before", "after", "preview", "entry"].includes(state ?? ""))) {
+                problemSet.add("Every mock needs a data-state of before, after, preview, or entry");
+            }
+            if (
+                mockStateList.filter((state) => state === "before").length !==
+                mockStateList.filter((state) => state === "after").length
+            ) {
+                problemSet.add(
+                    "Every before mock needs an after mock and the reverse. Use preview only when the whole screen is new",
+                );
             }
 
             if (problemSet.size > 0) throw new Error(`${[...problemSet].join(". ")}.`);
