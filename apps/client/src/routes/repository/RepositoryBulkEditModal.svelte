@@ -832,7 +832,11 @@
                                                     class="size-4 accent-primary" />
                                                 <span class="truncate text-foreground">{source.name}</span>
                                             </div>
-                                            <Badge variant="neutral">{source.noteCount} notes</Badge>
+                                            <Badge variant="neutral">
+                                                {source.sourceType === "external_rag"
+                                                    ? "external rag"
+                                                    : `${source.noteCount} notes`}
+                                            </Badge>
                                         </label>
                                     {/each}
                                 </div>

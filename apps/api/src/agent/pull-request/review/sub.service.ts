@@ -43,7 +43,6 @@ export async function runReviewSubAgent(
     onEvent?: (event: AgentLoopEvent) => void,
     knowledgeContext: ResolvedKnowledgeContext | null = null,
     knowledgePrompt = "",
-    prefetchedKnowledgePathList: string[] = [],
 ): Promise<ActivityTokenUsage & { handoff: ReviewHandoff }> {
     const system = [
         REVIEW_SUB_AGENT_BODY,
@@ -58,7 +57,6 @@ export async function runReviewSubAgent(
         .join("\n\n");
     const prompt = [pullRequestContextPrompt, `review unit: ${JSON.stringify(reviewUnit)}`].join("\n\n");
     const readPathSet = new Set<string>();
-    const readKnowledgePathSet = new Set<string>();
     const baseGetFileContentTool = getFileContentTool(workspace);
     const trackedGetFileContentTool = {
         ...baseGetFileContentTool,
@@ -72,30 +70,6 @@ export async function runReviewSubAgent(
             return result;
         },
     };
-    const trackedGetKnowledgeNoteTool =
-        knowledgeContext && knowledgeContext.sourceList.length > 0
-            ? (() => {
-                  const baseKnowledgeTool = getKnowledgeNoteTool(
-                      knowledgeContext.sourceList,
-                      knowledgeContext.maxNoteCharacterCount,
-                  );
-                  return {
-                      ...baseKnowledgeTool,
-                      execute: async (args: Record<string, unknown>) => {
-                          const result = await baseKnowledgeTool.execute(args);
-                          const hasError =
-                              result !== null &&
-                              typeof result === "object" &&
-                              "error" in result &&
-                              typeof result.error === "string";
-                          if (!hasError && typeof args.path === "string") {
-                              readKnowledgePathSet.add(args.path.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase());
-                          }
-                          return result;
-                      },
-                  };
-              })()
-            : null;
     const toolList = [
         usePushScope ? getPushFileDiffTool(workspace) : null,
         getFileDiffTool(workspace),
@@ -105,8 +79,11 @@ export async function runReviewSubAgent(
         trackedGetFileContentTool,
         ...(knowledgeContext && knowledgeContext.sourceList.length > 0
             ? [
-                  searchKnowledgeTool(knowledgeContext.sourceList, knowledgeContext.maxSearchResultCount),
-                  trackedGetKnowledgeNoteTool,
+                  searchKnowledgeTool(knowledgeContext.sourceList, knowledgeContext.maxSearchResultCount, {
+                      repositoryPath: knowledgeContext.repositoryPath,
+                      workflow: knowledgeContext.workflow,
+                  }),
+                  getKnowledgeNoteTool(knowledgeContext.sourceList, knowledgeContext.maxNoteCharacterCount),
                   listKnowledgeNoteTool(knowledgeContext.sourceList),
               ]
             : []),
@@ -119,8 +96,6 @@ export async function runReviewSubAgent(
         requiredToolList: [
             submitReviewHandoffTool(workspace, reviewHandoffList, reviewUnit, {
                 getReadPathSet: () => readPathSet,
-                requiredKnowledgePathList: prefetchedKnowledgePathList,
-                getReadKnowledgePathSet: () => readKnowledgePathSet,
             }),
         ],
         endWhenRequiredToolsCalled: true,

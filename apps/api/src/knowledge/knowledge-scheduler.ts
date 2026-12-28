@@ -12,6 +12,7 @@ async function tickKnowledgeScheduler(): Promise<void> {
             .where(eq(knowledgeSourceTable.enabled, true));
         const nowMs = Date.now();
         for (const source of sourceList) {
+            if (source.sourceType === "external_rag") continue;
             if (source.syncIntervalMinute <= 0) continue;
             const intervalMs = source.syncIntervalMinute * 60_000;
             const lastMs = source.lastSyncedAt ? source.lastSyncedAt.getTime() : 0;

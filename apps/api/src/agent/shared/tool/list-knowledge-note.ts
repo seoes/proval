@@ -2,6 +2,7 @@ import z from "zod";
 import type { KnowledgeSource } from "@proval/db";
 import type { AgentTool } from "../../llm/loop.js";
 import { listKnowledgeNote } from "../../../knowledge/knowledge.service.js";
+import { filterSourceByName } from "../../../knowledge/retriever.js";
 import { UNTRUSTED_WARNING_TOOL_PROMPT } from "../prompt/untrusted-warning.prompt.js";
 
 const listKnowledgeNoteInputSchema = z
@@ -28,7 +29,8 @@ export function listKnowledgeNoteTool(
     return {
         name: "list_knowledge_note",
         description: [
-            "List indexed markdown notes in the company knowledge base, optionally filtered by source_name or path prefix.",
+            "List indexed internal markdown notes in the company knowledge base, optionally filtered by source_name or path prefix.",
+            "Not supported for external_rag sources, use search_knowledge for those instead.",
             UNTRUSTED_WARNING_TOOL_PROMPT,
         ].join(" "),
         untrustedResult: true,
@@ -36,6 +38,11 @@ export function listKnowledgeNoteTool(
         execute: async (args) => {
             const parsed = listKnowledgeNoteInputSchema.safeParse(args);
             if (!parsed.success) return { error: z.prettifyError(parsed.error) };
+
+            const scopedSourceList = filterSourceByName(sourceList, parsed.data.source_name);
+            if (scopedSourceList.length > 0 && scopedSourceList.every((source) => source.sourceType === "external_rag")) {
+                return "Listing notes is only available for internal markdown sources, not external_rag sources. Use search_knowledge instead.";
+            }
 
             const noteList = listKnowledgeNote(
                 sourceList,
