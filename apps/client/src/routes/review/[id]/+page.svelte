@@ -270,24 +270,26 @@
     const systemDark = new MediaQuery("(prefers-color-scheme: dark)");
     const isDark = $derived($theme === "dark" || ($theme === "system" && systemDark.current));
     let artifactList = $state<ArtifactResponse[]>([]);
-    let selectedArtifactId = $state<number | null>(null);
-    const shownArtifact = $derived(
-        artifactList.find((artifact) => artifact.id === selectedArtifactId) ?? artifactList[0],
-    );
+    let selectedArtifactId = $state<number>();
+    const shownArtifact = $derived(artifactList.find((artifact) => artifact.id === selectedArtifactId));
     const submittedArtifactCount = $derived(
-        log?.entryList.filter((entry) => entry.type === "tool-result" && entry.toolName === "submit_artifact").length ??
-            0,
+        log?.entryList.filter((entry) => entry.type === "tool-result" && /^submit_.*artifact$/.test(entry.toolName))
+            .length ?? 0,
     );
     $effect(() => {
         const id = data.review.id;
         if (submittedArtifactCount === 0) {
             artifactList = [];
+            selectedArtifactId = undefined;
             return;
         }
         void fetchApi(`/activity/${id}/artifact`).then(async (response) => {
             if (!response.ok) return;
             const next = (await response.json()) as ArtifactResponse[];
-            if (id === data.review.id) artifactList = next;
+            if (id !== data.review.id) return;
+            artifactList = next.sort((a, b) => Number(b.name === "product") - Number(a.name === "product"));
+            // Keeps the page on screen when another one arrives later
+            selectedArtifactId ??= artifactList[0]?.id;
         });
     });
 

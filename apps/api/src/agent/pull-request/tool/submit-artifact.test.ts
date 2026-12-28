@@ -4,7 +4,7 @@ import { submitArtifactTool } from "./submit-artifact.js";
 
 describe("submitArtifactTool", () => {
     const savedList: string[] = [];
-    const tool = submitArtifactTool("English", async (body) => {
+    const tool = submitArtifactTool("product", "English", async (body) => {
         savedList.push(body);
     });
 

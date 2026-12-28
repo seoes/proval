@@ -27,7 +27,7 @@ type PullRequestReviewParams = {
     previousStartSha?: string | null;
     /** Whether triage may change the review depth or skip it. It always runs and logs either way. */
     triageEnabled?: boolean;
-    /** Whether to also build the artifact, an HTML page that explains the change. Only a review of the whole pull request does. */
+    /** Whether to also build the artifacts, two HTML pages that explain the change, one on the product and one on the code. Only a review of the whole pull request does. */
     artifactEnabled?: boolean;
     /** Model provider cap on review units. Null leaves it to the planner. */
     reviewUnitCap?: number | null;

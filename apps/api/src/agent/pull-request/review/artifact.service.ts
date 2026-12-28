@@ -8,7 +8,7 @@ import { getFileContentTool, globTool, grepTool, listDirectoryTool } from "../..
 import { ActivityService } from "../../../api/activity/activity.service.js";
 import { logAgentError } from "../../../util/log.js";
 
-/** Rejects only when the job is canceled. Any other failure is logged and the review goes on without the page. */
+/** Rejects only when the job is canceled. Any other failure is logged and the review goes on with the pages submitted so far. */
 export async function runReviewArtifactAgent(
     workspace: Workspace,
     sender: LlmSender,
@@ -23,8 +23,8 @@ export async function runReviewArtifactAgent(
 ): Promise<ActivityTokenUsage> {
     const label = `[PR #${prIid}] Artifact`;
     const activityService = new ActivityService();
-    const submitTool = submitArtifactTool(language, (body) =>
-        activityService.saveArtifact(activityId, "artifact", body),
+    const submitToolList = (["product", "code"] as const).map((name) =>
+        submitArtifactTool(name, language, (body) => activityService.saveArtifact(activityId, name, body)),
     );
     // Summed here because a failed loop returns no usage, and its tokens still count.
     const usage: ActivityTokenUsage = { inputToken: 0, cachedInputToken: 0, outputToken: 0 };
@@ -43,7 +43,7 @@ export async function runReviewArtifactAgent(
                     listDirectoryTool(workspace),
                     getFileContentTool(workspace),
                 ],
-                requiredToolList: [submitTool],
+                requiredToolList: submitToolList,
                 endWhenRequiredToolsCalled: true,
                 maxSteps: 30,
                 activityId,
@@ -58,10 +58,15 @@ export async function runReviewArtifactAgent(
                 skipQuotaRequeue: true,
             },
         );
-        if (!result.toolCallCount[submitTool.name]) throw new Error("No page was submitted within the step limit");
+        const missingToolList = submitToolList.filter((tool) => !result.toolCallCount[tool.name]);
+        if (missingToolList.length > 0) {
+            throw new Error(
+                `${missingToolList.map((tool) => tool.name).join(" and ")} did not succeed within the step limit`,
+            );
+        }
     } catch (error) {
         if (error instanceof JobCanceledError) throw error;
-        logAgentError(activityId, "artifact failed, the review continues without it", error, label);
+        logAgentError(activityId, "artifact failed, the review continues", error, label);
     }
     return usage;
 }

@@ -270,24 +270,27 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                         ? "plan"
                                         : toolList.some((tool) => tool.name === "submit_review_handoff")
                                           ? "sub"
-                                          : toolList.some((tool) => tool.name === "submit_artifact")
+                                          : toolList.some((tool) => tool.name === "submit_product_artifact")
                                             ? "artifact"
                                             : "writing";
                                     if (stage === "artifact") {
                                         expect(messageList[1].content).toContain("# Review units");
+                                        const isFailureMode = mode === "artifact failure";
+                                        if (isFailureMode && stageSet.has("artifact")) {
+                                            throw new Error("artifact model failed");
+                                        }
                                         stageSet.add("artifact");
-                                        if (mode === "artifact failure") throw new Error("artifact model failed");
                                         return {
                                             message: {
                                                 role: "assistant",
                                                 content: null,
-                                                toolCalls: [
-                                                    {
-                                                        id: "artifact",
-                                                        name: "submit_artifact",
+                                                toolCalls: (isFailureMode ? ["product"] : ["product", "code"]).map(
+                                                    (name) => ({
+                                                        id: name,
+                                                        name: `submit_${name}_artifact`,
                                                         arguments: JSON.stringify({ body: "<p>Sample</p>" }),
-                                                    },
-                                                ],
+                                                    }),
+                                                ),
                                             },
                                             finishReason: "tool_calls",
                                             requestId: null,
@@ -391,8 +394,12 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                     : ["plan", "sub", "writing"],
                             );
                         }
-                        // Only the initial review submits, and the failed artifact saves nothing.
-                        expect(artifactSpy.mock.calls).toEqual([[0, "artifact", "<p>Sample</p>"]]);
+                        // The initial review submits both pages, and a failure after the first page keeps that page.
+                        expect(artifactSpy.mock.calls).toEqual([
+                            [0, "product", "<p>Sample</p>"],
+                            [0, "code", "<p>Sample</p>"],
+                            [0, "product", "<p>Sample</p>"],
+                        ]);
                     } finally {
                         canceledSpy.mockRestore();
                         commentSpy.mockRestore();

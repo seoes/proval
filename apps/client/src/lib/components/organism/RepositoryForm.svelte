@@ -832,8 +832,8 @@
                         <div>
                             <FieldTitle class="ml-1">Artifact (experimental)</FieldTitle>
                             <Description class="mb-0 ml-1">
-                                Also build a visual page that explains the change. Uses extra tokens and skips follow up
-                                pushes
+                                Also build two visual pages that explain the change, one on the product and one on the
+                                code. Uses extra tokens and skips follow up pushes
                             </Description>
                         </div>
                         <ToggleSwitch bind:checked={prArtifactEnabled} />

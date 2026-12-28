@@ -10,11 +10,15 @@ const FORBIDDEN_TAG_SET = new Set(
     ),
 );
 
-export function submitArtifactTool(language: string, save: (body: string) => Promise<void>): AgentTool {
+export function submitArtifactTool(
+    name: "product" | "code",
+    language: string,
+    save: (body: string) => Promise<void>,
+): AgentTool {
     return {
-        name: "submit_artifact",
+        name: `submit_${name}_artifact`,
         description: [
-            "Submit the finished page that explains this pull request. It ends your work.",
+            `Submit the finished ${name} page of this pull request. It can succeed only once. Your work ends when both pages are submitted.`,
             "The server rejects invalid HTML and lists every problem. Fix them all and submit the whole page again.",
         ].join(" "),
         parameters: {
