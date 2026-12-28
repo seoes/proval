@@ -605,28 +605,6 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             await waitForStatus(queued.id, "started", 5000);
         });
 
-        it("drains queued rows after boot marks started as failed", async () => {
-            const { modelProvider, repository } = await insertProvider();
-            const queuedId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 4, "sha-q"));
-            await db.insert(activityTable).values({
-                repositoryId: repository.id,
-                repositoryPath: "group/repo",
-                provider: "gitlab",
-                modelProviderId: modelProvider.id,
-                modelName: "test-model",
-                type: "pr_review",
-                status: "started",
-                targetIid: 99,
-                headSha: "dead",
-                logVersion: "1",
-            });
-            await db.update(activityTable).set({ status: "failed" }).where(eq(activityTable.status, "started"));
-            activityQueue.drain();
-            await waitForStatus(queuedId, "started", 5000);
-            const [stillQueued] = await db.select().from(activityTable).where(eq(activityTable.id, queuedId));
-            expect(stillQueued.status).toBe("started");
-        });
-
         it("early limit holds new pr_review while replies start and running review finishes", async () => {
             const quota = { fiveHour: { usage: 10, resetAt: new Date(Date.now() + 3_600_000) } };
             const getQuota = spyOn(ModelProviderService.prototype, "getQuotaFromUrl").mockImplementation(

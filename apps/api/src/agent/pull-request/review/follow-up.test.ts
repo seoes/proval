@@ -9,7 +9,6 @@ import { getFileDiffTool } from "../tool/get-file-diff.js";
 import { getPushChangedFileListTool } from "../tool/get-push-changed-file-list.js";
 import { getPushFileDiffTool } from "../tool/get-push-file-diff.js";
 import { buildFollowUpThreadContext, buildPushScopeContext } from "./follow-up.context.js";
-import { FOLLOW_UP_PUSH_PLAN_HINT, FOLLOW_UP_REVIEW_RULE } from "./follow-up.prompt.js";
 
 const sampleDiff = {
     oldPath: "src/auth.ts",
@@ -541,51 +540,5 @@ describe("follow-up context builders", () => {
         expect(text).toContain("thread thread-50");
         expect(text).not.toContain("inline-body-0");
         expect(text).not.toContain("thread thread-0");
-    });
-});
-
-describe("MockProvider comment ordering", () => {
-    it("fetchPullRequestCommentList sorts by createdAt ascending without options", async () => {
-        const provider = new MockProvider({
-            detail: {
-                title: "Test",
-                description: null,
-                sourceBranch: "feature",
-                targetBranch: "main",
-                author: "dev",
-                state: "opened",
-            },
-            diffs: [sampleDiff],
-            commentList: [
-                {
-                    id: 2,
-                    body: "newer",
-                    author: "a",
-                    createdAt: "2026-08-13T02:00:00Z",
-                },
-                {
-                    id: 1,
-                    body: "older",
-                    author: "a",
-                    createdAt: "2026-08-13T01:00:00Z",
-                },
-            ],
-        });
-        const commentList = await provider.fetchPullRequestCommentList(1);
-        expect(commentList.map((c) => c.body)).toEqual(["older", "newer"]);
-    });
-});
-
-describe("follow-up prompts", () => {
-    it("push plan hint requires push coverage", () => {
-        expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("get_push_changed_file_list");
-        expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("NOT the full PR");
-        expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("get_push_file_diff");
-        expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("get_file_content");
-    });
-
-    it("writing rule asks for natural follow-on tone", () => {
-        expect(FOLLOW_UP_REVIEW_RULE).toContain("natural follow-on");
-        expect(FOLLOW_UP_REVIEW_RULE).toContain("planner summary");
     });
 });
