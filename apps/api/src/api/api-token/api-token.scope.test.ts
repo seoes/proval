@@ -45,6 +45,33 @@ describe("findRequiredScope", () => {
         expect(findRequiredScope("GET", "/access/test")).toBeNull();
     });
 
+    test("covers every knowledge route including engine and external rag test endpoints", () => {
+        expect(findRequiredScope("GET", "/knowledge/engine")).toBe("knowledge:read");
+        expect(findRequiredScope("PUT", "/knowledge/engine")).toBe("knowledge:write");
+        expect(findRequiredScope("POST", "/knowledge/engine/test")).toBe("knowledge:write");
+        expect(findRequiredScope("POST", "/knowledge/engine/reindex")).toBe("knowledge:write");
+        expect(findRequiredScope("GET", "/knowledge/search")).toBe("knowledge:read");
+        expect(findRequiredScope("GET", "/knowledge/source")).toBe("knowledge:read");
+        expect(findRequiredScope("GET", "/knowledge/source/4")).toBe("knowledge:read");
+        expect(findRequiredScope("GET", "/knowledge/source/4/note")).toBe("knowledge:read");
+        expect(findRequiredScope("POST", "/knowledge/source")).toBe("knowledge:write");
+        expect(findRequiredScope("POST", "/knowledge/source/test")).toBe("knowledge:write");
+        expect(findRequiredScope("POST", "/knowledge/source/4/test")).toBe("knowledge:write");
+        expect(findRequiredScope("PUT", "/knowledge/source/4")).toBe("knowledge:write");
+        expect(findRequiredScope("DELETE", "/knowledge/source/4")).toBe("knowledge:write");
+        expect(findRequiredScope("POST", "/knowledge/source/4/sync")).toBe("knowledge:write");
+    });
+
+    test("does not let knowledge source test route collide with numeric id routes", () => {
+        expect(findRequiredScope("GET", "/knowledge/source/test")).toBeNull();
+        expect(findRequiredScope("POST", "/knowledge/source/test/sync")).toBeNull();
+        expect(findRequiredScope("POST", "/knowledge/source/abc/test")).toBeNull();
+        expect(findRequiredScope("POST", "/knowledge/engine")).toBeNull();
+        expect(findRequiredScope("DELETE", "/knowledge/engine")).toBeNull();
+        expect(findRequiredScope("GET", "/knowledge/engine/test")).toBeNull();
+        expect(findRequiredScope("GET", "/knowledge/engine/reindex")).toBeNull();
+    });
+
     test("covers every activity read route, including the status poll a client waits on", () => {
         expect(findRequiredScope("GET", "/activity")).toBe("activity:read");
         expect(findRequiredScope("GET", "/activity/12")).toBe("activity:read");
