@@ -37,7 +37,7 @@ export function searchKnowledgeTool(
 
             const limit =
                 parsed.data.limit ?? (maxSearchResultCount != null ? maxSearchResultCount : undefined);
-            const resultList = searchKnowledge(
+            const resultList = await searchKnowledge(
                 sourceList,
                 parsed.data.query,
                 { sourceName: parsed.data.source_name, limit },

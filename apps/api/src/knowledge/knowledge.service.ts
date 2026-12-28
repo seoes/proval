@@ -1,7 +1,6 @@
 import type Database from "bun:sqlite";
 import db, {
     and,
-    ensureKnowledgeChunkFtsTable,
     eq,
     knowledgeNoteTable,
     knowledgeSourceTable,
@@ -15,11 +14,25 @@ import type {
     KnowledgeSearchResultResponse,
     KnowledgeWorkflow,
 } from "@proval/types";
+import { getOrCreateKnowledgeEngine, type EmbeddingBatchClient } from "./embedding.service.js";
+import {
+    buildFtsQuery,
+    filterSourceByName,
+    mergeRankedHitList,
+    parseLinkList,
+    retrieveKnowledge,
+    type RetrieveKnowledgeOption,
+    type RetrieverDeps,
+} from "./retriever.js";
+
+export { buildFtsQuery };
 
 export type ResolvedKnowledgeContext = {
     sourceList: KnowledgeSource[];
     maxSearchResultCount: number | null;
     maxNoteCharacterCount: number | null;
+    repositoryPath: string | null;
+    workflow: KnowledgeWorkflow;
 };
 
 type QueryDeps = {
@@ -27,27 +40,29 @@ type QueryDeps = {
     sqliteClient?: Database;
 };
 
-const FTS_RESERVED_TOKEN_SET = new Set(["AND", "OR", "NOT", "NEAR"]);
+export type PrefetchOption = {
+    maxHitCount?: number;
+    maxCharCount?: number;
+    repositoryPath?: string | null;
+    workflow?: KnowledgeWorkflow;
+    dbInstance?: typeof db;
+    sqliteClient?: Database;
+    embedBatchClient?: EmbeddingBatchClient;
+    retryDelayBaseMs?: number;
+    fetchImpl?: typeof fetch;
+};
 
-export function buildFtsQuery(rawQuery: string, mode: "and" | "or"): string | null {
-    const tokenMatchList = rawQuery.match(/[\p{L}\p{N}_\-]+/gu) ?? [];
-    const seen = new Set<string>();
-    const tokenList: string[] = [];
-
-    for (const rawToken of tokenMatchList) {
-        const cleaned = rawToken.replace(/^-+|-+$/g, "");
-        if (!cleaned) continue;
-        if (tokenMatchList.length > 1 && FTS_RESERVED_TOKEN_SET.has(cleaned.toUpperCase())) continue;
-        const key = cleaned.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-        tokenList.push(`"${cleaned.replace(/"/g, "")}"`);
-    }
-
-    if (tokenList.length === 0) return null;
-    const joiner = mode === "and" ? " AND " : " OR ";
-    return tokenList.join(joiner);
-}
+const PREFETCH_MAX_CHUNK_COUNT = 5;
+const PREFETCH_MAX_CHAR_COUNT = 7000;
+const PREFETCH_EXACT_SLOT_TARGET = 3;
+const PREFETCH_MIN_CONTENT_CHAR = 120;
+const SEMANTIC_QUERY_MAX_CHAR = 600;
+const PREFETCH_HEADER = [
+    "# Pre-fetched company knowledge context",
+    "Signet pre-searched the company knowledge base using identifiers and context from this pull request.",
+].join("\n");
+const PREFETCH_FOOTER =
+    "Verify every branch of the diff against these pre-fetched chunks. Call `get_knowledge_note` or `search_knowledge` when full note context or linked notes in `linkList` are needed.";
 
 function isWorkflowEnabledForSource(source: KnowledgeSource, workflow: KnowledgeWorkflow): boolean {
     if (!source.enabled) return false;
@@ -64,6 +79,7 @@ export async function resolveRepositoryKnowledgeSourceList(
     const dbInstance = deps.dbInstance ?? db;
     const [repository] = await dbInstance
         .select({
+            path: repositoryTable.path,
             knowledgeEnabled: repositoryTable.knowledgeEnabled,
             knowledgeSelectionMode: repositoryTable.knowledgeSelectionMode,
             knowledgeMaxSearchResultCount: repositoryTable.knowledgeMaxSearchResultCount,
@@ -78,6 +94,8 @@ export async function resolveRepositoryKnowledgeSourceList(
             sourceList: [],
             maxSearchResultCount: null,
             maxNoteCharacterCount: null,
+            repositoryPath: repository?.path ?? null,
+            workflow,
         };
     }
 
@@ -101,119 +119,22 @@ export async function resolveRepositoryKnowledgeSourceList(
         sourceList: filteredList,
         maxSearchResultCount: repository.knowledgeMaxSearchResultCount ?? null,
         maxNoteCharacterCount: repository.knowledgeMaxNoteCharacterCount ?? null,
+        repositoryPath: repository.path,
+        workflow,
     };
 }
 
-function filterSourceByName(sourceList: KnowledgeSource[], sourceName?: string): KnowledgeSource[] {
-    if (!sourceName || !sourceName.trim()) return sourceList;
-    const target = sourceName.trim().toLowerCase();
-    return sourceList.filter((source) => source.name.toLowerCase() === target);
-}
-
-type SearchRow = {
-    chunk_id: number;
-    note_id: number;
-    source_id: number;
-    path: string;
-    title: string;
-    heading_path: string;
-    content: string;
-    link_list: string;
-    snippet: string;
-    score: number;
-};
-
-export function searchKnowledge(
+export async function searchKnowledge(
     sourceList: KnowledgeSource[],
     query: string,
-    options: { sourceName?: string; limit?: number; allowOrFallback?: boolean } = {},
-    deps: QueryDeps = {},
-): KnowledgeSearchResultResponse[] {
-    const dbInstance = deps.dbInstance ?? db;
-    const sqliteClient = deps.sqliteClient ?? dbInstance.$client;
-    ensureKnowledgeChunkFtsTable(sqliteClient);
-
-    const activeSourceList = filterSourceByName(sourceList, options.sourceName);
-    if (activeSourceList.length === 0) return [];
-
-    const sourceById = new Map(activeSourceList.map((source) => [source.id, source]));
-    const sourceIdList = activeSourceList.map((source) => source.id);
-    const defaultLimit = Math.max(...activeSourceList.map((source) => source.maxSearchResultCount), 8);
-    const limit = Math.max(1, Math.min(options.limit ?? defaultLimit, 30));
-
-    const placeholders = sourceIdList.map(() => "?").join(", ");
-    const sqlQuery = `
-        SELECT
-            c.id AS chunk_id,
-            n.id AS note_id,
-            n.source_id AS source_id,
-            n.path AS path,
-            n.title AS title,
-            c.heading_path AS heading_path,
-            c.content AS content,
-            n.link_list AS link_list,
-            snippet(knowledge_chunk_fts, 6, '[', ']', '...', 24) AS snippet,
-            bm25(knowledge_chunk_fts, 0.0, 0.0, 0.0, 5.0, 4.0, 3.0, 1.0) AS score
-        FROM knowledge_chunk_fts
-        INNER JOIN knowledge_chunk c ON c.id = knowledge_chunk_fts.chunk_id
-        INNER JOIN knowledge_note n ON n.id = c.note_id
-        WHERE knowledge_chunk_fts MATCH ?
-          AND n.source_id IN (${placeholders})
-        ORDER BY score ASC
-        LIMIT ?
-    `;
-
-    const andQuery = buildFtsQuery(query, "and");
-    if (!andQuery) return [];
-
-    let rowList = sqliteClient.query(sqlQuery).all(andQuery, ...sourceIdList, limit) as SearchRow[];
-    if (rowList.length === 0 && (options.allowOrFallback ?? true)) {
-        const orQuery = buildFtsQuery(query, "or");
-        if (orQuery && orQuery !== andQuery) {
-            rowList = sqliteClient.query(sqlQuery).all(orQuery, ...sourceIdList, limit) as SearchRow[];
-        }
-    }
-
-    return rowList.map((row) => {
-        const source = sourceById.get(row.source_id);
-        return {
-            chunkId: row.chunk_id,
-            noteId: row.note_id,
-            sourceId: row.source_id,
-            sourceName: source?.name ?? "",
-            sourceType: source?.sourceType ?? "local_directory",
-            path: row.path,
-            title: row.title,
-            headingPath: row.heading_path,
-            content: row.content,
-            snippet: row.snippet,
-            score: row.score,
-            matchType: "fts",
-            linkList: parseLinkList(row.link_list),
-            url: null,
-        };
-    });
+    options: RetrieveKnowledgeOption = {},
+    deps: RetrieverDeps = {},
+): Promise<KnowledgeSearchResultResponse[]> {
+    return retrieveKnowledge(sourceList, query, options, deps);
 }
 
 function normalizeLookupPath(rawPath: string): string {
     return rawPath.replace(/\\/g, "/").trim().replace(/^\.\//, "").replace(/^\/+/, "");
-}
-
-function parseLinkList(raw: unknown): string[] {
-    if (Array.isArray(raw)) {
-        return raw.filter((item): item is string => typeof item === "string");
-    }
-    if (typeof raw === "string") {
-        try {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed)) {
-                return parsed.filter((item): item is string => typeof item === "string");
-            }
-        } catch {
-            return [];
-        }
-    }
-    return [];
 }
 
 type NoteRow = {
@@ -225,15 +146,22 @@ type NoteRow = {
     link_list: string;
 };
 
+type NoteChunkRow = {
+    heading_path: string;
+    content: string;
+};
+
 export function getKnowledgeNote(
     sourceList: KnowledgeSource[],
-    ref: { sourceName?: string; path: string; maxCharacterCount?: number },
+    ref: { sourceName?: string; path: string; heading?: string; maxCharacterCount?: number },
     deps: QueryDeps = {},
 ): KnowledgeNoteDetailResponse | null {
     const dbInstance = deps.dbInstance ?? db;
     const sqliteClient = deps.sqliteClient ?? dbInstance.$client;
 
-    const activeSourceList = filterSourceByName(sourceList, ref.sourceName);
+    const activeSourceList = filterSourceByName(sourceList, ref.sourceName).filter(
+        (source) => source.sourceType !== "external_rag",
+    );
     if (activeSourceList.length === 0) return null;
 
     const normalized = normalizeLookupPath(ref.path);
@@ -273,12 +201,29 @@ export function getKnowledgeNote(
 
     if (!noteRow) return null;
 
+    let rawContent = noteRow.content;
+    const headingFilter = ref.heading?.trim().toLowerCase() ?? "";
+    if (headingFilter) {
+        const chunkRowList = sqliteClient
+            .query(
+                `SELECT heading_path, content
+                 FROM knowledge_chunk
+                 WHERE note_id = ?
+                 ORDER BY chunk_index ASC`,
+            )
+            .all(noteRow.id) as NoteChunkRow[];
+        rawContent = chunkRowList
+            .filter((chunk) => chunk.heading_path.toLowerCase().includes(headingFilter))
+            .map((chunk) => chunk.content)
+            .join("\n\n");
+    }
+
     const source = sourceById.get(noteRow.source_id);
     const maxCharCount = Math.max(500, ref.maxCharacterCount ?? source?.maxNoteCharacterCount ?? 12000);
-    const truncated = noteRow.content.length > maxCharCount;
+    const truncated = rawContent.length > maxCharCount;
     const content = truncated
-        ? `${noteRow.content.slice(0, maxCharCount)}\n\n... (truncated at ${maxCharCount} characters)`
-        : noteRow.content;
+        ? `${rawContent.slice(0, maxCharCount)}\n\n... (truncated at ${maxCharCount} characters)`
+        : rawContent;
 
     const linkList = parseLinkList(noteRow.link_list);
 
@@ -315,7 +260,9 @@ export function listKnowledgeNote(
     const dbInstance = deps.dbInstance ?? db;
     const sqliteClient = deps.sqliteClient ?? dbInstance.$client;
 
-    const activeSourceList = filterSourceByName(sourceList, options.sourceName);
+    const activeSourceList = filterSourceByName(sourceList, options.sourceName).filter(
+        (source) => source.sourceType !== "external_rag",
+    );
     if (activeSourceList.length === 0) return [];
 
     const sourceById = new Map(activeSourceList.map((source) => [source.id, source]));
@@ -387,7 +334,9 @@ export function buildKnowledgePrompt(sourceList: KnowledgeSource[]): string {
     if (sourceList.length === 0) return "";
     const lineList = sourceList.map((source) => {
         const description = source.description?.trim() ? ` - ${source.description.trim()}` : "";
-        return `- ${JSON.stringify(source.name)} (${source.noteCount} notes)${description}`;
+        const sourceLabel =
+            source.sourceType === "external_rag" ? "(external RAG)" : `(${source.noteCount} notes)`;
+        return `- ${JSON.stringify(source.name)} ${sourceLabel}${description}`;
     });
 
     return [
@@ -397,9 +346,9 @@ export function buildKnowledgePrompt(sourceList: KnowledgeSource[]): string {
         ...lineList,
         "",
         "Checking relevant notes in Phase A is part of standard verification before judging this PR:",
-        "- If a `# Pre-fetched company knowledge hits` section is included in context, call `get_knowledge_note` on the relevant notes (and follow their `linkList` / `backlinkList`) before finalizing your plan or handoff.",
-        "- Call `search_knowledge` (or `list_knowledge_note`) whenever the diff touches external service endpoints, integration tokens, environment variables, authentication headers/filters, shared payload schemas, or cross repository workflows.",
-        "- Actively cross-check EVERY code branch in the diff (happy path, fallbacks, error codes, env vars, header names/casing, token format, HTTPS requirements, and observation-to-blocking transition warnings) against the knowledge notes and flag concrete breakage under both current and enforced states.",
+        "- If a `# Pre-fetched company knowledge context` section is included in context, review those chunk sections directly first and call `get_knowledge_note` (with optional `heading` filter) or `search_knowledge` only when full note context or linked notes in `linkList` are needed.",
+        "- Call `search_knowledge` (or `list_knowledge_note` for internal Markdown sources) whenever the diff touches external service endpoints, integration tokens, environment variables, authentication headers/filters, shared payload schemas, or cross repository workflows.",
+        "- Actively cross-check EVERY code branch in the diff (happy path, fallbacks, error codes, env vars, header names/casing, token format, HTTPS requirements, and observation-to-blocking transition warnings) against the knowledge chunks and flag concrete breakage under both current and enforced states.",
         "- Verify changed code and local helpers inside this repository before reporting findings, and never pass knowledge note paths into `append_review_unit.related` or `references`.",
     ].join("\n");
 }
@@ -416,8 +365,6 @@ const SYSTEM_PATH_PREFIX_LIST = ["/usr/", "/etc/", "/var/", "/tmp/", "/bin/", "/
 const FILE_EXTENSION_SKIP_PATTERN = /\.(php|ts|tsx|js|jsx|mjs|cjs|json|md|css|scss|html|vue|svelte|yml|yaml|sql|xml|txt|env|lock|png|jpg|jpeg|gif|svg|webp|pdf)$/i;
 const SIGNAL_PHRASE_LIST = [
     "integrationauth",
-    "token de integração",
-    "token de integracao",
     "authorization bearer",
 ];
 
@@ -494,59 +441,254 @@ export function extractKnowledgeQueryList(input: PullRequestKnowledgeInput): str
     return queryList.slice(0, 12);
 }
 
-export function prefetchPullRequestKnowledge(
-    sourceList: KnowledgeSource[],
-    input: PullRequestKnowledgeInput,
-    options: { maxHitCount?: number; dbInstance?: typeof db; sqliteClient?: Database } = {},
-): KnowledgeSearchResultResponse[] {
-    if (sourceList.length === 0) return [];
-    const maxHitCount = Math.max(1, Math.min(options.maxHitCount ?? 6, 12));
-    const queryList = extractKnowledgeQueryList(input);
-    if (queryList.length === 0) return [];
+function getPrefetchHitKey(hit: KnowledgeSearchResultResponse): string {
+    const chunkKey = hit.chunkId != null ? `c:${hit.chunkId}` : `p:${hit.headingPath}`;
+    return `${hit.sourceId}:${hit.path}:${chunkKey}`;
+}
 
-    const hitByNoteId = new Map<string, KnowledgeSearchResultResponse & { priorityRank: number }>();
+export function buildCompactSemanticQuery(input: PullRequestKnowledgeInput, exactQueryList: string[]): string {
+    const partList: string[] = [];
+    const titlePart = (input.title ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
+    if (titlePart) partList.push(titlePart);
 
-    queryList.forEach((query, index) => {
-        const resultList = searchKnowledge(
-            sourceList,
-            query,
-            { limit: 3, allowOrFallback: false },
-            { dbInstance: options.dbInstance, sqliteClient: options.sqliteClient },
-        );
-        for (const result of resultList) {
-            const key = `${result.sourceId}:${result.noteId ?? result.path}`;
-            const existing = hitByNoteId.get(key);
-            if (!existing) {
-                hitByNoteId.set(key, { ...result, priorityRank: index });
-            } else if (index < existing.priorityRank || (index === existing.priorityRank && result.score < existing.score)) {
-                hitByNoteId.set(key, { ...result, priorityRank: index });
-            }
-        }
-    });
+    const identifierPart = exactQueryList.slice(0, 6).join(" ").trim().slice(0, 180);
+    if (identifierPart) partList.push(identifierPart);
 
-    // Ensure top hit per query gets representation before filling remaining slots by BM25 score
-    const sortedAll = [...hitByNoteId.values()].sort(
-        (a, b) => a.priorityRank - b.priorityRank || a.score - b.score,
-    );
-    const chosenList: KnowledgeSearchResultResponse[] = [];
-    const chosenIdSet = new Set<string>();
-    const seenRankSet = new Set<number>();
+    const pathPart = (input.pathList ?? [])
+        .map((path) => path.trim())
+        .filter((path) => path.length > 0)
+        .slice(0, 8)
+        .join(" ")
+        .slice(0, 140);
+    if (pathPart) partList.push(pathPart);
 
-    for (const hit of sortedAll) {
-        if (seenRankSet.has(hit.priorityRank)) continue;
-        seenRankSet.add(hit.priorityRank);
-        chosenIdSet.add(`${hit.sourceId}:${hit.noteId ?? hit.path}`);
-        const { priorityRank: _, ...rest } = hit;
-        chosenList.push(rest);
-        if (chosenList.length >= maxHitCount) return chosenList;
+    const currentText = partList.join(" ");
+    const remainingBudget = SEMANTIC_QUERY_MAX_CHAR - currentText.length - (currentText.length > 0 ? 1 : 0);
+    if (remainingBudget > 0) {
+        const descriptionPart = (input.description ?? "").replace(/\s+/g, " ").trim().slice(0, remainingBudget);
+        if (descriptionPart) partList.push(descriptionPart);
     }
 
-    for (const hit of sortedAll) {
-        const key = `${hit.sourceId}:${hit.noteId ?? hit.path}`;
-        if (chosenIdSet.has(key)) continue;
-        const { priorityRank: _, ...rest } = hit;
-        chosenList.push(rest);
+    return partList.join(" ").trim().slice(0, SEMANTIC_QUERY_MAX_CHAR);
+}
+
+function buildPrefetchBlockMeta(hit: KnowledgeSearchResultResponse, index: number): string {
+    const headingSuffix = hit.headingPath.trim() ? ` (${hit.headingPath.trim()})` : "";
+    const lineList = [
+        `### [${index}] ${hit.sourceName} \`${hit.path}\`${headingSuffix}`,
+        `**Title:** ${hit.title}`,
+        `**Match:** ${hit.matchType}`,
+    ];
+    if (hit.linkList.length > 0) {
+        lineList.push(`**Links:** ${hit.linkList.join(", ")}`);
+    }
+    if (hit.url) {
+        lineList.push(`**URL:** ${hit.url}`);
+    }
+    return lineList.join("\n");
+}
+
+function fitHitToPrefetchBudget(
+    hit: KnowledgeSearchResultResponse,
+    index: number,
+    remainingCharBudget: number,
+): { hit: KnowledgeSearchResultResponse; block: string } | null {
+    const meta = buildPrefetchBlockMeta(hit, index);
+    const availableForContent = remainingCharBudget - meta.length - 4;
+    if (availableForContent <= 0) return null;
+
+    const rawContent = hit.content.trim();
+    if (rawContent.length <= availableForContent) {
+        return {
+            hit,
+            block: `${meta}\n\n${rawContent}`,
+        };
+    }
+
+    if (availableForContent < PREFETCH_MIN_CONTENT_CHAR) {
+        return null;
+    }
+
+    const truncationSuffix = "\n... (truncated)";
+    const sliceLimit = Math.max(1, availableForContent - truncationSuffix.length);
+    const trimmedContent = `${rawContent.slice(0, sliceLimit).trimEnd()}${truncationSuffix}`;
+    return {
+        hit: { ...hit, content: trimmedContent },
+        block: `${meta}\n\n${trimmedContent}`,
+    };
+}
+
+export async function prefetchPullRequestKnowledge(
+    sourceList: KnowledgeSource[],
+    input: PullRequestKnowledgeInput,
+    options: PrefetchOption = {},
+): Promise<KnowledgeSearchResultResponse[]> {
+    if (sourceList.length === 0) return [];
+
+    const maxHitCount = Math.max(1, Math.min(options.maxHitCount ?? PREFETCH_MAX_CHUNK_COUNT, PREFETCH_MAX_CHUNK_COUNT));
+    const maxCharCount = Math.max(
+        PREFETCH_HEADER.length + PREFETCH_FOOTER.length + 128,
+        Math.min(options.maxCharCount ?? PREFETCH_MAX_CHAR_COUNT, PREFETCH_MAX_CHAR_COUNT),
+    );
+    const internalSourceList = sourceList.filter((source) => source.sourceType !== "external_rag");
+    const externalSourceList = sourceList.filter((source) => source.sourceType === "external_rag");
+    const exactQueryList = extractKnowledgeQueryList(input);
+
+    const retrieverDeps: RetrieverDeps = {
+        dbInstance: options.dbInstance,
+        sqliteClient: options.sqliteClient,
+        embedBatchClient: options.embedBatchClient,
+        retryDelayBaseMs: options.retryDelayBaseMs,
+        fetchImpl: options.fetchImpl,
+    };
+
+    const exactPool: KnowledgeSearchResultResponse[] = [];
+    if (internalSourceList.length > 0 && exactQueryList.length > 0) {
+        const hitByKey = new Map<string, KnowledgeSearchResultResponse & { priorityRank: number }>();
+
+        for (let index = 0; index < exactQueryList.length; index += 1) {
+            const query = exactQueryList[index];
+            const resultList = await retrieveKnowledge(
+                internalSourceList,
+                query,
+                {
+                    limit: 3,
+                    allowOrFallback: false,
+                    internalChannel: "fts_only",
+                    includeExternal: false,
+                },
+                retrieverDeps,
+            );
+            for (const result of resultList) {
+                const key = getPrefetchHitKey(result);
+                const existing = hitByKey.get(key);
+                if (!existing) {
+                    hitByKey.set(key, { ...result, priorityRank: index });
+                } else if (
+                    index < existing.priorityRank ||
+                    (index === existing.priorityRank && result.score < existing.score)
+                ) {
+                    hitByKey.set(key, { ...result, priorityRank: index });
+                }
+            }
+        }
+
+        // Give top hit per query representation before filling remaining exact slots by BM25 score
+        const sortedExactList = [...hitByKey.values()].sort(
+            (a, b) => a.priorityRank - b.priorityRank || a.score - b.score,
+        );
+        const pickedKeySet = new Set<string>();
+        const seenRankSet = new Set<number>();
+
+        for (const hit of sortedExactList) {
+            if (seenRankSet.has(hit.priorityRank)) continue;
+            seenRankSet.add(hit.priorityRank);
+            pickedKeySet.add(getPrefetchHitKey(hit));
+            const { priorityRank: _, ...rest } = hit;
+            exactPool.push(rest);
+        }
+
+        for (const hit of sortedExactList) {
+            const key = getPrefetchHitKey(hit);
+            if (pickedKeySet.has(key)) continue;
+            const { priorityRank: _, ...rest } = hit;
+            exactPool.push(rest);
+        }
+    }
+
+    let isHybridEngine = false;
+    if (internalSourceList.length > 0) {
+        const engine = await getOrCreateKnowledgeEngine(retrieverDeps);
+        isHybridEngine = engine.mode === "hybrid";
+    }
+
+    const semanticPool: KnowledgeSearchResultResponse[] = [];
+    const shouldRunInternalVector = internalSourceList.length > 0 && isHybridEngine;
+    const shouldRunExternal = externalSourceList.length > 0;
+    if (shouldRunInternalVector || shouldRunExternal) {
+        const semanticQuery = buildCompactSemanticQuery(input, exactQueryList);
+        if (semanticQuery.length > 0) {
+            const taskList: Promise<KnowledgeSearchResultResponse[]>[] = [];
+            if (shouldRunInternalVector) {
+                taskList.push(
+                    retrieveKnowledge(
+                        internalSourceList,
+                        semanticQuery,
+                        {
+                            limit: maxHitCount,
+                            internalChannel: "vector_only",
+                            includeExternal: false,
+                        },
+                        retrieverDeps,
+                    ),
+                );
+            }
+            for (const externalSource of externalSourceList) {
+                taskList.push(
+                    retrieveKnowledge(
+                        [externalSource],
+                        semanticQuery,
+                        {
+                            limit: maxHitCount,
+                            includeExternal: true,
+                            repositoryPath: options.repositoryPath ?? undefined,
+                            workflow: options.workflow ?? "pr_review",
+                            fetchImpl: options.fetchImpl,
+                        },
+                        retrieverDeps,
+                    ),
+                );
+            }
+
+            const settledList = await Promise.allSettled(taskList);
+            const groupList = settledList
+                .filter((settled): settled is PromiseFulfilledResult<KnowledgeSearchResultResponse[]> => settled.status === "fulfilled")
+                .map((settled) => settled.value);
+            semanticPool.push(...mergeRankedHitList(groupList, maxHitCount));
+        }
+    }
+
+    const exactSlotTarget = Math.min(PREFETCH_EXACT_SLOT_TARGET, maxHitCount);
+    const semanticSlotTarget = Math.max(0, maxHitCount - exactSlotTarget);
+    const chosenList: KnowledgeSearchResultResponse[] = [];
+    const chosenKeySet = new Set<string>();
+    let usedTotalLength = PREFETCH_HEADER.length + 2 + PREFETCH_FOOTER.length;
+
+    const tryAppendHit = (hit: KnowledgeSearchResultResponse): boolean => {
+        if (chosenList.length >= maxHitCount) return false;
+        const key = getPrefetchHitKey(hit);
+        if (chosenKeySet.has(key)) return false;
+
+        const remainingCharBudget = maxCharCount - usedTotalLength;
+        const fitted = fitHitToPrefetchBudget(hit, chosenList.length + 1, remainingCharBudget);
+        if (!fitted) return false;
+
+        chosenKeySet.add(key);
+        chosenList.push(fitted.hit);
+        usedTotalLength += fitted.block.length + 2;
+        return true;
+    };
+
+    let exactAddedCount = 0;
+    for (const hit of exactPool) {
+        if (exactAddedCount >= exactSlotTarget) break;
+        if (tryAppendHit(hit)) exactAddedCount += 1;
+    }
+
+    let semanticAddedCount = 0;
+    for (const hit of semanticPool) {
+        if (semanticAddedCount >= semanticSlotTarget) break;
+        if (tryAppendHit(hit)) semanticAddedCount += 1;
+    }
+
+    for (const hit of exactPool) {
         if (chosenList.length >= maxHitCount) break;
+        tryAppendHit(hit);
+    }
+
+    for (const hit of semanticPool) {
+        if (chosenList.length >= maxHitCount) break;
+        tryAppendHit(hit);
     }
 
     return chosenList;
@@ -554,16 +696,19 @@ export function prefetchPullRequestKnowledge(
 
 export function buildPrefetchedKnowledgeContext(hitList: KnowledgeSearchResultResponse[]): string {
     if (hitList.length === 0) return "";
-    const lineList = hitList.map((hit) => {
-        const snippet = hit.snippet.replace(/\s+/g, " ").trim().slice(0, 280);
-        return `- [${hit.sourceName}] \`${hit.path}\` — **${hit.title}**: ${snippet}`;
-    });
 
-    return [
-        "# Pre-fetched company knowledge hits",
-        "Signet pre-searched the company knowledge base using identifiers and endpoints from this pull request:",
-        ...lineList,
-        "",
-        "Review these pre-fetched notes in Phase A: call `get_knowledge_note` on any note relevant to this pull request (and follow its `linkList`/`backlinkList` for related contracts, endpoints, or token rules), then verify every branch of the diff (including fallbacks, error codes, env defaults, HTTPS/header rules, and rollout/transition warnings such as observation mode turning into blocking 401) before submitting your plan or handoff.",
-    ].join("\n");
+    const blockList: string[] = [];
+    let usedTotalLength = PREFETCH_HEADER.length + 2 + PREFETCH_FOOTER.length;
+
+    for (const hit of hitList) {
+        if (blockList.length >= PREFETCH_MAX_CHUNK_COUNT) break;
+        const remainingCharBudget = PREFETCH_MAX_CHAR_COUNT - usedTotalLength;
+        const fitted = fitHitToPrefetchBudget(hit, blockList.length + 1, remainingCharBudget);
+        if (!fitted) break;
+        blockList.push(fitted.block);
+        usedTotalLength += fitted.block.length + 2;
+    }
+
+    if (blockList.length === 0) return "";
+    return [PREFETCH_HEADER, ...blockList, PREFETCH_FOOTER].join("\n\n");
 }

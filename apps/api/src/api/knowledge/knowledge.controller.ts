@@ -312,6 +312,6 @@ export const searchKnowledgeController: Handler = async (c) => {
             .where(eq(knowledgeSourceTable.enabled, true));
     }
 
-    const resultList = searchKnowledge(sourceList, query, { limit });
+    const resultList = await searchKnowledge(sourceList, query, { limit });
     return c.json(resultList, 200);
 };

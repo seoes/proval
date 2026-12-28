@@ -206,7 +206,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                         // ignore deleted or unreadable file
                     }
                 }
-                const hitList = prefetchPullRequestKnowledge(
+                const hitList = await prefetchPullRequestKnowledge(
                     activeKnowledgeContext.sourceList,
                     {
                         title: detail.title,
@@ -215,7 +215,11 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                         diffTextList,
                         fileExcerptList,
                     },
-                    { maxHitCount: Math.min(activeKnowledgeContext.maxSearchResultCount ?? 6, 6) },
+                    {
+                        maxHitCount: Math.min(activeKnowledgeContext.maxSearchResultCount ?? 5, 5),
+                        repositoryPath: activeKnowledgeContext.repositoryPath,
+                        workflow: activeKnowledgeContext.workflow,
+                    },
                 );
                 prefetchedKnowledgePrompt = buildPrefetchedKnowledgeContext(hitList) || null;
                 prefetchedKnowledgePathList = hitList.slice(0, 2).map((h) => h.path);
