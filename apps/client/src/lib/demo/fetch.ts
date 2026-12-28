@@ -16,6 +16,7 @@ import {
     paginateActivityList,
     repositoryList,
 } from "./fixtures.js";
+import type { KnowledgeEngineResponse } from "@proval/types";
 import { parseDateOnlyQuery } from "$lib/utils/date.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -100,7 +101,36 @@ function parseCommaSeparatedPositiveIntList(value: string | null): number[] {
     return result;
 }
 
+const defaultKnowledgeEngine: KnowledgeEngineResponse = {
+    id: 1,
+    mode: "fts",
+    connectionType: "model_provider",
+    modelProviderId: null,
+    customBaseUrl: null,
+    embeddingModel: null,
+    embeddingDimension: null,
+    indexedModel: null,
+    indexedDimension: null,
+    indexedConfigHash: null,
+    timeoutSecond: 30,
+    batchSize: 32,
+    reindexStatus: "idle",
+    reindexError: null,
+    lastReindexedAt: null,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    hasCustomApiKey: false,
+    totalChunkCount: 0,
+    embeddedChunkCount: 0,
+    needsReindex: false,
+    warningMessage: null,
+};
+
 function routeGet(pathname: string, searchParams: URLSearchParams): Response {
+    if (pathname === "/knowledge/engine") {
+        return jsonResponse(defaultKnowledgeEngine);
+    }
+
     if (pathname === "/knowledge/source") {
         return jsonResponse([]);
     }

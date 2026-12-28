@@ -976,7 +976,11 @@
                                 <span class="min-w-0 flex-1">
                                     <span class="font-medium text-foreground">{source.name}</span>
                                     <span class="ml-1 text-xs text-muted-foreground">
-                                        ({source.sourceType === "git_repository" ? "git" : "local"} · {source.noteCount} notes)
+                                        {#if source.sourceType === "external_rag"}
+                                            (external rag)
+                                        {:else}
+                                            ({source.sourceType === "git_repository" ? "git" : "local"} · {source.noteCount} notes)
+                                        {/if}
                                     </span>
                                 </span>
                             </label>
