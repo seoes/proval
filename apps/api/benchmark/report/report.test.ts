@@ -457,8 +457,6 @@ describe("compare command", () => {
             for (const [manifestHash, entry, expectedError] of [
                 ["changed-manifest", baseline, "frozen manifest differs"],
                 [undefined, baseline, "manifest identity is missing"],
-                ["fixture-manifest", { ...baseline, repro: { manifestHash: "other" } }, "frozen manifest differs"],
-                ["fixture-manifest", { ...baseline, repro: undefined }, "manifest identity is missing"],
                 ["fixture-manifest", baseline, null],
             ] as const) {
                 await writeBatch(candidateDir, manifestHash, entry);

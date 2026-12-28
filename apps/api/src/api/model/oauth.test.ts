@@ -455,11 +455,15 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
 
         it("reauthorizes the same provider and preserves repository association", async () => {
             const row = saved();
-            const repository = db
-                .insert(repositoryTable)
-                .values({ provider: "github", path: "team/oauth", modelProviderId: row.id })
-                .returning()
-                .get();
+            const repositoryService = new RepositoryService();
+            const repository = await repositoryService.create({
+                provider: "github",
+                path: "team/oauth",
+                modelProviderId: row.id,
+                reasoningEffort: "none",
+            });
+            expect(repository.reasoningEffort).toBe("none");
+            expect(repository.modelProviderId).toBe(row.id);
             const service = new OAuthService(
                 async (url) => Response.json(String(url).endsWith("device/code") ? device : token),
                 fastWait,
@@ -470,22 +474,7 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
                 db.select().from(repositoryTable).where(eq(repositoryTable.id, repository.id)).get()?.modelProviderId,
             ).toBe(row.id);
             await expect(new ModelProviderService().remove(row.id)).rejects.toThrow("repositories");
-            const updated = await new RepositoryService().update(repository.id, { reasoningEffort: "none" });
-            expect(updated.reasoningEffort).toBe("none");
-        });
-
-        it("saves repository reasoning without a provider specific restriction", async () => {
-            const row = saved();
-            const service = new RepositoryService();
-            const repository = await service.create({
-                provider: "github",
-                path: "team/reasoning-default",
-                modelProviderId: row.id,
-                reasoningEffort: "none",
-            });
-            expect(repository.reasoningEffort).toBe("none");
-            expect(repository.modelProviderId).toBe(row.id);
-            const updated = await service.update(repository.id, { reasoningEffort: "minimal" });
+            const updated = await new RepositoryService().update(repository.id, { reasoningEffort: "minimal" });
             expect(updated.reasoningEffort).toBe("minimal");
         });
 

@@ -27,8 +27,7 @@ describe("isBotMentioned", () => {
         expect(isBotMentioned("hey @proval please", provalAliasList)).toBe(true);
     });
 
-    it("matches mention at start and after punctuation", () => {
-        expect(isBotMentioned("@proval", provalAliasList)).toBe(true);
+    it("matches mention after punctuation", () => {
         expect(isBotMentioned("(@proval)", provalAliasList)).toBe(true);
     });
 

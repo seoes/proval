@@ -161,7 +161,7 @@ function createMockProvider() {
 }
 
 describe("Workspace git diffs", () => {
-    it("exposes push changed files and file diffs after load with previousRef", async () => {
+    it("exposes push changes through the workspace and tools", async () => {
         const fixture = await createWorkspaceGitFixture();
         try {
             const provider = createMockProvider();
@@ -186,30 +186,13 @@ describe("Workspace git diffs", () => {
             ]);
             const diff = await workspace.getPushFileDiff("src/auth.ts");
             expect(diff.diff).toContain("+export const x = 1");
-        } finally {
-            await rm(fixture.dir, { recursive: true, force: true });
-        }
-    });
-
-    it("push tools read from local git diff", async () => {
-        const fixture = await createWorkspaceGitFixture();
-        try {
-            const provider = createMockProvider();
-            const workspace = new Workspace(provider);
-            await workspace.adopt(fixture.dir);
-            workspace.setVersion({
-                headSha: fixture.headSha,
-                startSha: fixture.startSha,
-                previousSha: fixture.previousSha,
-            });
-            await workspace.checkout(fixture.headSha);
 
             const listTool = getPushChangedFileListTool(workspace);
             const diffTool = getPushFileDiffTool(workspace);
             const list = await listTool.execute({});
-            const diff = await diffTool.execute({ filePath: "src/auth.ts" });
+            const toolDiff = await diffTool.execute({ filePath: "src/auth.ts" });
             expect(list).toHaveLength(1);
-            expect(diff).toStartWith("src/auth.ts (modified)");
+            expect(toolDiff).toStartWith("src/auth.ts (modified)");
         } finally {
             await rm(fixture.dir, { recursive: true, force: true });
         }

@@ -574,15 +574,6 @@ describe("run worker with fake sender", () => {
         expect(record.status).toBe("incomplete");
         expect(record.statusReason).toBe("max-steps");
         expect(record.coverageMissList).toEqual(["src/c.ts"]);
-    }, 120_000);
-
-    test("forced step exhaustion is recorded as incomplete", async () => {
-        const env = childEnv({ BENCHMARK_FAKE_SENDER: "plan-loop-forever" });
-        const { exitCode, stdout, stderr, record } = await runWorkerChild(env, 5, "maxsteps");
-        if (exitCode !== 0) console.log(stdout, stderr);
-        expect(exitCode).toBe(0);
-        expect(record.status).toBe("incomplete");
-        expect(record.statusReason).toBe("max-steps");
         expect(record.reviewUnitCount).toBe(0);
     }, 120_000);
 

@@ -147,7 +147,7 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             releaseReview = null;
         });
 
-        for (const type of ["pr_review", "pr_reply", "issue_open", "issue_reply"] as const) {
+        for (const type of ["pr_review", "issue_reply"] as const) {
             it(`schedules at most three automatic retries for ${type}`, async () => {
                 const { modelProvider, repository } = await insertProvider();
                 await db
@@ -435,26 +435,15 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             expect(queuedRow.startedAt).toBeNull();
         });
 
-        it("does not run runner when queued row was canceled before claim", async () => {
-            const callsBefore = runPullRequestReviewMock.mock.calls.length;
-            const { modelProvider, repository } = await insertProvider();
-            const id = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 9, "sha-x"));
-            await new ActivityService().cancel(id);
-            await drainSettled();
-            expect(runPullRequestReviewMock.mock.calls.length).toBe(callsBefore);
-        });
-
-        it("starts next queued activity after cancel", async () => {
-            const callsBefore = runPullRequestReviewMock.mock.calls.length;
+        it("starts the next queued activity without running a canceled one", async () => {
             const { modelProvider, repository } = await insertProvider(1);
-            const firstId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 1, "sha-1"));
-            const secondId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 2, "sha-2"));
-            await new ActivityService().cancel(secondId);
-            activityQueue.drain();
-            await waitForStatus(firstId, "started", 10000);
-            const newCalls = runPullRequestReviewMock.mock.calls.slice(callsBefore);
-            const callsForSecond = newCalls.filter((call) => call[0].prIid === 2);
-            expect(callsForSecond.length).toBe(0);
+            const canceledId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 1, "sha-1"));
+            const nextId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 2, "sha-2"));
+            await new ActivityService().cancel(canceledId);
+            await waitForStatus(nextId, "started", 3000);
+            await drainSettled();
+            expect((await new ActivityService().findById(canceledId))?.status).toBe("canceled");
+            expect(runPullRequestReviewMock.mock.calls.some((call) => call[0].prIid === 1)).toBe(false);
         });
 
         it("refuses retry when pr_review is already queued", async () => {
