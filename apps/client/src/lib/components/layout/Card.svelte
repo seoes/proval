@@ -6,8 +6,9 @@
         shadow?: boolean;
         title?: string;
         spaceY?: boolean;
+        compact?: boolean;
     }
-    let { children, shadow = false, title, spaceY = false }: Props = $props();
+    let { children, shadow = false, title, spaceY = false, compact = false }: Props = $props();
 </script>
 
 <div>
@@ -17,9 +18,9 @@
         </div>
     {/if}
     <div
-        class="rounded-xl {spaceY ? 'space-y-6' : ''} {shadow
+        class="rounded-xl {spaceY ? (compact ? 'space-y-4' : 'space-y-6') : ''} {shadow
             ? 'elevated'
-            : ''} bg-card px-6 py-5 text-card-foreground">
+            : ''} bg-card {compact ? 'px-5 py-3.5' : 'px-6 py-5'} text-card-foreground">
         {@render children()}
     </div>
 </div>

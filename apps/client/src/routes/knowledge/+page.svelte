@@ -308,7 +308,7 @@
 {/snippet}
 
 <DefaultLayout title="Knowledge" actions={headerActions}>
-    <div class="space-y-6">
+    <div class="space-y-4">
         <Description>
             Connect one central wiki repository, multiple project repositories, local markdown directories, or external
             RAG HTTP endpoints so Signet review agents can search company flows, endpoints, and docs.
@@ -322,8 +322,8 @@
             }} />
 
         {#if sourceList.length === 0}
-            <Card>
-                <div class="flex flex-col items-center justify-center gap-3 py-10 text-center">
+            <Card compact>
+                <div class="flex flex-col items-center justify-center gap-3 py-8 text-center">
                     <p class="text-sm font-medium text-foreground">No knowledge sources configured yet</p>
                     <Description class="mb-0 max-w-md">
                         Add a Git repository, mounted local directory, or external RAG endpoint containing your company
@@ -333,11 +333,11 @@
                 </div>
             </Card>
         {:else}
-            <div class="grid gap-4">
+            <div class="grid gap-3">
                 {#each sourceList as source (source.id)}
-                    <Card spaceY>
-                        <div class="flex flex-wrap items-start justify-between gap-4">
-                            <div class="min-w-0 flex-1 space-y-1">
+                    <Card compact>
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div class="min-w-0 flex-1 space-y-0.5">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <h3 class="text-base font-semibold text-foreground">{source.name}</h3>
                                     <Badge variant={source.sourceType === "external_rag" ? "primary" : "neutral"}>
