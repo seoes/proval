@@ -8,6 +8,7 @@ import { clearWorkspaceRoot } from "./git-provider/workspace.js";
 import { ActivityService, recoverLegacyReplyTargetComment } from "./api/activity/activity.service.js";
 import { activityQueue } from "./api/activity/activity.queue.js";
 import { authService } from "./api/auth/auth.service.js";
+import { initializeKnowledgeStartup } from "./knowledge/knowledge-startup.js";
 import { startKnowledgeScheduler } from "./knowledge/knowledge-scheduler.js";
 
 loadEncryptionKey();
@@ -65,6 +66,16 @@ if (isRerunInterruptedActivity) {
 }
 
 activityQueue.drain();
+const knowledgeStartupResult = initializeKnowledgeStartup();
+if (knowledgeStartupResult.backfilledNoteCount > 0 || knowledgeStartupResult.resetReindexCount > 0) {
+    log(
+        pc.bgGreen(
+            pc.bold(
+                ` Knowledge startup complete (backfilled=${knowledgeStartupResult.backfilledNoteCount}, resetReindex=${knowledgeStartupResult.resetReindexCount}) `,
+            ),
+        ),
+    );
+}
 startKnowledgeScheduler();
 
 setInterval(() => activityQueue.drain(), 60_000);

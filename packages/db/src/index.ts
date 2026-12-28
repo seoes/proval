@@ -14,19 +14,6 @@ database.run("PRAGMA synchronous = NORMAL");
 // Wait for the lock instead of failing the review with SQLITE_BUSY.
 database.run("PRAGMA busy_timeout = 5000");
 
-export function ensureKnowledgeFtsTable(client: Database = database): void {
-    client.run(`
-        CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_note_fts USING fts5(
-            note_id UNINDEXED,
-            source_id UNINDEXED,
-            title,
-            path,
-            content,
-            tokenize="unicode61 tokenchars '_-'"
-        )
-    `);
-}
-
 export function ensureKnowledgeChunkFtsTable(client: Database = database): void {
     client.run(`
         CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunk_fts USING fts5(
@@ -42,7 +29,6 @@ export function ensureKnowledgeChunkFtsTable(client: Database = database): void 
     `);
 }
 
-ensureKnowledgeFtsTable(database);
 ensureKnowledgeChunkFtsTable(database);
 
 const db = drizzle({

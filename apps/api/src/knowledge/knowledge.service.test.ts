@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as schema from "@proval/db/schema";
-import { drizzle, ensureKnowledgeFtsTable } from "@proval/db";
+import { drizzle, ensureKnowledgeChunkFtsTable } from "@proval/db";
 import {
     buildPrefetchedKnowledgeContext,
     extractKnowledgeQueryList,
@@ -18,6 +18,29 @@ import { syncKnowledgeSource } from "./source-sync.service.js";
 function createTestDb() {
     const sqlite = new Database(":memory:");
     sqlite.run("PRAGMA foreign_keys = ON");
+    sqlite.run("CREATE TABLE model_provider (id INTEGER PRIMARY KEY AUTOINCREMENT)");
+    sqlite.run(`
+        CREATE TABLE knowledge_engine (
+            id INTEGER PRIMARY KEY NOT NULL,
+            mode TEXT NOT NULL DEFAULT 'fts',
+            connection_type TEXT NOT NULL DEFAULT 'model_provider',
+            model_provider_id INTEGER REFERENCES model_provider(id) ON DELETE SET NULL,
+            custom_base_url TEXT,
+            custom_api_key TEXT,
+            embedding_model TEXT,
+            embedding_dimension INTEGER,
+            indexed_model TEXT,
+            indexed_dimension INTEGER,
+            indexed_config_hash TEXT,
+            timeout_second INTEGER NOT NULL DEFAULT 30,
+            batch_size INTEGER NOT NULL DEFAULT 32,
+            reindex_status TEXT NOT NULL DEFAULT 'idle',
+            reindex_error TEXT,
+            last_reindexed_at INTEGER,
+            created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+            updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+        );
+    `);
     sqlite.run(`
         CREATE TABLE knowledge_source (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -71,7 +94,26 @@ function createTestDb() {
         );
     `);
     sqlite.run("CREATE UNIQUE INDEX knowledge_note_source_path_uidx ON knowledge_note(source_id, path)");
-    ensureKnowledgeFtsTable(sqlite);
+    sqlite.run(`
+        CREATE TABLE knowledge_chunk (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            note_id INTEGER NOT NULL REFERENCES knowledge_note(id) ON DELETE CASCADE,
+            source_id INTEGER NOT NULL REFERENCES knowledge_source(id) ON DELETE CASCADE,
+            chunk_index INTEGER NOT NULL,
+            heading_path TEXT NOT NULL DEFAULT '',
+            content TEXT NOT NULL,
+            content_hash TEXT NOT NULL,
+            embedding BLOB,
+            embedding_model TEXT,
+            embedding_dimension INTEGER,
+            embedding_config_hash TEXT,
+            created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+            updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+        );
+    `);
+    sqlite.run("CREATE UNIQUE INDEX knowledge_chunk_note_index_uidx ON knowledge_chunk(note_id, chunk_index)");
+    sqlite.run("CREATE INDEX knowledge_chunk_source_id_idx ON knowledge_chunk(source_id)");
+    ensureKnowledgeChunkFtsTable(sqlite);
 
     const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" }) as unknown as typeof import("@proval/db").default;
     return { sqlite, dbInstance };
@@ -267,7 +309,7 @@ describe("knowledge sync and fts5 query service", () => {
         ]);
         expect(a.status).toBe("completed");
         expect(b.status).toBe("completed");
-        const ftsCount = sqlite.query("SELECT count(*) AS c FROM knowledge_note_fts WHERE source_id = ?").get(source.id) as { c: number };
+        const ftsCount = sqlite.query("SELECT count(*) AS c FROM knowledge_chunk_fts WHERE source_id = ?").get(source.id) as { c: number };
         expect(ftsCount.c).toBe(1);
         sqlite.close();
     });
@@ -316,6 +358,170 @@ describe("knowledge sync and fts5 query service", () => {
         const formatted = buildPrefetchedKnowledgeContext(hitList);
         expect(formatted).toContain("# Pre-fetched company knowledge hits");
         expect(formatted).toContain("get_knowledge_note");
+        sqlite.close();
+    });
+
+    it("reuses existing chunk embeddings on unchanged sections when another section in the same note is edited", async () => {
+        const root = await makeFixtureDir();
+        const sectionOne = [
+            "# Section One",
+            "",
+            "This first section documents the immutable authentication contract shared across internal services.",
+            "Every request must carry a validated bearer token in the Authorization header over HTTPS connections.",
+            "Missing credentials trigger an HTTP 401 response once enforcement mode is activated in production.",
+        ].join("\n");
+        const sectionTwoOriginal = [
+            "## Section Two",
+            "",
+            "This second section explains the legacy email upload payload using attachment_path_old for files.",
+            "Clients upload multipart payloads with a ten megabyte limit before asynchronous dispatch starts.",
+            "Workers validate the MIME type and store audit records inside the reporting queue database.",
+        ].join("\n");
+        const sectionTwoUpdated = [
+            "## Section Two",
+            "",
+            "This second section explains the revised email upload payload using attachment_path_new for files.",
+            "Clients upload multipart payloads with a twenty five megabyte limit before asynchronous dispatch starts.",
+            "Workers validate the MIME type and store audit records inside the reporting queue database.",
+        ].join("\n");
+
+        await writeFile(join(root, "contract.md"), `${sectionOne}\n\n${sectionTwoOriginal}\n`);
+
+        const { sqlite, dbInstance } = createTestDb();
+        sqlite
+            .query("INSERT INTO knowledge_engine (id, indexed_config_hash) VALUES (1, ?)")
+            .run("embed-cfg-v1");
+
+        const [source] = await dbInstance
+            .insert(schema.knowledgeSourceTable)
+            .values({ name: "Contracts", sourceType: "local_directory", localPath: root })
+            .returning();
+
+        const first = await syncKnowledgeSource(source.id, {}, { dbInstance, sqliteClient: sqlite, localRootAllowlist: null });
+        expect(first.addedCount).toBe(1);
+
+        const initialChunkList = sqlite
+            .query("SELECT id, chunk_index, content_hash FROM knowledge_chunk WHERE source_id = ? ORDER BY chunk_index ASC")
+            .all(source.id) as { id: number; chunk_index: number; content_hash: string }[];
+        expect(initialChunkList).toHaveLength(2);
+
+        const dummyBlob = new Uint8Array([1, 2, 3, 4]);
+        const otherBlob = new Uint8Array([9, 8, 7, 6]);
+        sqlite
+            .query(
+                "UPDATE knowledge_chunk SET embedding = ?, embedding_model = ?, embedding_dimension = ?, embedding_config_hash = ? WHERE id = ?",
+            )
+            .run(dummyBlob, "test-model", 1, "embed-cfg-v1", initialChunkList[0].id);
+        sqlite
+            .query(
+                "UPDATE knowledge_chunk SET embedding = ?, embedding_model = ?, embedding_dimension = ?, embedding_config_hash = ? WHERE id = ?",
+            )
+            .run(otherBlob, "test-model", 1, "embed-cfg-v1", initialChunkList[1].id);
+
+        await writeFile(join(root, "contract.md"), `${sectionOne}\n\n${sectionTwoUpdated}\n`);
+
+        const second = await syncKnowledgeSource(source.id, {}, { dbInstance, sqliteClient: sqlite, localRootAllowlist: null });
+        expect(second.updatedCount).toBe(1);
+
+        const updatedChunkList = sqlite
+            .query(
+                "SELECT chunk_index, embedding, embedding_model, embedding_dimension, embedding_config_hash FROM knowledge_chunk WHERE source_id = ? ORDER BY chunk_index ASC",
+            )
+            .all(source.id) as {
+            chunk_index: number;
+            embedding: Uint8Array | null;
+            embedding_model: string | null;
+            embedding_dimension: number | null;
+            embedding_config_hash: string | null;
+        }[];
+        expect(updatedChunkList).toHaveLength(2);
+        expect(Array.from(updatedChunkList[0].embedding ?? [])).toEqual([1, 2, 3, 4]);
+        expect(updatedChunkList[0].embedding_model).toBe("test-model");
+        expect(updatedChunkList[0].embedding_dimension).toBe(1);
+        expect(updatedChunkList[0].embedding_config_hash).toBe("embed-cfg-v1");
+
+        expect(updatedChunkList[1].embedding).toBeNull();
+        expect(updatedChunkList[1].embedding_model).toBeNull();
+        expect(updatedChunkList[1].embedding_dimension).toBeNull();
+        expect(updatedChunkList[1].embedding_config_hash).toBeNull();
+
+        const newHitList = searchKnowledge([source], "attachment_path_new", {}, { dbInstance, sqliteClient: sqlite });
+        expect(newHitList).toHaveLength(1);
+        expect(newHitList[0].matchType).toBe("fts");
+        expect(newHitList[0].url).toBeNull();
+        expect(newHitList[0].chunkId).not.toBeNull();
+
+        const oldHitList = searchKnowledge([source], "attachment_path_old", {}, { dbInstance, sqliteClient: sqlite });
+        expect(oldHitList).toHaveLength(0);
+
+        sqlite.close();
+    });
+
+    it("does not carry over chunk embeddings when knowledge_engine row is missing and rejects external_rag sync", async () => {
+        const root = await makeFixtureDir();
+        const sectionOne = [
+            "# Section One",
+            "",
+            "This first section documents the immutable authentication contract shared across internal services.",
+            "Every request must carry a validated bearer token in the Authorization header over HTTPS connections.",
+            "Missing credentials trigger an HTTP 401 response once enforcement mode is activated in production.",
+        ].join("\n");
+        const sectionTwoOriginal = [
+            "## Section Two",
+            "",
+            "This second section explains the legacy email upload payload using alpha_field_one for files.",
+            "Clients upload multipart payloads with a ten megabyte limit before asynchronous dispatch starts.",
+            "Workers validate the MIME type and store audit records inside the reporting queue database.",
+        ].join("\n");
+        const sectionTwoUpdated = [
+            "## Section Two",
+            "",
+            "This second section explains the revised email upload payload using beta_field_two for files.",
+            "Clients upload multipart payloads with a twenty megabyte limit before asynchronous dispatch starts.",
+            "Workers validate the MIME type and store audit records inside the reporting queue database.",
+        ].join("\n");
+
+        await writeFile(join(root, "contract.md"), `${sectionOne}\n\n${sectionTwoOriginal}\n`);
+
+        const { sqlite, dbInstance } = createTestDb();
+        const [source] = await dbInstance
+            .insert(schema.knowledgeSourceTable)
+            .values({ name: "NoEngine", sourceType: "local_directory", localPath: root })
+            .returning();
+
+        await syncKnowledgeSource(source.id, {}, { dbInstance, sqliteClient: sqlite, localRootAllowlist: null });
+        const chunkList = sqlite
+            .query("SELECT id FROM knowledge_chunk WHERE source_id = ? ORDER BY chunk_index ASC")
+            .all(source.id) as { id: number }[];
+        expect(chunkList).toHaveLength(2);
+        sqlite
+            .query(
+                "UPDATE knowledge_chunk SET embedding = ?, embedding_model = ?, embedding_dimension = ?, embedding_config_hash = ? WHERE id = ?",
+            )
+            .run(new Uint8Array([5, 6, 7, 8]), "test-model", 1, "embed-cfg-v1", chunkList[0].id);
+
+        await writeFile(join(root, "contract.md"), `${sectionOne}\n\n${sectionTwoUpdated}\n`);
+        await syncKnowledgeSource(source.id, {}, { dbInstance, sqliteClient: sqlite, localRootAllowlist: null });
+
+        const afterChunkList = sqlite
+            .query("SELECT embedding FROM knowledge_chunk WHERE source_id = ? ORDER BY chunk_index ASC")
+            .all(source.id) as { embedding: Uint8Array | null }[];
+        expect(afterChunkList).toHaveLength(2);
+        expect(afterChunkList[0].embedding).toBeNull();
+        expect(afterChunkList[1].embedding).toBeNull();
+
+        const [externalSource] = await dbInstance
+            .insert(schema.knowledgeSourceTable)
+            .values({
+                name: "External RAG",
+                sourceType: "external_rag",
+                externalRagUrl: "https://example.invalid/search",
+            })
+            .returning();
+        await expect(
+            syncKnowledgeSource(externalSource.id, {}, { dbInstance, sqliteClient: sqlite }),
+        ).rejects.toThrow();
+
         sqlite.close();
     });
 });

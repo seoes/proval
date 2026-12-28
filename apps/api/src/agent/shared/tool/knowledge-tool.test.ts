@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as schema from "@proval/db/schema";
-import { drizzle, ensureKnowledgeFtsTable } from "@proval/db";
+import { drizzle, ensureKnowledgeChunkFtsTable } from "@proval/db";
 import { syncKnowledgeSource } from "../../../knowledge/source-sync.service.js";
 import { getKnowledgeNoteTool } from "./get-knowledge-note.js";
 import { listKnowledgeNoteTool } from "./list-knowledge-note.js";
@@ -28,6 +28,29 @@ describe("knowledge agent tools", () => {
 
         const sqlite = new Database(":memory:");
         sqlite.run("PRAGMA foreign_keys = ON");
+        sqlite.run("CREATE TABLE model_provider (id INTEGER PRIMARY KEY AUTOINCREMENT)");
+        sqlite.run(`
+            CREATE TABLE knowledge_engine (
+                id INTEGER PRIMARY KEY NOT NULL,
+                mode TEXT NOT NULL DEFAULT 'fts',
+                connection_type TEXT NOT NULL DEFAULT 'model_provider',
+                model_provider_id INTEGER REFERENCES model_provider(id) ON DELETE SET NULL,
+                custom_base_url TEXT,
+                custom_api_key TEXT,
+                embedding_model TEXT,
+                embedding_dimension INTEGER,
+                indexed_model TEXT,
+                indexed_dimension INTEGER,
+                indexed_config_hash TEXT,
+                timeout_second INTEGER NOT NULL DEFAULT 30,
+                batch_size INTEGER NOT NULL DEFAULT 32,
+                reindex_status TEXT NOT NULL DEFAULT 'idle',
+                reindex_error TEXT,
+                last_reindexed_at INTEGER,
+                created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+                updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+            );
+        `);
         sqlite.run(`
             CREATE TABLE knowledge_source (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,7 +104,26 @@ describe("knowledge agent tools", () => {
             );
         `);
         sqlite.run("CREATE UNIQUE INDEX knowledge_note_source_path_uidx ON knowledge_note(source_id, path)");
-        ensureKnowledgeFtsTable(sqlite);
+        sqlite.run(`
+            CREATE TABLE knowledge_chunk (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                note_id INTEGER NOT NULL REFERENCES knowledge_note(id) ON DELETE CASCADE,
+                source_id INTEGER NOT NULL REFERENCES knowledge_source(id) ON DELETE CASCADE,
+                chunk_index INTEGER NOT NULL,
+                heading_path TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL,
+                content_hash TEXT NOT NULL,
+                embedding BLOB,
+                embedding_model TEXT,
+                embedding_dimension INTEGER,
+                embedding_config_hash TEXT,
+                created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+                updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+            );
+        `);
+        sqlite.run("CREATE UNIQUE INDEX knowledge_chunk_note_index_uidx ON knowledge_chunk(note_id, chunk_index)");
+        sqlite.run("CREATE INDEX knowledge_chunk_source_id_idx ON knowledge_chunk(source_id)");
+        ensureKnowledgeChunkFtsTable(sqlite);
 
         const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" }) as unknown as typeof import("@proval/db").default;
         const [source] = await dbInstance

@@ -1,7 +1,7 @@
 import type Database from "bun:sqlite";
 import db, {
     and,
-    ensureKnowledgeFtsTable,
+    ensureKnowledgeChunkFtsTable,
     eq,
     knowledgeNoteTable,
     knowledgeSourceTable,
@@ -111,10 +111,14 @@ function filterSourceByName(sourceList: KnowledgeSource[], sourceName?: string):
 }
 
 type SearchRow = {
+    chunk_id: number;
     note_id: number;
     source_id: number;
     path: string;
     title: string;
+    heading_path: string;
+    content: string;
+    link_list: string;
     snippet: string;
     score: number;
 };
@@ -127,7 +131,7 @@ export function searchKnowledge(
 ): KnowledgeSearchResultResponse[] {
     const dbInstance = deps.dbInstance ?? db;
     const sqliteClient = deps.sqliteClient ?? dbInstance.$client;
-    ensureKnowledgeFtsTable(sqliteClient);
+    ensureKnowledgeChunkFtsTable(sqliteClient);
 
     const activeSourceList = filterSourceByName(sourceList, options.sourceName);
     if (activeSourceList.length === 0) return [];
@@ -140,15 +144,20 @@ export function searchKnowledge(
     const placeholders = sourceIdList.map(() => "?").join(", ");
     const sqlQuery = `
         SELECT
+            c.id AS chunk_id,
             n.id AS note_id,
             n.source_id AS source_id,
             n.path AS path,
             n.title AS title,
-            snippet(knowledge_note_fts, 4, '[', ']', '...', 24) AS snippet,
-            bm25(knowledge_note_fts, 0.0, 0.0, 5.0, 3.0, 1.0) AS score
-        FROM knowledge_note_fts
-        INNER JOIN knowledge_note n ON n.id = knowledge_note_fts.note_id
-        WHERE knowledge_note_fts MATCH ?
+            c.heading_path AS heading_path,
+            c.content AS content,
+            n.link_list AS link_list,
+            snippet(knowledge_chunk_fts, 6, '[', ']', '...', 24) AS snippet,
+            bm25(knowledge_chunk_fts, 0.0, 0.0, 0.0, 5.0, 4.0, 3.0, 1.0) AS score
+        FROM knowledge_chunk_fts
+        INNER JOIN knowledge_chunk c ON c.id = knowledge_chunk_fts.chunk_id
+        INNER JOIN knowledge_note n ON n.id = c.note_id
+        WHERE knowledge_chunk_fts MATCH ?
           AND n.source_id IN (${placeholders})
         ORDER BY score ASC
         LIMIT ?
@@ -168,19 +177,19 @@ export function searchKnowledge(
     return rowList.map((row) => {
         const source = sourceById.get(row.source_id);
         return {
-            chunkId: null,
+            chunkId: row.chunk_id,
             noteId: row.note_id,
             sourceId: row.source_id,
             sourceName: source?.name ?? "",
             sourceType: source?.sourceType ?? "local_directory",
             path: row.path,
             title: row.title,
-            headingPath: "",
-            content: row.snippet,
+            headingPath: row.heading_path,
+            content: row.content,
             snippet: row.snippet,
             score: row.score,
             matchType: "fts",
-            linkList: [],
+            linkList: parseLinkList(row.link_list),
             url: null,
         };
     });

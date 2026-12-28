@@ -4,7 +4,7 @@ import { join, posix, resolve, sep } from "node:path";
 import { App } from "@octokit/app";
 import { Octokit } from "@octokit/rest";
 import db, {
-    ensureKnowledgeFtsTable,
+    ensureKnowledgeChunkFtsTable,
     eq,
     githubAppTable,
     githubInstallationTable,
@@ -15,6 +15,7 @@ import type { KnowledgeSyncResultResponse } from "@proval/types";
 import { getWorkspaceRoot } from "../git-provider/workspace.js";
 import { decrypt } from "../util/encrypt.js";
 import { log, logError } from "../util/log.js";
+import { chunkMarkdownNote } from "./chunker.js";
 import {
     computeContentHash,
     extractNoteTitle,
@@ -41,6 +42,14 @@ type ExistingNoteRow = {
     title: string;
     content_hash: string;
     link_list: string;
+};
+
+type PriorChunkRow = {
+    content_hash: string;
+    embedding: Uint8Array | null;
+    embedding_model: string | null;
+    embedding_dimension: number | null;
+    embedding_config_hash: string | null;
 };
 
 const inFlightSyncMap = new Map<string, Promise<KnowledgeSyncResultResponse>>();
@@ -290,7 +299,7 @@ async function runSyncKnowledgeSource(
 ): Promise<KnowledgeSyncResultResponse> {
     const dbInstance = deps.dbInstance ?? db;
     const sqliteClient = deps.sqliteClient ?? dbInstance.$client;
-    ensureKnowledgeFtsTable(sqliteClient);
+    ensureKnowledgeChunkFtsTable(sqliteClient);
 
     const [source] = await dbInstance
         .select()
@@ -299,6 +308,9 @@ async function runSyncKnowledgeSource(
         .limit(1);
     if (!source) {
         throw new Error(`Knowledge source not found: ${sourceId}`);
+    }
+    if (source.sourceType === "external_rag") {
+        throw new Error(`External RAG knowledge source cannot be synced: ${sourceId}`);
     }
 
     await dbInstance
@@ -373,6 +385,11 @@ async function runSyncKnowledgeSource(
         const nowUnix = Math.floor(Date.now() / 1000);
 
         const applyIndex = sqliteClient.transaction(() => {
+            const engineRow = sqliteClient
+                .query("SELECT indexed_config_hash FROM knowledge_engine WHERE id = 1 LIMIT 1")
+                .get() as { indexed_config_hash: string | null } | null;
+            const activeConfigHash = engineRow?.indexed_config_hash ?? null;
+
             const existingRowList = sqliteClient
                 .query(
                     "SELECT id, path, title, content_hash, link_list FROM knowledge_note WHERE source_id = ?",
@@ -387,10 +404,79 @@ async function runSyncKnowledgeSource(
                 "UPDATE knowledge_note SET title = ?, content = ?, content_hash = ?, link_list = ?, updated_at = ? WHERE id = ?",
             );
             const deleteNoteStmt = sqliteClient.query("DELETE FROM knowledge_note WHERE id = ?");
-            const insertFtsStmt = sqliteClient.query(
-                "INSERT INTO knowledge_note_fts (note_id, source_id, title, path, content) VALUES (?, ?, ?, ?, ?)",
+            const selectPriorChunkStmt = sqliteClient.query(
+                "SELECT content_hash, embedding, embedding_model, embedding_dimension, embedding_config_hash FROM knowledge_chunk WHERE note_id = ?",
             );
-            const deleteFtsByNoteIdStmt = sqliteClient.query("DELETE FROM knowledge_note_fts WHERE note_id = ?");
+            const deleteChunkByNoteIdStmt = sqliteClient.query("DELETE FROM knowledge_chunk WHERE note_id = ?");
+            const deleteChunkFtsByNoteIdStmt = sqliteClient.query("DELETE FROM knowledge_chunk_fts WHERE note_id = ?");
+            const insertChunkStmt = sqliteClient.query(
+                `INSERT INTO knowledge_chunk (
+                    note_id,
+                    source_id,
+                    chunk_index,
+                    heading_path,
+                    content,
+                    content_hash,
+                    embedding,
+                    embedding_model,
+                    embedding_dimension,
+                    embedding_config_hash,
+                    created_at,
+                    updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING id`,
+            );
+            const insertChunkFtsStmt = sqliteClient.query(
+                "INSERT INTO knowledge_chunk_fts (chunk_id, note_id, source_id, title, heading_path, path, content) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            );
+
+            const replaceNoteChunkList = (
+                noteId: number,
+                note: { path: string; title: string; content: string },
+            ): void => {
+                const reusableByHash = new Map<string, PriorChunkRow>();
+                if (activeConfigHash !== null) {
+                    const priorRowList = selectPriorChunkStmt.all(noteId) as PriorChunkRow[];
+                    for (const prior of priorRowList) {
+                        if (prior.embedding === null) continue;
+                        if (prior.embedding_config_hash !== activeConfigHash) continue;
+                        if (!reusableByHash.has(prior.content_hash)) {
+                            reusableByHash.set(prior.content_hash, prior);
+                        }
+                    }
+                }
+
+                deleteChunkFtsByNoteIdStmt.run(noteId);
+                deleteChunkByNoteIdStmt.run(noteId);
+
+                const chunkDraftList = chunkMarkdownNote(note.path, note.title, note.content);
+                for (const chunk of chunkDraftList) {
+                    const prior = reusableByHash.get(chunk.contentHash);
+                    const insertedChunk = insertChunkStmt.get(
+                        noteId,
+                        sourceId,
+                        chunk.chunkIndex,
+                        chunk.headingPath,
+                        chunk.content,
+                        chunk.contentHash,
+                        prior?.embedding ?? null,
+                        prior?.embedding_model ?? null,
+                        prior?.embedding_dimension ?? null,
+                        prior?.embedding_config_hash ?? null,
+                        nowUnix,
+                        nowUnix,
+                    ) as { id: number };
+                    insertChunkFtsStmt.run(
+                        insertedChunk.id,
+                        noteId,
+                        sourceId,
+                        note.title,
+                        chunk.headingPath,
+                        note.path,
+                        chunk.content,
+                    );
+                }
+            };
 
             for (const note of preparedNoteList) {
                 const existing = existingByPath.get(note.path);
@@ -405,7 +491,7 @@ async function runSyncKnowledgeSource(
                         nowUnix,
                         nowUnix,
                     ) as { id: number };
-                    insertFtsStmt.run(inserted.id, sourceId, note.title, note.path, note.content);
+                    replaceNoteChunkList(inserted.id, note);
                     addedCount += 1;
                     continue;
                 }
@@ -417,14 +503,13 @@ async function runSyncKnowledgeSource(
                     existing.title !== note.title;
                 if (changed) {
                     updateNoteStmt.run(note.title, note.content, note.contentHash, note.linkListJson, nowUnix, existing.id);
-                    deleteFtsByNoteIdStmt.run(existing.id);
-                    insertFtsStmt.run(existing.id, sourceId, note.title, note.path, note.content);
+                    replaceNoteChunkList(existing.id, note);
                     updatedCount += 1;
                 }
             }
 
             for (const removed of existingByPath.values()) {
-                deleteFtsByNoteIdStmt.run(removed.id);
+                deleteChunkFtsByNoteIdStmt.run(removed.id);
                 deleteNoteStmt.run(removed.id);
                 removedCount += 1;
             }

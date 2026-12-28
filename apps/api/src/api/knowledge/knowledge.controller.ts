@@ -246,7 +246,7 @@ export const removeKnowledgeSource: Handler = async (c) => {
         .limit(1);
     if (!existing) return c.json({ error: "Knowledge source not found" }, 404);
 
-    db.$client.query("DELETE FROM knowledge_note_fts WHERE source_id = ?").run(sourceId);
+    db.$client.query("DELETE FROM knowledge_chunk_fts WHERE source_id = ?").run(sourceId);
     await db.delete(knowledgeSourceTable).where(eq(knowledgeSourceTable.id, sourceId));
     return c.json({ message: "Knowledge source deleted" }, 200);
 };
