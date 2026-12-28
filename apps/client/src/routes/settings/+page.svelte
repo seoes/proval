@@ -416,7 +416,7 @@
                 <span>Signet (based on Proval) · AGPL-3.0</span>
                 <span>·</span>
                 <a
-                    href="https://github.com/MVoikolesco/proval"
+                    href="https://github.com/MVoikolesco/Signet"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="underline underline-offset-2 hover:text-foreground">

@@ -2,6 +2,8 @@
 
 An enterprise-focused, self-hosted LLM code review agent. Connect it to your Git host, ground reviews in your company's internal knowledge base, bring your own model, and review pull requests and issues on your own infrastructure.
 
+[Releases](https://github.com/MVoikolesco/Signet/releases) | [Container Image (GHCR)](https://github.com/MVoikolesco/Signet/pkgs/container/signet) | [Notice](NOTICE.md) | [License (AGPL-3.0)](LICENSE)
+
 > **Signet** is a modified fork of [Proval](https://github.com/seoes/proval), licensed under the [GNU Affero General Public License v3.0](LICENSE). See [NOTICE.md](NOTICE.md) for attribution and change history.
 
 ## Why Signet
@@ -24,22 +26,18 @@ An enterprise-focused, self-hosted LLM code review agent. Connect it to your Git
 
 ## Quick Start
 
-### Build and Run with Docker Compose
+Pre-built multi-arch (`linux/amd64`, `linux/arm64`) images are published on GitHub Container Registry:
 
-Clone this repository and build locally:
+- **Package page:** https://github.com/MVoikolesco/Signet/pkgs/container/signet
+- **Latest image:** `ghcr.io/mvoikolesco/signet:latest`
+- **Pinned versions:** `ghcr.io/mvoikolesco/signet:v0.1.0` (see [Releases](https://github.com/MVoikolesco/Signet/releases))
 
-```bash
-git clone https://github.com/MVoikolesco/proval.git signet
-cd signet
-```
-
-Create a `compose.yml`:
+### Docker Compose (Recommended)
 
 ```yaml
 services:
     signet:
-        build: .
-        image: signet:local
+        image: ghcr.io/mvoikolesco/signet:latest # or pin a release tag like :v0.1.0
         container_name: signet
         ports:
             - "7900:7900"
@@ -60,10 +58,41 @@ openssl rand -base64 32
 Start the service:
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
 SQLite runs in WAL mode (`app.db-wal` and `app.db-shm` live next to `app.db`), so always mount the full `/data` directory and stop the container before backing it up. When serving the dashboard over HTTPS, set `COOKIE_SECURE=true`.
+
+### Docker Run
+
+```bash
+docker pull ghcr.io/mvoikolesco/signet:latest
+
+docker run -d \
+  --name signet \
+  -p 7900:7900 \
+  -p 7901:7901 \
+  -v signet-data:/data \
+  -e DB_FILE_NAME=/data/app.db \
+  -e ENCRYPTION_KEY=[Encryption Key] \
+  ghcr.io/mvoikolesco/signet:latest
+```
+
+### Upgrading from Proval
+
+Signet is drop-in compatible with existing Proval volumes (`/data/app.db`), ports (`7900` / `7901`), environment variables (`ENCRYPTION_KEY`, `DB_FILE_NAME`), and sessions:
+
+1. Stop the running container and back up `./data/` (including `app.db`, `app.db-wal`, and `app.db-shm`).
+2. Replace `image: ghcr.io/seoes/proval:...` with `image: ghcr.io/mvoikolesco/signet:latest` (or a pinned tag like `:v0.1.0`).
+3. Start the container with `docker compose up -d`. Database migrations run automatically on startup.
+
+### Build from Source
+
+```bash
+git clone https://github.com/MVoikolesco/Signet.git signet
+cd signet
+docker build -t signet:local .
+```
 
 ## How It Works
 
@@ -88,7 +117,7 @@ Webhook event / Manual rerun
 ## Development
 
 ```bash
-git clone https://github.com/MVoikolesco/proval.git signet
+git clone https://github.com/MVoikolesco/Signet.git signet
 cd signet
 bun install
 cp .env.example .env

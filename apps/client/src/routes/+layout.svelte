@@ -12,7 +12,7 @@
     import { isAuthPagePath } from "$lib/auth";
     import { initializeTheme } from "$lib/store/theme";
 
-    const GITHUB_URL = "https://github.com/MVoikolesco/proval";
+    const GITHUB_URL = "https://github.com/MVoikolesco/Signet";
 
     const { children } = $props();
     const demoMode = isDemoMode();

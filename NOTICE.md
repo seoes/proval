@@ -4,7 +4,7 @@
 
 - **Original project:** Proval — <https://github.com/seoes/proval>
 - **License:** GNU Affero General Public License v3.0 (AGPL-3.0). See [LICENSE](./LICENSE).
-- **Fork repository:** <https://github.com/MVoikolesco/proval>
+- **Fork repository:** <https://github.com/MVoikolesco/Signet>
 - **Date of modification notice:** 2026-12-28
 
 ## Notice of Modification
