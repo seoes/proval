@@ -249,6 +249,7 @@ async function defaultEmbedBatchClient(
         {
             model: config.model,
             input: inputList,
+            encoding_format: "float",
         },
         signal ? { signal } : undefined,
     );
