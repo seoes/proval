@@ -243,14 +243,16 @@ if (process.env.PROVAL_CLOSED_PR_REVIEW_TEST_CHILD !== "1") {
         expect(replyRow.status).toBe("started");
     });
 
-    it("ignores cancel errors for finished activities", async () => {
+    it("leaves a completed review unchanged on close", async () => {
         cancelSpy.mockRestore();
-        await insertActivity("pr_review", "completed", 13);
+        const completed = await insertActivity("pr_review", "completed", 13);
         const response = await postGitLabMergeRequest({
             object_attributes: { action: "close", iid: 13 },
         });
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ message: "Skipped: no review to cancel" });
+        const [completedRow] = await db.select().from(activityTable).where(eq(activityTable.id, completed.id));
+        expect(completedRow.status).toBe("completed");
     });
 
     it("cancel without reason leaves errorMessage empty", async () => {

@@ -408,7 +408,11 @@ describe("batch resume with fake sender", () => {
             {
                 stdout: "pipe",
                 stderr: "pipe",
-                env: childEnv({ BENCHMARK_FAKE_SENDER: "scripted", BENCHMARK_CASE_CONCURRENCY: "2" }),
+                env: childEnv({
+                    BENCHMARK_FAKE_SENDER: "scripted",
+                    BENCHMARK_CASE_CONCURRENCY: "2",
+                    BENCHMARK_FAKE_SUB_DELAY_MS: "400",
+                }),
             },
         );
         expect(await proc.exited).toBe(0);
@@ -420,10 +424,19 @@ describe("batch resume with fake sender", () => {
         const resultList = (await readFile(join(batchDir, "result.jsonl"), "utf-8"))
             .trim()
             .split("\n")
-            .map((line) => JSON.parse(line) as { type: string; repeatIndex: number; status?: string })
+            .map((line) => JSON.parse(line) as {
+                type: string;
+                repeatIndex: number;
+                status?: string;
+                startedAt: string;
+                finishedAt: string;
+            })
             .filter((line) => line.type === "result");
         expect(resultList.map((line) => line.repeatIndex).sort()).toEqual([1, 2]);
         expect(resultList.every((line) => line.status === "completed")).toBe(true);
+        const lastStart = Math.max(...resultList.map((line) => Date.parse(line.startedAt)));
+        const firstFinish = Math.min(...resultList.map((line) => Date.parse(line.finishedAt)));
+        expect(lastStart).toBeLessThan(firstFinish);
     }, 120_000);
 });
 

@@ -412,6 +412,8 @@ if (process.env.PROVAL_ACTIVITY_QUEUE_TEST_CHILD !== "1") {
             const otherId = await activityQueue.push(reviewInput(repository.id, modelProvider.id, 2, "sha-3"));
             activityQueue.drain();
             await Bun.sleep(80);
+            const [queued] = await db.select().from(activityTable).where(eq(activityTable.id, queuedId));
+            expect(queued.status).toBe("queued");
             const other = await waitForStatus(otherId, "started", 3000);
             expect(other.status).toBe("started");
             const [samePr] = await db.select().from(activityTable).where(eq(activityTable.id, startedId));

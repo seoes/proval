@@ -198,7 +198,7 @@ describe("Workspace git diffs", () => {
         }
     });
 
-    it("clears previousRef on clean", async () => {
+    it("rejects push changes after clean", async () => {
         const fixture = await createWorkspaceGitFixture();
         try {
             const provider = createMockProvider();
