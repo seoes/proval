@@ -8,6 +8,7 @@
         CubeIcon,
         GitBranchIcon,
         ChatCircleTextIcon,
+        BookOpenIcon,
         GearIcon,
         UsersIcon,
     } from "phosphor-svelte";
@@ -51,6 +52,11 @@
                     label: "Model Provider",
                     href: "/model-provider",
                     icon: CubeIcon,
+                },
+                {
+                    label: "Knowledge",
+                    href: "/knowledge",
+                    icon: BookOpenIcon,
                 },
             ],
         },

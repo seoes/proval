@@ -1,6 +1,7 @@
 import type { AgentLoopEvent, LlmSender, ActivityTokenUsage } from "../llm/loop.js";
 import type { GitProvider } from "../../git-provider/types.js";
 import type { Workspace } from "../../git-provider/workspace.js";
+import type { ResolvedKnowledgeContext } from "../../knowledge/knowledge.service.js";
 import type { ReviewHandoff } from "./review/handoff.schema.js";
 import type { ReviewUnit, SkippedFile } from "./review/plan.schema.js";
 
@@ -29,6 +30,8 @@ type PullRequestReviewParams = {
     triageEnabled?: boolean;
     /** Model provider cap on review units. Null leaves it to the planner. */
     reviewUnitCap?: number | null;
+    /** Optional resolved company knowledge context for plan and sub agents. */
+    knowledgeContext?: ResolvedKnowledgeContext | null;
     /** Optional diagnostic event sink. Production calls omit it and keep their behavior. */
     onEvent?: (event: ReviewMeasureEvent) => void;
 };

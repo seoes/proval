@@ -10,8 +10,10 @@ export function postPullRequestCommentTool(
     language: string,
     activityId: number,
     isEvaluationRequired: boolean,
+    inlineRequirement?: { hasMainIssueCandidate: boolean; getInlineCount: () => number },
 ): AgentTool {
     const commentService = new CommentService();
+    let inlineReminderSent = false;
     return {
         name: "post_pull_request_comment",
         description: [
@@ -35,6 +37,16 @@ export function postPullRequestCommentTool(
             required: isEvaluationRequired ? ["body", "isGood"] : ["body"],
         },
         execute: async (args) => {
+            if (
+                inlineRequirement?.hasMainIssueCandidate &&
+                inlineRequirement.getInlineCount() === 0 &&
+                !inlineReminderSent
+            ) {
+                inlineReminderSent = true;
+                throw new Error(
+                    "Inline comments are enabled and this review has critical or problem findings. Call create_single_line_comment or create_multi_line_comment for each Main Issue first, then call post_pull_request_comment.",
+                );
+            }
             const body = String(args.body);
             const comment = await provider.createPullRequestComment(prIid, body);
             await commentService.create(activityId, "comment", comment.id, comment.body);

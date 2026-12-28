@@ -1,7 +1,12 @@
 import type { Handler } from "hono";
 import { RepositoryService } from "./repository.service.js";
 import { isValidMaxRetries } from "@proval/types";
-import type { RepositoryCreateInput, RepositoryUpdateInput, SecretInput } from "@proval/types";
+import type {
+    RepositoryBulkUpdateInput,
+    RepositoryCreateInput,
+    RepositoryUpdateInput,
+    SecretInput,
+} from "@proval/types";
 import { validateAllowedBranchList } from "../../util/allowed-target-branch.js";
 import { normalizeWebhookSecret, WebhookCredentialError } from "../../util/webhook-secret.js";
 
@@ -19,6 +24,45 @@ function prReviewOnReviewerSettingError(input: RepositoryUpdateInput): string | 
         typeof input.prReviewOnReviewer !== "boolean"
     ) {
         return "prReviewOnReviewer must be a boolean";
+    }
+    return null;
+}
+
+function knowledgeSettingError(input: RepositoryUpdateInput): string | null {
+    if (input.knowledgeEnabled !== undefined && typeof input.knowledgeEnabled !== "boolean") {
+        return "knowledgeEnabled must be a boolean";
+    }
+    if (
+        input.knowledgeSelectionMode !== undefined &&
+        input.knowledgeSelectionMode !== "global_default" &&
+        input.knowledgeSelectionMode !== "selected"
+    ) {
+        return "knowledgeSelectionMode must be global_default or selected";
+    }
+    if (
+        input.knowledgeSourceIdList !== undefined &&
+        (!Array.isArray(input.knowledgeSourceIdList) ||
+            input.knowledgeSourceIdList.some((id) => !Number.isSafeInteger(id) || id <= 0))
+    ) {
+        return "knowledgeSourceIdList must be an array of positive integers";
+    }
+    if (
+        input.knowledgeMaxSearchResultCount !== undefined &&
+        input.knowledgeMaxSearchResultCount !== null &&
+        (!Number.isSafeInteger(input.knowledgeMaxSearchResultCount) ||
+            input.knowledgeMaxSearchResultCount < 1 ||
+            input.knowledgeMaxSearchResultCount > 30)
+    ) {
+        return "knowledgeMaxSearchResultCount must be an integer from 1 to 30";
+    }
+    if (
+        input.knowledgeMaxNoteCharacterCount !== undefined &&
+        input.knowledgeMaxNoteCharacterCount !== null &&
+        (!Number.isSafeInteger(input.knowledgeMaxNoteCharacterCount) ||
+            input.knowledgeMaxNoteCharacterCount < 500 ||
+            input.knowledgeMaxNoteCharacterCount > 100_000)
+    ) {
+        return "knowledgeMaxNoteCharacterCount must be an integer from 500 to 100000";
     }
     return null;
 }
@@ -47,6 +91,8 @@ export const createRepository: Handler = async (c) => {
     if (retryError) return c.json({ error: retryError }, 400);
     const prReviewOnReviewerError = prReviewOnReviewerSettingError(body);
     if (prReviewOnReviewerError) return c.json({ error: prReviewOnReviewerError }, 400);
+    const knowledgeError = knowledgeSettingError(body);
+    if (knowledgeError) return c.json({ error: knowledgeError }, 400);
 
     if (Object.hasOwn(body, "prAllowedTargetBranchList")) {
         try {
@@ -107,6 +153,8 @@ export const updateRepository: Handler = async (c) => {
     if (retryError) return c.json({ error: retryError }, 400);
     const prReviewOnReviewerError = prReviewOnReviewerSettingError(body);
     if (prReviewOnReviewerError) return c.json({ error: prReviewOnReviewerError }, 400);
+    const knowledgeError = knowledgeSettingError(body);
+    if (knowledgeError) return c.json({ error: knowledgeError }, 400);
 
     if (Object.hasOwn(body, "prAllowedTargetBranchList")) {
         try {
@@ -223,6 +271,33 @@ export const findBotUsername: Handler = async (c) => {
     } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         return c.json({ error: "Failed to fetch bot username from Git provider", message: msg }, 502);
+    }
+};
+
+export const bulkUpdateRepository: Handler = async (c) => {
+    const repositoryService = new RepositoryService();
+    const body = await c.req.json<RepositoryBulkUpdateInput>();
+    try {
+        const result = await repositoryService.bulkUpdate(body);
+        return c.json(result, 200);
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (
+            message.startsWith("Select at least one") ||
+            message.startsWith("Custom instructions") ||
+            message.startsWith("modelProviderId") ||
+            message.startsWith("modelName") ||
+            message.startsWith("reasoningEffort") ||
+            message.startsWith("language") ||
+            message.startsWith("maxRetries") ||
+            message.startsWith("prReviewOnPush") ||
+            message.startsWith("knowledgeSelectionMode") ||
+            message.startsWith("knowledgeSourceIdList") ||
+            message.startsWith("Boolean field")
+        ) {
+            return c.json({ error: message }, 400);
+        }
+        throw error;
     }
 };
 

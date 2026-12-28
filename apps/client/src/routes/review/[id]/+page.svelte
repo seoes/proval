@@ -81,6 +81,7 @@
     });
 
     let isRetrying = $state(false);
+    let isRerunning = $state(false);
     let selectedLabel = $state<string | null>(null);
 
     const canRetry = $derived(
@@ -89,6 +90,9 @@
             (review.type === "pr_review" ||
                 review.type === "issue_open" ||
                 ((review.type === "pr_reply" || review.type === "issue_reply") && review.targetCommentId != null)),
+    );
+    const canRerun = $derived(
+        review.status === "completed" && review.type === "pr_review" && review.repositoryId != null,
     );
     const isQueuedOrStarted = $derived(review.status === "queued" || review.status === "started");
     const canCancel = $derived(isQueuedOrStarted);
@@ -130,6 +134,30 @@
             await goto(backToListHref);
         } finally {
             isRetrying = false;
+        }
+    }
+
+    async function onRerun(): Promise<void> {
+        if (isRerunning || !canRerun) return;
+
+        const confirmed = await openConfirm(
+            "Queue a new full review for this pull request using the current repository and knowledge settings?",
+            { title: "Rerun pull request review", confirmText: "Rerun review" },
+        );
+        if (!confirmed) return;
+
+        isRerunning = true;
+        try {
+            const response = await fetchApi(`/activity/${review.id}/rerun`, { method: "POST" });
+            if (!response.ok) {
+                const body = (await response.json().catch(() => null)) as { error?: string } | null;
+                await openAlert(body?.error ?? "Failed to rerun pull request review");
+                return;
+            }
+            const body = (await response.json().catch(() => null)) as { id?: number } | null;
+            await goto(body?.id ? `/review/${body.id}` : backToListHref);
+        } finally {
+            isRerunning = false;
         }
     }
 
@@ -414,7 +442,7 @@
                         <span class="ml-1.5 font-medium text-foreground tabular-nums">{cacheRateLabel}</span>
                     </div>
                 </div>
-                {#if targetWebUrl || canCancel || canRetry}
+                {#if targetWebUrl || canCancel || canRetry || canRerun}
                     <div class="flex shrink-0 flex-wrap items-center justify-end gap-2 md:ml-4">
                         {#if targetWebUrl}
                             <Button href={targetWebUrl} secondary target="_blank" rel="noopener noreferrer">
@@ -428,6 +456,10 @@
                         {:else if canRetry}
                             <Button primary type="button" disabled={isRetrying} onclick={() => void onRetry()}>
                                 {isRetrying ? "Retrying…" : "Retry"}
+                            </Button>
+                        {:else if canRerun}
+                            <Button primary type="button" disabled={isRerunning} onclick={() => void onRerun()}>
+                                {isRerunning ? "Queueing…" : "Rerun review"}
                             </Button>
                         {/if}
                     </div>

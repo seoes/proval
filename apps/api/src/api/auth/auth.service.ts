@@ -1,10 +1,23 @@
-import db, { instanceSettingTable, sessionTable, userTable, eq, count, and, gt, asc } from "@proval/db";
-import type {
-    AuthCredentialInput,
-    AuthMeResponse,
-    InstanceSettingResponse,
-    InstanceSettingUpdateInput,
-    UserResponse,
+import db, {
+    instanceSettingTable,
+    repositoryTable,
+    sessionTable,
+    userTable,
+    eq,
+    count,
+    and,
+    gt,
+    asc,
+} from "@proval/db";
+import {
+    USER_PROMPT_MAX_LENGTH,
+    type AuthCredentialInput,
+    type AuthMeResponse,
+    type InstanceSettingApplyReviewDefaultInput,
+    type InstanceSettingApplyReviewDefaultResponse,
+    type InstanceSettingResponse,
+    type InstanceSettingUpdateInput,
+    type UserResponse,
 } from "@proval/types";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -35,6 +48,17 @@ async function refreshLastActiveAt(userId: string, previous: Date | null): Promi
 function createSessionToken(): string {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     return Buffer.from(bytes).toString("base64url");
+}
+
+export function resolveEffectiveReviewConfig(
+    repository: { language: string; userPrompt: string | null },
+    instanceSetting: { defaultLanguage: string | null; defaultUserPrompt: string | null },
+): { language: string; userPrompt: string | null } {
+    const language = repository.language.trim() || instanceSetting.defaultLanguage?.trim() || "English";
+    const globalPrompt = instanceSetting.defaultUserPrompt?.trim() ?? "";
+    const repositoryPrompt = repository.userPrompt?.trim() ?? "";
+    const userPrompt = [globalPrompt, repositoryPrompt].filter(Boolean).join("\n\n") || null;
+    return { language, userPrompt };
 }
 
 export class AuthService {
@@ -76,6 +100,8 @@ export class AuthService {
             isRegistrationEnabled: setting.registrationEnabled,
             isRerunInterruptedActivity: setting.rerunInterruptedActivity,
             isWaitForRunningActivityOnShutdown: setting.waitForRunningActivityOnShutdown,
+            defaultLanguage: setting.defaultLanguage ?? null,
+            defaultUserPrompt: setting.defaultUserPrompt ?? null,
         };
     }
 
@@ -326,11 +352,33 @@ export class AuthService {
         const nextRerunInterrupted = input.isRerunInterruptedActivity;
         const nextWaitOnShutdown = input.isWaitForRunningActivityOnShutdown;
 
+        let nextDefaultLanguage = current.defaultLanguage ?? null;
+        if (input.defaultLanguage !== undefined) {
+            if (input.defaultLanguage !== null && typeof input.defaultLanguage !== "string") {
+                throw new Error("defaultLanguage must be a string or null");
+            }
+            nextDefaultLanguage = input.defaultLanguage?.trim() || null;
+        }
+
+        let nextDefaultUserPrompt = current.defaultUserPrompt ?? null;
+        if (input.defaultUserPrompt !== undefined) {
+            if (input.defaultUserPrompt !== null && typeof input.defaultUserPrompt !== "string") {
+                throw new Error("defaultUserPrompt must be a string or null");
+            }
+            const trimmedPrompt = input.defaultUserPrompt?.trim() ?? "";
+            if (trimmedPrompt.length > USER_PROMPT_MAX_LENGTH) {
+                throw new Error(`Custom instructions must be at most ${USER_PROMPT_MAX_LENGTH} characters`);
+            }
+            nextDefaultUserPrompt = trimmedPrompt || null;
+        }
+
         if (
             nextAuth === current.authEnabled &&
             nextRegistration === current.registrationEnabled &&
             nextRerunInterrupted === current.rerunInterruptedActivity &&
-            nextWaitOnShutdown === current.waitForRunningActivityOnShutdown
+            nextWaitOnShutdown === current.waitForRunningActivityOnShutdown &&
+            nextDefaultLanguage === (current.defaultLanguage ?? null) &&
+            nextDefaultUserPrompt === (current.defaultUserPrompt ?? null)
         ) {
             return this.toInstanceSettingResponse(current);
         }
@@ -342,10 +390,28 @@ export class AuthService {
                 registrationEnabled: nextRegistration,
                 rerunInterruptedActivity: nextRerunInterrupted,
                 waitForRunningActivityOnShutdown: nextWaitOnShutdown,
+                defaultLanguage: nextDefaultLanguage,
+                defaultUserPrompt: nextDefaultUserPrompt,
             })
             .where(eq(instanceSettingTable.id, 1))
             .returning();
         return this.toInstanceSettingResponse(updated[0]);
+    }
+
+    public async applyReviewDefaultToRepositoryList(
+        input: InstanceSettingApplyReviewDefaultInput,
+    ): Promise<InstanceSettingApplyReviewDefaultResponse> {
+        const applyLanguage = input.applyLanguage === true;
+        const clearRepositoryPrompt = input.clearRepositoryPrompt === true;
+        if (!applyLanguage && !clearRepositoryPrompt) {
+            throw new Error("Select at least one default to apply");
+        }
+        const patch: { language?: string; userPrompt?: string | null } = {};
+        if (applyLanguage) patch.language = "";
+        if (clearRepositoryPrompt) patch.userPrompt = null;
+
+        const updatedList = await db.update(repositoryTable).set(patch).returning({ id: repositoryTable.id });
+        return { updatedCount: updatedList.length };
     }
 }
 

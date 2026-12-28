@@ -10,6 +10,7 @@ import type {
     RepositoryInsert,
     User,
 } from "@proval/db/schema";
+import type { KnowledgeSelectionMode } from "./knowledge.js";
 
 export function isValidMaxRetries(value: unknown): value is number {
     return value === 1 || value === 2 || value === 3;
@@ -20,6 +21,7 @@ export type RepositoryResponse = Omit<
     "webhookSecret" | "webhookSigningToken" | "accessToken" | "accessTokenId"
 > & {
     lastUsedAt: Date | null;
+    knowledgeSourceIdList: number[];
 };
 export type ModelProviderResponse = Pick<
     ModelProvider,
@@ -93,7 +95,9 @@ export type GitHubRepositoryResponse = {
 // Update types (for PUT - excludes sensitive fields)
 export type RepositoryUpdateInput = Partial<
     Omit<RepositoryInsert, "webhookSecret" | "webhookSigningToken" | "createdAt" | "updatedAt">
->;
+> & {
+    knowledgeSourceIdList?: number[];
+};
 export type ModelProviderUpdateInput = Partial<
     Pick<
         ModelProvider,
@@ -112,7 +116,9 @@ export type ModelProviderUpdateInput = Partial<
 export type AccessUpdateInput = Partial<Omit<AccessInsert, "accessToken" | "createdAt" | "updatedAt">>;
 
 // Create input types (sensitive fields included)
-export type RepositoryCreateInput = Omit<RepositoryInsert, "id" | "createdAt" | "updatedAt">;
+export type RepositoryCreateInput = Omit<RepositoryInsert, "id" | "createdAt" | "updatedAt"> & {
+    knowledgeSourceIdList?: number[];
+};
 export type AccessCreateInput = Pick<AccessInsert, "provider" | "name" | "baseUrl" | "accessToken">;
 export type GitHubAppCreateInput = Pick<GitHubAppInsert, "appId" | "slug" | "privateKey" | "webhookSecret">;
 
@@ -177,6 +183,8 @@ export type InstanceSettingResponse = {
     isRegistrationEnabled: boolean;
     isRerunInterruptedActivity: boolean;
     isWaitForRunningActivityOnShutdown: boolean;
+    defaultLanguage: string | null;
+    defaultUserPrompt: string | null;
 };
 
 export type InstanceSettingUpdateInput = {
@@ -184,6 +192,47 @@ export type InstanceSettingUpdateInput = {
     isRegistrationEnabled: boolean;
     isRerunInterruptedActivity: boolean;
     isWaitForRunningActivityOnShutdown: boolean;
+    defaultLanguage?: string | null;
+    defaultUserPrompt?: string | null;
+};
+
+export type InstanceSettingApplyReviewDefaultInput = {
+    applyLanguage?: boolean;
+    clearRepositoryPrompt?: boolean;
+};
+
+export type InstanceSettingApplyReviewDefaultResponse = {
+    updatedCount: number;
+};
+
+export type RepositoryBulkUpdatePatch = {
+    modelProviderId?: number;
+    modelName?: string;
+    reasoningEffort?: ReasoningEffort | null;
+    language?: string;
+    userPrompt?: string | null;
+    autoRetry?: boolean;
+    maxRetries?: number;
+    prEnabled?: boolean;
+    prInlineReview?: boolean;
+    prReviewOnPush?: PrReviewOnPush;
+    prReviewOnTrigger?: boolean;
+    prReviewOnReviewer?: boolean | null;
+    prIgnoreDraft?: boolean;
+    prReplyEnabled?: boolean;
+    prMentionOnly?: boolean;
+    knowledgeEnabled?: boolean;
+    knowledgeSelectionMode?: KnowledgeSelectionMode;
+    knowledgeSourceIdList?: number[];
+};
+
+export type RepositoryBulkUpdateInput = {
+    repositoryIdList: number[];
+    patch: RepositoryBulkUpdatePatch;
+};
+
+export type RepositoryBulkUpdateResponse = {
+    updatedCount: number;
 };
 
 export type AuthCredentialInput = {
@@ -202,6 +251,8 @@ export const apiScopeValueList = [
     "access:write",
     "settings:read",
     "settings:write",
+    "knowledge:read",
+    "knowledge:write",
 ] as const;
 
 export type ApiScope = (typeof apiScopeValueList)[number];

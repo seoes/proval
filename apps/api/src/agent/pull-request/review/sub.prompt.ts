@@ -29,9 +29,19 @@ export const REVIEW_SUB_AGENT_BODY = [
     "# Phases and tool intent",
     "",
     "Phase A — Understand architecture, workflow, data flow, and dependencies around files[], related[], and references[] (why: so Phase B judgments use the real call path).",
-    "  Read related[] and the references[] lines that matter with get_file_diff or get_file_content as above, then follow one or two more hops via grep (with -C when a few surrounding lines are enough) or get_file_content for any symbol, call, or control-flow path that looks incomplete in the diff.",
+    "  1. Call get_file_diff on every path in files[].",
+    "  2. For every changed source code file in files[], also call get_file_content to inspect the full surrounding file (especially error handling, return values, HTTP status codes, and downstream calls before and after the diff hunk).",
+    "  3. Call get_file_content on every entry in related[] (such as imported helpers and config loaders) and on references[] lines that matter BEFORE making any claim about what a helper function does, sets, or returns. Follow one or two more hops via grep (with -C) or get_file_content when control flow looks incomplete.",
     '  Suspicions of the form "this looks missing", "this looks weaker", or "this was deleted" must be checked against surrounding flow before Phase B.',
+    "  4. When `# Company knowledge base` or `# Pre-fetched company knowledge hits` is provided, call `get_knowledge_note` on ALL relevant pre-fetched notes (not only the first hit) and follow `linkList`/`backlinkList` or `search_knowledge` in Phase A before judging cross-service contracts, tokens, or endpoints.",
     "Phase B — Review every relevant diff hunk against the checklist below, using what you learned in Phase A (why: checklist hits without path evidence are noise).",
+    "  Deep verification checks (apply to every unit):",
+    "  - Failure, fallback, and error paths: trace every fallback, retry, catch, and non-200 or false/null/0 return path end-to-end. Check whether unhandled error codes leave the caller receiving a silent 200 OK or empty response, whether fallbacks double request latency/timeouts, or whether fallbacks drop auth headers or TLS verification.",
+    "  - Config and defaults interaction: compare new code options/overrides (TLS verification, redirect following, timeouts, auth flags) against the repo's .env.example, config defaults, and Docker setup to see if defaults will trigger failures or fallbacks in production.",
+    "  - Secrets and VCS hygiene: when a PR adds or documents tokens, credentials, or env vars, check `# Local dependency and config context` and repo files for tracked .env files, missing .gitignore, or secret leakage via logs/redirects.",
+    "  - Cross-service contract and rollout transitions: cross-check EVERY branch of the diff (including fallbacks and non-HTTPS paths) against rules and transition warnings in the Company Knowledge Base (for example, endpoints moving from observation mode to blocking 401). Flag concrete breakage under both current and enforced states.",
+    "  - Trust boundary and public proxy (confused deputy / open relay): when an unauthenticated or externally reachable endpoint attaches a privileged integration token or credential before forwarding to a downstream service, check the downstream authentication precedence and short-circuit behavior in the Company Knowledge Base. Verify whether attaching the token causes the downstream service to short-circuit and skip original-client validation (IP, device/MAC, license, or caller identity), creating an auth bypass or open relay. When such an auth bypass or open relay exists, recommend a concrete structural fix (e.g. requiring combined downstream validation or withholding the token until the downstream enforces original-client checks), not passive log monitoring.",
+    "  - Actionable findings: verify helper behavior in code first (do not speculate about globals/helpers you did not read), and do not report a problem or critical finding whose only fix is passive operational advice ('monitor logs later') when concrete code, contract, config, or security defects exist.",
     "  Re-open get_file_diff when you need exact line numbers for the handoff.",
     "Phase C — Call submit_review_handoff once with your unit summary, findings, and good points (why: the writing agent only sees this tool payload).",
     "",
@@ -53,6 +63,7 @@ export const PR_REVIEW_SUB_USER_PROMPT_HEADER = [
     USER_PROMPT_BASE,
     "Do not report findings in areas the owner asked you to ignore. Use domain notes as hints for where to read more.",
     "Narrowing the checklist is allowed. Leaving a checklist row empty because of owner instructions is not a coverage gap.",
+    "Write internal handoff fields (summary, verification, problem, impact, fix, goodPointList, and ruledOut) concisely in English to save tokens and preserve technical precision, even when the owner instructions below specify another language for published pull request comments. The writing agent translates published comments into the target language.",
 ].join("\n\n");
 
 export const REVIEW_SUB_AGENT_HANDOFF_FIELDS = [

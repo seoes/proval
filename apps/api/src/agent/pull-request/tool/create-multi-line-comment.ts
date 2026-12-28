@@ -16,6 +16,7 @@ export function createMultiLineCommentTool(
     headSha: string,
     startSha: string,
     activityId: number,
+    onInlinePosted?: () => void,
 ): AgentTool {
     const commentService = new CommentService();
     return {
@@ -45,12 +46,13 @@ export function createMultiLineCommentTool(
                 baseSha,
                 headSha,
                 startSha,
-                oldPath: position.oldPath,
-                newPath: position.newPath,
+                oldPath: resolved.oldPath,
+                newPath: resolved.newPath,
                 start: resolved.start,
                 end: resolved.end,
             });
             await commentService.create(activityId, "inline_review", comment.id, comment.body);
+            onInlinePosted?.();
             return comment;
         },
     };

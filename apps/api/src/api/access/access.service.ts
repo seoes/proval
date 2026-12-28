@@ -37,7 +37,13 @@ export class GitLabAccessService {
             return false;
         }
         for (const key of Object.keys(getTableColumns(gitProviderAccessTable))) {
-            if (!key.startsWith("default") || key === "defaultWebhookSecret" || key === "defaultWebhookSigningToken") {
+            if (
+                !key.startsWith("default") ||
+                key === "defaultWebhookSecret" ||
+                key === "defaultWebhookSigningToken" ||
+                key === "defaultKnowledgeEnabled" ||
+                key === "defaultLanguage"
+            ) {
                 continue;
             }
             if (isAccessAutoCreateDefaultConfigValueMissing(access[key as keyof Access])) {
@@ -209,11 +215,16 @@ export class GitLabAccessService {
                 if (
                     (key === "defaultAutoRetry" ||
                         key === "defaultMaxRetries" ||
-                        key === "defaultPrReviewOnReviewer") &&
+                        key === "defaultPrReviewOnReviewer" ||
+                        key === "defaultKnowledgeEnabled") &&
                     input[key] === undefined
                 )
                     continue;
                 const value = input[key as keyof typeof input];
+                if (key === "defaultLanguage") {
+                    defaultConfigPolicyPatch[key] = typeof value === "string" ? value.trim() : "";
+                    continue;
+                }
                 if (isAccessAutoCreateDefaultConfigValueMissing(value)) {
                     throw new Error(`${key} is required when auto create is enabled`);
                 }

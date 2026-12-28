@@ -63,7 +63,7 @@ export async function runReviewWritingAgent(
         handoff.findingList.map((finding) => {
             const location =
                 "start" in finding.position
-                    ? `${finding.position.newPath}:${finding.position.start.newLine ?? finding.position.start.oldLine}-${finding.position.end.newLine ?? finding.position.end.oldLine}`
+                    ? `${finding.position.newPath}:${finding.position.start.newLine ?? finding.position.start.oldLine}-${finding.position.end?.newLine ?? finding.position.end?.oldLine ?? finding.position.start.newLine ?? finding.position.start.oldLine}`
                     : `${finding.position.newPath}:${finding.position.newLine ?? finding.position.oldLine}`;
             return {
                 id: finding.id,
@@ -103,6 +103,10 @@ export async function runReviewWritingAgent(
     ].filter(Boolean);
 
     const activityService = new ActivityService();
+    let inlinePostedCount = 0;
+    const hasMainIssueCandidate = reviewHandoffList.some((handoff) =>
+        handoff.findingList.some((finding) => finding.severity === "critical" || finding.severity === "problem"),
+    );
 
     const result = await runAgentLoop(sender, system, promptPartList.join("\n\n"), `[PR #${prIid}] Writing`, {
         toolList: [
@@ -117,6 +121,9 @@ export async function runReviewWritingAgent(
                       headSha,
                       startSha,
                       activityId,
+                      () => {
+                          inlinePostedCount += 1;
+                      },
                   )
                 : null,
             isInlineReview
@@ -129,10 +136,24 @@ export async function runReviewWritingAgent(
                       headSha,
                       startSha,
                       activityId,
+                      () => {
+                          inlinePostedCount += 1;
+                      },
                   )
                 : null,
         ],
-        requiredToolList: [postPullRequestCommentTool(provider, prIid, language, activityId, isEvaluationRequired)],
+        requiredToolList: [
+            postPullRequestCommentTool(
+                provider,
+                prIid,
+                language,
+                activityId,
+                isEvaluationRequired,
+                isInlineReview && !isFollowUpReview
+                    ? { hasMainIssueCandidate, getInlineCount: () => inlinePostedCount }
+                    : undefined,
+            ),
+        ],
         endWhenRequiredToolsCalled: true,
         activityId,
         onUsage: (stepUsage) => activityService.addTokenUsage(activityId, stepUsage),

@@ -12,6 +12,8 @@ export const load: PageLoad = async ({ parent }) => {
               isRegistrationEnabled: auth.isRegistrationEnabled,
               isRerunInterruptedActivity: false,
               isWaitForRunningActivityOnShutdown: false,
+              defaultLanguage: null,
+              defaultUserPrompt: null,
           };
 
     // Token management needs a session, so an anonymous or token authenticated

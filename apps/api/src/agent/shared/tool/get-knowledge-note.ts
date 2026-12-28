@@ -1,0 +1,59 @@
+import z from "zod";
+import type { KnowledgeSource } from "@proval/db";
+import type { AgentTool } from "../../llm/loop.js";
+import { getKnowledgeNote } from "../../../knowledge/knowledge.service.js";
+import { UNTRUSTED_WARNING_TOOL_PROMPT } from "../prompt/untrusted-warning.prompt.js";
+
+const getKnowledgeNoteInputSchema = z
+    .object({
+        path: z.string().trim().min(1).describe("Note path returned by search_knowledge, list_knowledge_note, or linkList."),
+        source_name: z
+            .string()
+            .trim()
+            .min(1)
+            .optional()
+            .describe("Optional exact name of the knowledge source containing the note."),
+    })
+    .strict();
+
+export function getKnowledgeNoteTool(
+    sourceList: KnowledgeSource[],
+    maxNoteCharacterCount?: number | null,
+    deps?: Parameters<typeof getKnowledgeNote>[2],
+): AgentTool {
+    return {
+        name: "get_knowledge_note",
+        description: [
+            "Read a markdown note from the company knowledge base along with its resolved outgoing Obsidian links (linkList) and incoming references (backlinkList).",
+            UNTRUSTED_WARNING_TOOL_PROMPT,
+        ].join(" "),
+        untrustedResult: true,
+        parameters: getKnowledgeNoteInputSchema.toJSONSchema(),
+        execute: async (args) => {
+            const parsed = getKnowledgeNoteInputSchema.safeParse(args);
+            if (!parsed.success) return { error: z.prettifyError(parsed.error) };
+
+            const note = getKnowledgeNote(
+                sourceList,
+                {
+                    sourceName: parsed.data.source_name,
+                    path: parsed.data.path,
+                    maxCharacterCount: maxNoteCharacterCount ?? undefined,
+                },
+                deps,
+            );
+            if (!note) {
+                return { error: `Knowledge note not found: ${parsed.data.path}` };
+            }
+            return {
+                sourceName: note.sourceName,
+                path: note.path,
+                title: note.title,
+                content: note.content,
+                truncated: note.truncated,
+                linkList: note.linkList,
+                backlinkList: note.backlinkList,
+            };
+        },
+    };
+}

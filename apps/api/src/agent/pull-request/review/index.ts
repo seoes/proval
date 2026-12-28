@@ -12,6 +12,13 @@ import { logAgent, logAgentError } from "../../../util/log.js";
 import { ActivityService } from "../../../api/activity/activity.service.js";
 import { triagePullRequestReview } from "../triage/triage.service.js";
 import { SymbolGraph } from "../../../git-provider/symbol-graph.js";
+import {
+    buildKnowledgePrompt,
+    buildPrefetchedKnowledgeContext,
+    prefetchPullRequestKnowledge,
+} from "../../../knowledge/knowledge.service.js";
+import { isGeneratedPath } from "../triage/rules.js";
+import { buildLocalContextPrompt, discoverLocalReviewContext } from "./local-context.js";
 
 async function loadPriorBotSummary(
     provider: Parameters<PullRequestReview>[0]["provider"],
@@ -49,6 +56,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         previousStartSha = null,
         triageEnabled = false,
         reviewUnitCap = null,
+        knowledgeContext = null,
         onEvent,
     } = params;
     const emit = (event: ReviewMeasureEvent) => onEvent?.(event);
@@ -146,6 +154,82 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         logAgent(activityId, "building pull request prompt", label);
         let prompt = await generatePullRequestPrompt(workspace, prIid, version, previousShaForPrompt);
         const agentInstructionPrompt = await buildAgentInstructionPrompt(workspace, activityId, label);
+        const activeKnowledgeContext =
+            knowledgeContext && knowledgeContext.sourceList.length > 0 ? knowledgeContext : null;
+        const knowledgePrompt = activeKnowledgeContext ? buildKnowledgePrompt(activeKnowledgeContext.sourceList) : "";
+
+        const changedFileList = await workspace.changedFiles();
+        const pathList = changedFileList.map((file) => file.newPath || file.oldPath).filter((path) => path !== "");
+        const diffTextList: string[] = [];
+        for (const filePath of pathList.slice(0, 8)) {
+            try {
+                const fileDiff = await workspace.getFileDiff(filePath, "start");
+                if (fileDiff.diff) diffTextList.push(fileDiff.diff.slice(0, 8000));
+            } catch {
+                // ignore individual file diff error
+            }
+        }
+
+        let localRelatedBySourceMap = new Map<string, { path: string; reason: string }[]>();
+        let localContextPrompt: string | null = null;
+        try {
+            const localContext = await discoverLocalReviewContext(workspace, pathList, diffTextList);
+            localRelatedBySourceMap = localContext.relatedBySourceMap;
+            localContextPrompt = buildLocalContextPrompt(localContext) || null;
+            if (localContext.relatedList.length > 0 || localContext.hygieneNoteList.length > 0) {
+                logAgent(
+                    activityId,
+                    `local context discovered ${localContext.relatedList.length} file(s), ${localContext.hygieneNoteList.length} hygiene note(s)`,
+                    label,
+                );
+            }
+        } catch (error) {
+            logAgentError(activityId, "local context discovery failed, continuing without it", error, label);
+        }
+
+        let prefetchedKnowledgePrompt: string | null = null;
+        let prefetchedKnowledgePathList: string[] = [];
+        if (activeKnowledgeContext) {
+            logAgent(
+                activityId,
+                `knowledge base enabled (${activeKnowledgeContext.sourceList.length} source(s))`,
+                label,
+            );
+            try {
+                const fileExcerptList: string[] = [];
+                const readablePathList = pathList.filter((filePath) => !isGeneratedPath(filePath)).slice(0, 5);
+                for (const filePath of readablePathList) {
+                    try {
+                        const content = await workspace.read(filePath);
+                        if (content) fileExcerptList.push(content.slice(0, 8000));
+                    } catch {
+                        // ignore deleted or unreadable file
+                    }
+                }
+                const hitList = prefetchPullRequestKnowledge(
+                    activeKnowledgeContext.sourceList,
+                    {
+                        title: detail.title,
+                        description: detail.description,
+                        pathList,
+                        diffTextList,
+                        fileExcerptList,
+                    },
+                    { maxHitCount: Math.min(activeKnowledgeContext.maxSearchResultCount ?? 6, 6) },
+                );
+                prefetchedKnowledgePrompt = buildPrefetchedKnowledgeContext(hitList) || null;
+                prefetchedKnowledgePathList = hitList.slice(0, 2).map((h) => h.path);
+                logAgent(
+                    activityId,
+                    hitList.length > 0
+                        ? `knowledge pre-fetch matched ${hitList.length} note(s): ${hitList.map((h) => `${h.sourceName}:${h.path}`).join(", ")}`
+                        : "knowledge pre-fetch matched 0 notes",
+                    label,
+                );
+            } catch (error) {
+                logAgentError(activityId, "knowledge pre-fetch failed, continuing with tools only", error, label);
+            }
+        }
 
         let priorBotSummary: string | null = null;
         let threadContext: string | null = null;
@@ -160,7 +244,14 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             }
         }
 
-        const promptPartList = [prompt, pushScopePrompt, threadContext, symbolGraphPrompt].filter(Boolean);
+        const promptPartList = [
+            prompt,
+            pushScopePrompt,
+            threadContext,
+            symbolGraphPrompt,
+            localContextPrompt,
+            prefetchedKnowledgePrompt,
+        ].filter(Boolean);
         prompt = promptPartList.join("\n\n");
 
         emit({ type: "phase-end", phase: "setup" });
@@ -179,6 +270,9 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             emitLoop("plan"),
             triage.unitBudget,
             symbolGraph,
+            activeKnowledgeContext,
+            knowledgePrompt,
+            localRelatedBySourceMap,
         );
         emit({ type: "phase-end", phase: "plan" });
         const plannerSummary = planResult.plannerSummary;
@@ -187,7 +281,9 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             isWorkspacePromptIncluded: false,
         });
         const plannerSummaryPrompt = plannerSummary ? `# Planner summary\n\n${plannerSummary}` : null;
-        const subPrompt = [pullRequestPrompt, plannerSummaryPrompt].filter(Boolean).join("\n\n");
+        const subPrompt = [pullRequestPrompt, plannerSummaryPrompt, localContextPrompt, prefetchedKnowledgePrompt]
+            .filter(Boolean)
+            .join("\n\n");
         emit({ type: "phase-start", phase: "sub" });
         const total = planResult.reviewUnitList.length;
         const reviewHandoffList: ReviewHandoff[] = [];
@@ -216,6 +312,9 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                         userPrompt,
                         agentInstructionPrompt,
                         emitLoop(`sub-${index + 1}`),
+                        activeKnowledgeContext,
+                        knowledgePrompt,
+                        prefetchedKnowledgePathList,
                     );
                     emit({ type: "sub-end", index: index + 1, ok: true });
                     return result;

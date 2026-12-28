@@ -41,7 +41,7 @@
     let webhookTokenType = $state<"secret" | "signing">("secret");
     let selectedModelProviderId = $state("");
     let modelName = $state("");
-    let language = $state("English");
+    let language = $state("");
 
     let autoRetry = $state(false);
     let maxRetryCount = $state<number | undefined>(1);
@@ -63,6 +63,7 @@
     let issueLabelOnOpenEnabled = $state(true);
     let issueReplyEnabled = $state(true);
     let issueMentionOnly = $state(false);
+    let knowledgeEnabled = $state(true);
 
     let modelPickerOpen = $state(false);
     let modelNameDraft = $state("");
@@ -143,7 +144,7 @@
             : webhookSecret.trim().length > 0 ||
               item.hasDefaultWebhookSecret ||
               (item.provider === "gitlab" && item.hasDefaultWebhookSigningToken);
-        return hasCredential && selectedModelProviderId !== "" && modelName.trim() !== "" && language.trim() !== "";
+        return hasCredential && selectedModelProviderId !== "" && modelName.trim() !== "";
     });
 
     $effect(() => {
@@ -164,7 +165,7 @@
                 : "secret";
         selectedModelProviderId = item.defaultModelProviderId != null ? String(item.defaultModelProviderId) : "";
         modelName = item.defaultModelName ?? "";
-        language = item.defaultLanguage ?? "English";
+        language = item.defaultLanguage ?? "";
         autoRetry = item.defaultAutoRetry;
         maxRetryCount = item.defaultMaxRetries;
         prEnabled = item.defaultPrEnabled ?? true;
@@ -183,6 +184,7 @@
         issueLabelOnOpenEnabled = item.defaultIssueLabelOnOpenEnabled ?? true;
         issueReplyEnabled = item.defaultIssueReplyEnabled ?? true;
         issueMentionOnly = item.defaultIssueMentionOnly ?? false;
+        knowledgeEnabled = item.defaultKnowledgeEnabled ?? true;
     });
 
     async function loadModelList() {
@@ -265,6 +267,7 @@
                 body.defaultIssueLabelOnOpenEnabled = issueLabelOnOpenEnabled;
                 body.defaultIssueReplyEnabled = issueReplyEnabled;
                 body.defaultIssueMentionOnly = issueMentionOnly;
+                body.defaultKnowledgeEnabled = knowledgeEnabled;
             }
             const res = await fetchApi(`/access/${item.id}`, {
                 method: "PUT",
@@ -425,11 +428,13 @@
                         </div>
                     </div>
                 {/if}
-                <FormField label="Language" description="Default language for code review">
+                <FormField
+                    label="Language"
+                    description="Leave empty to inherit the global default language from Settings">
                     {#snippet children({ id })}
                         <InputCombobox
                             {id}
-                            placeholder="English"
+                            placeholder="Global default"
                             bind:value={language}
                             suggestionList={repositoryLanguageList} />
                     {/snippet}
@@ -651,6 +656,18 @@
                                 options={visibleAccessLevelOptionList} />
                         </div>
                     </div>
+                </div>
+            </Card>
+
+            <Card spaceY>
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-base font-medium text-foreground">Knowledge Context</h3>
+                        <Description class="mb-0">
+                            Default setting for automatically registered repositories
+                        </Description>
+                    </div>
+                    <ToggleSwitch bind:checked={knowledgeEnabled} />
                 </div>
             </Card>
         </div>

@@ -169,6 +169,7 @@
             <RepositoryForm
                 provider={selectedProviderOption}
                 modelList={data.modelList}
+                knowledgeSourceList={data.knowledgeSourceList}
                 editRepositoryId={null}
                 {repositoryList}
                 config={{
@@ -197,6 +198,11 @@
                     issueLabelOnOpenEnabled: true,
                     issueReplyEnabled: true,
                     issueMentionOnly: false,
+                    knowledgeEnabled: true,
+                    knowledgeSelectionMode: "global_default",
+                    knowledgeSourceIdList: [],
+                    knowledgeMaxSearchResultCount: null,
+                    knowledgeMaxNoteCharacterCount: null,
                 }}
                 onSubmit={handleSubmit}
                 onCancel={handleCancel}

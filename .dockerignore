@@ -1,5 +1,12 @@
 # Dependencies
 node_modules
+**/node_modules
+
+# Local database and workspaces
+data
+*.db
+*.db-*
+app.db*
 
 # Benchmark
 apps/api/benchmark

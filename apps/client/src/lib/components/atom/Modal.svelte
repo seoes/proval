@@ -52,7 +52,11 @@
             handleClose();
         }
     }}>
-    <div class={twMerge("w-full max-w-sm rounded-xl bg-popover p-6 text-popover-foreground shadow-lg", className)}>
+    <div
+        class={twMerge(
+            "max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-xl bg-popover p-6 text-popover-foreground shadow-lg",
+            className,
+        )}>
         {@render children()}
     </div>
 </dialog>

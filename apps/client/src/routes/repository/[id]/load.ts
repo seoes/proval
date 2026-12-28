@@ -4,6 +4,7 @@ import type {
     ActivityResponse,
     GitHubAppResponse,
     GitHubInstallationResponse,
+    KnowledgeSourceResponse,
     ModelProviderResponse,
     ProviderOption,
     RepositoryResponse,
@@ -13,6 +14,7 @@ import { error } from "@sveltejs/kit";
 export type RepositoryPageData = {
     repository: RepositoryResponse;
     modelList: ModelProviderResponse[];
+    knowledgeSourceList: KnowledgeSourceResponse[];
     provider: ProviderOption;
     botUsername: string | null;
 };
@@ -77,10 +79,11 @@ export async function loadRepositoryProvider(repositoryId: number): Promise<Prov
 }
 
 export async function loadRepositoryPage(id: string): Promise<RepositoryPageData> {
-    const [repositoryResponse, modelListResponse, botUsernameResponse] = await Promise.all([
+    const [repositoryResponse, modelListResponse, botUsernameResponse, knowledgeSourceListResponse] = await Promise.all([
         fetchApi(`/repository/${id}`),
         fetchApi("/model-provider"),
         fetchApi(`/repository/${id}/bot-username`),
+        fetchApi("/knowledge/source"),
     ]);
 
     if (!repositoryResponse.ok) {
@@ -89,6 +92,9 @@ export async function loadRepositoryPage(id: string): Promise<RepositoryPageData
 
     const repository: RepositoryResponse = await repositoryResponse.json();
     const modelList: ModelProviderResponse[] = modelListResponse.ok ? await modelListResponse.json() : [];
+    const knowledgeSourceList: KnowledgeSourceResponse[] = knowledgeSourceListResponse.ok
+        ? await knowledgeSourceListResponse.json()
+        : [];
     // The form falls back to a placeholder when the Git provider cannot be reached.
     const botUsername = botUsernameResponse.ok
         ? ((await botUsernameResponse.json()) as { username: string }).username
@@ -101,6 +107,7 @@ export async function loadRepositoryPage(id: string): Promise<RepositoryPageData
     return {
         repository,
         modelList,
+        knowledgeSourceList,
         provider,
         botUsername,
     };

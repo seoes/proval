@@ -6,6 +6,7 @@ export const repositoryLanguageList = [
     "French",
     "German",
     "Portuguese",
+    "Portuguese (Brazil)",
     "Italian",
     "Japanese",
     "Russian",

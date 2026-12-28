@@ -324,4 +324,201 @@ describe("submitReviewHandoffTool", () => {
         expect(result.total).toBe(2);
         expect(reviewHandoffList.map((h) => h.unitId)).toEqual([1, 2]);
     });
+
+    it("normalizes omitted oldPath, combined newLine/oldLine with type, start without end, and stringified line numbers", async () => {
+        const reviewHandoffList: ReviewHandoff[] = [];
+        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA);
+
+        const baseFinding = {
+            severity: "problem" as const,
+            verification: "Checked the caller.",
+            problem: "Missing guard.",
+            impact: "May throw.",
+            fix: "Add guard.",
+        };
+
+        const result = (await tool.execute({
+            summary: "Unit summary.",
+            findingList: [
+                {
+                    ...baseFinding,
+                    priority: 1,
+                    position: { newPath: "src/a.ts", newLine: "3" },
+                },
+                {
+                    ...baseFinding,
+                    priority: 2,
+                    position: { newPath: "src/a.ts", newLine: 3, oldLine: 3, type: "new" },
+                },
+                {
+                    ...baseFinding,
+                    priority: 3,
+                    position: { newPath: "src/a.ts", start: { type: "new", newLine: 3 } },
+                },
+            ],
+            goodPointList: [],
+        })) as { submitted: ReviewHandoff };
+
+        expect(result.submitted.findingList.map((f) => f.position)).toEqual([
+            { oldPath: "src/a.ts", newPath: "src/a.ts", newLine: 3 },
+            { oldPath: "src/a.ts", newPath: "src/a.ts", newLine: 3 },
+            { oldPath: "src/a.ts", newPath: "src/a.ts", newLine: 3 },
+        ]);
+    });
+
+    it("still rejects conflicting newLine and oldLine without a type hint", async () => {
+        const reviewHandoffList: ReviewHandoff[] = [];
+        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA);
+
+        await expect(
+            tool.execute({
+                summary: "Unit summary.",
+                findingList: [
+                    {
+                        priority: 1,
+                        position: { oldPath: "src/a.ts", newPath: "src/a.ts", newLine: 3, oldLine: 1 },
+                        severity: "problem",
+                        verification: "Checked the caller.",
+                        problem: "Missing guard.",
+                        impact: "May throw.",
+                        fix: "Add guard.",
+                    },
+                ],
+                goodPointList: [],
+            }),
+        ).rejects.toThrow("Provide only newLine or oldLine, not both.");
+    });
+
+    it("reminds once when changed code or related files have not been read yet", async () => {
+        const reviewHandoffList: ReviewHandoff[] = [];
+        const unitWithRelated: ReviewUnit = {
+            id: 1,
+            name: "auth flow",
+            files: ["src/a.ts", "README.md", ".env.example"],
+            description: "Scope: handler.",
+            related: [
+                { path: "src/long.ts", reason: "helper" },
+                { path: "src/deleted.ts", reason: "removed file" },
+            ],
+            references: [],
+        };
+        const readPathSet = new Set<string>();
+        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitWithRelated, {
+            getReadPathSet: () => readPathSet,
+        });
+
+        await expect(
+            tool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] }),
+        ).rejects.toThrow("src/a.ts, src/long.ts");
+        expect(reviewHandoffList).toHaveLength(0);
+
+        // Second attempt proceeds even if files remain unread so loops cannot stall.
+        const secondResult = await tool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] });
+        expect(secondResult).toMatchObject({ ok: true });
+        expect(reviewHandoffList).toHaveLength(1);
+    });
+
+    it("does not remind when required code and related files were already read", async () => {
+        const reviewHandoffList: ReviewHandoff[] = [];
+        const unitWithRelated: ReviewUnit = {
+            id: 1,
+            name: "auth flow",
+            files: ["src/a.ts", "README.md"],
+            description: "Scope: handler.",
+            related: [{ path: "src/long.ts", reason: "helper" }],
+            references: [],
+        };
+        const readPathSet = new Set<string>(["/src/a.ts", "src/long.ts"]);
+        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitWithRelated, {
+            getReadPathSet: () => readPathSet,
+        });
+
+        const result = await tool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] });
+        expect(result).toMatchObject({ ok: true });
+    });
+
+    it("reminds once when top pre-fetched knowledge notes have not been read yet", async () => {
+        const reviewHandoffList: ReviewHandoff[] = [];
+        const readKnowledgePathSet = new Set<string>(["obsidian/project/autenticacao-integracoes.md"]);
+        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA, {
+            requiredKnowledgePathList: [
+                "obsidian/project/envio-de-email.md",
+                "obsidian/project/autenticacao-integracoes.md",
+            ],
+            getReadKnowledgePathSet: () => readKnowledgePathSet,
+        });
+
+        await expect(
+            tool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] }),
+        ).rejects.toThrow("obsidian/project/envio-de-email.md");
+        expect(reviewHandoffList).toHaveLength(0);
+
+        const secondResult = await tool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] });
+        expect(secondResult).toMatchObject({ ok: true });
+        expect(reviewHandoffList).toHaveLength(1);
+    });
+
+    it("does not remind when required pre-fetched knowledge notes were already read", async () => {
+        const reviewHandoffList: ReviewHandoff[] = [];
+        const readKnowledgePathSet = new Set<string>([
+            "/obsidian/project/envio-de-email.md",
+            "autenticacao-integracoes.md",
+        ]);
+        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA, {
+            requiredKnowledgePathList: [
+                "obsidian/project/envio-de-email.md",
+                "obsidian/project/autenticacao-integracoes.md",
+            ],
+            getReadKnowledgePathSet: () => readKnowledgePathSet,
+        });
+
+        const result = await tool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] });
+        expect(result).toMatchObject({ ok: true });
+    });
+
+    it("normalizes single-sided relatedCodeList line numbers and rejects when both are omitted", async () => {
+        const reviewHandoffList: ReviewHandoff[] = [];
+        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA);
+        const baseFinding = {
+            priority: 1,
+            position: { oldPath: "src/a.ts", newPath: "src/a.ts", newLine: 3 },
+            severity: "problem" as const,
+            verification: "Checked the caller.",
+            problem: "Missing guard.",
+            impact: "May throw.",
+            fix: "Add guard.",
+        };
+
+        const result = (await tool.execute({
+            summary: "Unit summary.",
+            findingList: [
+                {
+                    ...baseFinding,
+                    relatedCodeList: [
+                        { path: "src/a.ts", endLine: 2, reason: "Only endLine supplied." },
+                        { path: "src/a.ts", startLine: 1, reason: "Only startLine supplied." },
+                    ],
+                },
+            ],
+            goodPointList: [],
+        })) as { submitted: ReviewHandoff };
+
+        expect(result.submitted.findingList[0]?.relatedCodeList).toEqual([
+            { path: "src/a.ts", startLine: 2, endLine: 2, reason: "Only endLine supplied.", code: "line two" },
+            { path: "src/a.ts", startLine: 1, endLine: 1, reason: "Only startLine supplied.", code: "line one" },
+        ]);
+
+        await expect(
+            tool.execute({
+                summary: "Unit summary.",
+                findingList: [
+                    {
+                        ...baseFinding,
+                        relatedCodeList: [{ path: "src/a.ts", reason: "Missing both lines." }],
+                    },
+                ],
+                goodPointList: [],
+            }),
+        ).rejects.toThrow("Either startLine or endLine is required.");
+    });
 });

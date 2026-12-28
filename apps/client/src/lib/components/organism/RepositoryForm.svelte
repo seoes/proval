@@ -5,6 +5,8 @@
     import fetchApi from "$lib/utils";
     import { isValidMaxRetries, USER_PROMPT_MAX_LENGTH } from "@proval/types";
     import type {
+        KnowledgeSelectionMode,
+        KnowledgeSourceResponse,
         ModelProviderModelListResponse,
         ModelProviderResponse,
         ProviderOption,
@@ -58,12 +60,18 @@
         issueLabelOnOpenEnabled: boolean;
         issueReplyEnabled: boolean;
         issueMentionOnly: boolean;
+        knowledgeEnabled?: boolean;
+        knowledgeSelectionMode?: KnowledgeSelectionMode;
+        knowledgeSourceIdList?: number[];
+        knowledgeMaxSearchResultCount?: number | null;
+        knowledgeMaxNoteCharacterCount?: number | null;
     }
 
     interface Props {
         editRepositoryId: number | null; // repository id in the database for editing
 
         modelList: ModelProviderResponse[];
+        knowledgeSourceList?: KnowledgeSourceResponse[];
         repositoryList: RepositorySelectItem[];
         isLoadingRepositoryList?: boolean;
 
@@ -97,6 +105,7 @@
 
     const {
         modelList,
+        knowledgeSourceList = [],
         provider,
         repositoryList,
         isLoadingRepositoryList = false,
@@ -179,7 +188,7 @@
     });
 
     let description = $state<string>(config.description ?? "");
-    let language = $state<string>(config.language ?? "English");
+    let language = $state<string>(config.language ?? "");
     let autoRetry = $state(config.autoRetry ?? false);
     let maxRetryCount = $state<number | undefined>(config.maxRetries ?? 1);
 
@@ -210,6 +219,25 @@
     let issueLabelOnOpenEnabled = $state<boolean>(config.issueLabelOnOpenEnabled);
     let issueReplyEnabled = $state<boolean>(config.issueReplyEnabled);
     let issueMentionOnly = $state<boolean>(config.issueMentionOnly);
+
+    // Knowledge Context Configuration
+    let knowledgeEnabled = $state<boolean>(config.knowledgeEnabled ?? true);
+    let knowledgeSelectionMode = $state<KnowledgeSelectionMode>(config.knowledgeSelectionMode ?? "global_default");
+    let knowledgeSourceIdList = $state<number[]>(config.knowledgeSourceIdList ?? []);
+    let knowledgeMaxSearchResultText = $state<string>(
+        config.knowledgeMaxSearchResultCount != null ? String(config.knowledgeMaxSearchResultCount) : "",
+    );
+    let knowledgeMaxNoteCharacterText = $state<string>(
+        config.knowledgeMaxNoteCharacterCount != null ? String(config.knowledgeMaxNoteCharacterCount) : "",
+    );
+
+    function toggleKnowledgeSource(sourceId: number) {
+        if (knowledgeSourceIdList.includes(sourceId)) {
+            knowledgeSourceIdList = knowledgeSourceIdList.filter((id) => id !== sourceId);
+        } else {
+            knowledgeSourceIdList = [...knowledgeSourceIdList, sourceId];
+        }
+    }
 
     let webhookSecret = $state("");
     let webhookTokenType = $state<"secret" | "signing">("secret");
@@ -363,10 +391,6 @@
             await openAlert("Model is required");
             return;
         }
-        if (!language.trim()) {
-            await openAlert("Language is required");
-            return;
-        }
         if (!selectedRepositoryId || !path) {
             await openAlert("Repository is required");
             return;
@@ -394,7 +418,7 @@
             path,
             description: description.trim() || null,
             provider: provider.type,
-            language,
+            language: language.trim(),
             autoRetry,
             maxRetries: isValidMaxRetries(maxRetryCount) ? maxRetryCount : (config.maxRetries ?? 1),
             modelProviderId: Number(selectedModelProviderId),
@@ -422,6 +446,15 @@
             issueLabelOnOpenEnabled,
             issueReplyEnabled,
             issueMentionOnly,
+            knowledgeEnabled,
+            knowledgeSelectionMode,
+            knowledgeSourceIdList,
+            knowledgeMaxSearchResultCount: knowledgeMaxSearchResultText.trim()
+                ? Number(knowledgeMaxSearchResultText.trim())
+                : null,
+            knowledgeMaxNoteCharacterCount: knowledgeMaxNoteCharacterText.trim()
+                ? Number(knowledgeMaxNoteCharacterText.trim())
+                : null,
         };
 
         if (provider.type === "gitlab" || provider.type === "forgejo") {
@@ -521,7 +554,7 @@
                     {/snippet}
                 </FormField>
             {/if}
-        {:else if provider.type === "forgejo"}
+        {:else if provider.type === "forgejo" && !editRepositoryId}
             <!-- forgejo -->
             <FormField
                 label="Webhook secret"
@@ -623,11 +656,13 @@
                 options={reasoningEffortSelectOptionList} />
         </div>
         <div>
-            <FormField label="Language" description="Default language for code review">
+            <FormField
+                label="Language"
+                description="Leave empty to inherit the global default language from Settings">
                 {#snippet children({ id })}
                     <InputCombobox
                         {id}
-                        placeholder="English"
+                        placeholder="Global default"
                         bind:value={language}
                         suggestionList={repositoryLanguageList} />
                 {/snippet}
@@ -657,7 +692,9 @@
                 {/snippet}
             </FormField>
         {/if}
-        <FormField label="Custom prompt" description="Applied to all agent activity for this repository.">
+        <FormField
+            label="Custom prompt"
+            description="Repository-specific instructions appended after the global custom prompt from Settings.">
             {#snippet children({ id })}
                 <textarea
                     {id}
@@ -884,6 +921,89 @@
                         bind:value={issueMinAccessLevel}
                         options={visibleAccessLevelOptionList} />
                 </div>
+            </div>
+        </div>
+    </Card>
+
+    <Card spaceY>
+        <div class="flex items-center justify-between gap-2">
+            <div>
+                <h3 class="text-base font-medium text-foreground">Knowledge Context</h3>
+                <Description class="mb-0">
+                    Allow review agents to search indexed Obsidian/Wiki notes and cross project docs
+                </Description>
+            </div>
+            <ToggleSwitch bind:checked={knowledgeEnabled} />
+        </div>
+        <div class="space-y-6" class:opacity-40={!knowledgeEnabled} inert={!knowledgeEnabled}>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div class="rounded-lg border border-border p-3">
+                    <Radio
+                        name="knowledgeSelectionMode"
+                        value="global_default"
+                        bind:group={knowledgeSelectionMode}
+                        label="Global defaults" />
+                    <Description class="mt-1 mb-0 pl-7">
+                        Use all enabled knowledge sources marked as global default
+                    </Description>
+                </div>
+                <div class="rounded-lg border border-border p-3">
+                    <Radio
+                        name="knowledgeSelectionMode"
+                        value="selected"
+                        bind:group={knowledgeSelectionMode}
+                        label="Selected sources" />
+                    <Description class="mt-1 mb-0 pl-7">
+                        Choose the exact sources this repository can consult
+                    </Description>
+                </div>
+            </div>
+
+            {#if knowledgeSelectionMode === "selected"}
+                {#if knowledgeSourceList.length === 0}
+                    <Description class="mb-0">
+                        No knowledge sources configured yet. Add one under Knowledge in the sidebar.
+                    </Description>
+                {:else}
+                    <div class="space-y-2 rounded-lg border border-border p-3">
+                        {#each knowledgeSourceList as source (source.id)}
+                            <label class="flex cursor-pointer items-start gap-2.5 text-sm">
+                                <input
+                                    type="checkbox"
+                                    class="mt-0.5 size-4 rounded border-border accent-primary"
+                                    checked={knowledgeSourceIdList.includes(source.id)}
+                                    onchange={() => toggleKnowledgeSource(source.id)} />
+                                <span class="min-w-0 flex-1">
+                                    <span class="font-medium text-foreground">{source.name}</span>
+                                    <span class="ml-1 text-xs text-muted-foreground">
+                                        ({source.sourceType === "git_repository" ? "git" : "local"} · {source.noteCount} notes)
+                                    </span>
+                                </span>
+                            </label>
+                        {/each}
+                    </div>
+                {/if}
+            {/if}
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <FormField label="Max search results override" description="Leave empty to use each source default">
+                    {#snippet children({ id })}
+                        <InputText
+                            {id}
+                            numeric
+                            bind:value={knowledgeMaxSearchResultText}
+                            placeholder="Source default" />
+                    {/snippet}
+                </FormField>
+                <FormField label="Max note characters override" description="Leave empty to use each source default">
+                    {#snippet children({ id })}
+                        <InputText
+                            {id}
+                            numeric
+                            bind:value={knowledgeMaxNoteCharacterText}
+                            placeholder="Source default" />
+                    {/snippet}
+                </FormField>
             </div>
         </div>
     </Card>

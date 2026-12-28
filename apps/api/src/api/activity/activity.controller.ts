@@ -152,6 +152,38 @@ export const retryActivity: Handler = async (c) => {
     }
 };
 
+const RERUN_CLIENT_ERRORS = new Set([
+    "Only pull request reviews can be rerun",
+    "Repository is no longer linked to this activity",
+    "Model provider is no longer linked to this activity",
+    "A review for this pull request is already queued or running",
+]);
+
+export const rerunActivity: Handler = async (c) => {
+    const id = c.req.param("id");
+    if (!id) {
+        return c.json({ error: "Activity ID is required" }, 400);
+    }
+    const activityId = parseInt(id, 10);
+    if (!Number.isFinite(activityId)) {
+        return c.json({ error: "Invalid activity ID" }, 400);
+    }
+    const activityService = new ActivityService();
+    try {
+        const newActivityId = await activityService.rerunPullRequestReview(activityId);
+        return c.json({ id: newActivityId, message: "Review queued" }, 202);
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Failed to rerun pull request review";
+        if (RETRY_NOT_FOUND_ERRORS.has(message)) {
+            return c.json({ error: message }, 404);
+        }
+        if (RERUN_CLIENT_ERRORS.has(message)) {
+            return c.json({ error: message }, 400);
+        }
+        return c.json({ error: message }, 500);
+    }
+};
+
 export const cancelActivity: Handler = async (c) => {
     const id = c.req.param("id");
     if (!id) {

@@ -22,6 +22,7 @@ export const REVIEW_PLAN = [
     "  Then call glob, list_directory, grep, find_code_reference, and get_file_content (head only) when you need callers, contracts, or neighboring layers that the diff alone does not show.",
     "  Trace call direction (who calls whom), data flow (request → transform → persist → response), error and control flow (what throws, what catches, what returns soft errors), and layer boundaries (handlers, services, providers, shared loops, adapters).",
     "  Follow symbols and responsibilities across files even when there is no direct import between them.",
+    "  When a `# Company knowledge base` or `# Pre-fetched company knowledge hits` section is provided, call `get_knowledge_note` on relevant notes (or `search_knowledge` for cross-service endpoints, tokens, and contracts) in Phase A.",
     "",
     "Phase B — Relate changed files (why: so each unit is one coherent responsibility for a sub-agent).",
     "  Re-read diffs with get_file_diff when deciding which changed paths share the same workflow, data path, or responsibility boundary.",
@@ -81,6 +82,8 @@ export const REVIEW_PLAN = [
     '- reason must tell the sub-agent what to verify there (e.g. "User columns the raw query can reach", "existing route that checks the session first", "shared request validation contract").',
     "- Do not duplicate a path already in this unit's files[]; keep primary scope paths in files.",
     "- path must be the full repo-root-relative file path (e.g. apps/web/modules/foo.tsx). The server rejects paths that do not exist at head, so fix the path and call again when that happens.",
+    "- Only files inside THIS repository at head belong in related[] or references[]. NEVER put company knowledge base note paths (such as obsidian/... from another repository) in related[] or references[]; cite relevant knowledge notes inside description so the sub-agent reads them via get_knowledge_note.",
+    "- Always include directly imported/required local helpers, shared config loaders, and .gitignore or environment config files referenced by the change in related[] (including any files listed under # Local dependency and config context).",
     "- If a changed file is primary scope for multiple groups, add it to files[] in each unit. Use related only when the file is another unit's scope but still needed here for boundary checks.",
     "",
     "# skip_file",
@@ -100,6 +103,7 @@ export const PR_REVIEW_PLAN_USER_PROMPT_HEADER = [
     "Use domain context and finding priorities when grouping units.",
     "Keep full changed-file coverage.",
     "When the owner excludes file kinds, record them with skip_file rather than silent omission.",
+    "Write internal planner outputs (unit names, descriptions, skip reasons, and planner summary) concisely in English to save tokens and keep internal handoffs consistent, even when the owner instructions below specify another language for published pull request comments. Final translation happens only in the writing stage.",
 ].join("\n\n");
 
 export const FILE_COVERAGE_RULE = [

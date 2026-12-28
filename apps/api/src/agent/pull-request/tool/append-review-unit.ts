@@ -16,6 +16,7 @@ export function appendReviewUnitTool(
     reviewUnitList: ReviewUnit[],
     maxUnitCount: number | null = null,
     symbolGraph: SymbolGraph | null = null,
+    localRelatedBySourceMap?: Map<string, { path: string; reason: string }[]>,
 ): AgentTool {
     const changedPathSet = new Set(changedFileList.flatMap((file) => [file.newPath, file.oldPath]).filter(Boolean));
     return {
@@ -45,7 +46,7 @@ export function appendReviewUnitTool(
             }
             if (missingPathList.length > 0) {
                 throw new Error(
-                    `related or references paths not found at head: ${missingPathList.join(", ")}. Use full repo-root paths resolved with glob or list_directory.`,
+                    `related or references paths not found at head: ${missingPathList.join(", ")}. Only files inside this repository belong in related or references (resolve paths with glob or list_directory). Do not put company knowledge base note paths here, mention them in description instead.`,
                 );
             }
             const last = reviewUnitList[reviewUnitList.length - 1];
@@ -72,7 +73,11 @@ export function appendReviewUnitTool(
                 });
             }
             const referenceList = [...referenceMap.values()];
-            const relatedList = [...(mergeInto?.related ?? []), ...parsed.related].filter(
+            const autoRelatedList = [
+                ...fileList.flatMap((filePath) => localRelatedBySourceMap?.get(filePath) ?? []),
+                ...(localRelatedBySourceMap?.get("*") ?? []),
+            ];
+            const relatedList = [...(mergeInto?.related ?? []), ...parsed.related, ...autoRelatedList].filter(
                 ({ path }, index, list) =>
                     !referenceMap.has(path) &&
                     !fileList.includes(path) &&

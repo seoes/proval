@@ -18,6 +18,8 @@ export const instanceSettingTable = sqliteTable("instance_setting", {
     registrationEnabled: integer({ mode: "boolean" }).notNull().default(false),
     rerunInterruptedActivity: integer({ mode: "boolean" }).notNull().default(false),
     waitForRunningActivityOnShutdown: integer({ mode: "boolean" }).notNull().default(false),
+    defaultLanguage: text(),
+    defaultUserPrompt: text(),
     ...timeStamp,
 });
 
@@ -146,6 +148,7 @@ export const gitProviderAccessTable = sqliteTable(
         defaultIssueLabelOnOpenEnabled: integer({ mode: "boolean" }),
         defaultIssueReplyEnabled: integer({ mode: "boolean" }),
         defaultIssueMentionOnly: integer({ mode: "boolean" }),
+        defaultKnowledgeEnabled: integer({ mode: "boolean" }),
         ...timeStamp,
     },
     (table) => [
@@ -225,6 +228,14 @@ export const repositoryTable = sqliteTable(
         // Issue Reply
         issueReplyEnabled: integer({ mode: "boolean" }).notNull().default(true),
         issueMentionOnly: integer({ mode: "boolean" }).notNull().default(false),
+
+        // Knowledge Context
+        knowledgeEnabled: integer({ mode: "boolean" }).notNull().default(true),
+        knowledgeSelectionMode: text({ enum: ["global_default", "selected"] })
+            .notNull()
+            .default("global_default"),
+        knowledgeMaxSearchResultCount: integer(),
+        knowledgeMaxNoteCharacterCount: integer(),
 
         modelProviderId: integer().references(() => modelProviderTable.id),
         modelName: text().notNull().default(""),
@@ -313,4 +324,85 @@ export const commentTable = sqliteTable(
         unique().on(table.activityId, table.type, table.commentId),
         index("comment_comment_id_type_idx").on(table.commentId, table.type),
     ],
+);
+
+export const knowledgeSourceTable = sqliteTable("knowledge_source", {
+    id: integer().primaryKey({ autoIncrement: true }),
+    name: text().notNull().unique(),
+    description: text(),
+    sourceType: text({ enum: ["git_repository", "local_directory"] }).notNull(),
+    enabled: integer({ mode: "boolean" }).notNull().default(true),
+    isGlobalDefault: integer({ mode: "boolean" }).notNull().default(true),
+    enabledForPrReview: integer({ mode: "boolean" }).notNull().default(true),
+    enabledForIssueOpen: integer({ mode: "boolean" }).notNull().default(false),
+    enabledForReply: integer({ mode: "boolean" }).notNull().default(false),
+
+    // Git repository source fields
+    provider: text({ enum: ["gitlab", "github", "forgejo"] }),
+    gitProviderAccessId: integer().references(() => gitProviderAccessTable.id, { onDelete: "set null" }),
+    githubInstallationId: integer().references(() => githubInstallationTable.id, { onDelete: "set null" }),
+    externalRepositoryId: integer(),
+    repositoryPath: text(),
+    branch: text().notNull().default("main"),
+
+    // Local directory source field
+    localPath: text(),
+
+    // Scope and token budget
+    includePathList: text({ mode: "json" }).$type<string[]>().notNull().default(["."]),
+    excludePathList: text({ mode: "json" })
+        .$type<string[]>()
+        .notNull()
+        .default([".git", ".obsidian", "node_modules", "img"]),
+    extensionList: text({ mode: "json" }).$type<string[]>().notNull().default([".md"]),
+    maxNoteCharacterCount: integer().notNull().default(12000),
+    maxSearchResultCount: integer().notNull().default(8),
+
+    // Sync state
+    syncIntervalMinute: integer().notNull().default(30),
+    lastSyncedAt: integer({ mode: "timestamp" }),
+    lastSyncSha: text(),
+    lastSyncStatus: text({ enum: ["idle", "syncing", "completed", "failed"] })
+        .notNull()
+        .default("idle"),
+    lastSyncError: text(),
+    noteCount: integer().notNull().default(0),
+
+    ...timeStamp,
+});
+export type KnowledgeSource = typeof knowledgeSourceTable.$inferSelect;
+export type KnowledgeSourceInsert = typeof knowledgeSourceTable.$inferInsert;
+
+export const knowledgeNoteTable = sqliteTable(
+    "knowledge_note",
+    {
+        id: integer().primaryKey({ autoIncrement: true }),
+        sourceId: integer()
+            .notNull()
+            .references(() => knowledgeSourceTable.id, { onDelete: "cascade" }),
+        path: text().notNull(),
+        title: text().notNull(),
+        content: text().notNull(),
+        contentHash: text().notNull(),
+        linkList: text({ mode: "json" }).$type<string[]>().notNull().default([]),
+        ...timeStamp,
+    },
+    (table) => [uniqueIndex("knowledge_note_source_path_uidx").on(table.sourceId, table.path)],
+);
+export type KnowledgeNote = typeof knowledgeNoteTable.$inferSelect;
+export type KnowledgeNoteInsert = typeof knowledgeNoteTable.$inferInsert;
+
+export const repositoryKnowledgeSourceTable = sqliteTable(
+    "repository_knowledge_source",
+    {
+        id: integer().primaryKey({ autoIncrement: true }),
+        repositoryId: integer()
+            .notNull()
+            .references(() => repositoryTable.id, { onDelete: "cascade" }),
+        sourceId: integer()
+            .notNull()
+            .references(() => knowledgeSourceTable.id, { onDelete: "cascade" }),
+        ...timeStamp,
+    },
+    (table) => [uniqueIndex("repository_knowledge_source_uidx").on(table.repositoryId, table.sourceId)],
 );

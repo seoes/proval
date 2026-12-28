@@ -8,6 +8,7 @@ import { queueTriggeredPullRequestReview, skipIfInsufficientAccess } from "../..
 import { ActivityService } from "../../api/activity/activity.service.js";
 import { activityQueue } from "../../api/activity/activity.queue.js";
 import { CommentService } from "../../api/comment/comment.service.js";
+import { syncMatchingGitKnowledgeSourceList } from "../../knowledge/source-sync.service.js";
 import { isAllowedTargetBranch } from "../../util/allowed-target-branch.js";
 import { isBotMentioned, isReviewRequested, shouldSkipReplyWithoutMention } from "../../util/mention.js";
 import {
@@ -88,6 +89,15 @@ export const handleGitHubWebhook = async (c: Context) => {
     }
 
     try {
+        if (event === "push") {
+            const payload = c.get("githubPayload") as { ref?: string };
+            const branch = payload.ref?.startsWith("refs/heads/") ? payload.ref.slice("refs/heads/".length) : "";
+            if (branch) {
+                void syncMatchingGitKnowledgeSourceList(repository.path, repository.provider, branch);
+            }
+            return c.json({ message: "Push received for knowledge sync" }, 200);
+        }
+
         if (event === "pull_request") {
             const payload = c.get("githubPayload") as PullRequestWebhookPayload;
             return await handlePullRequestWebhook(payload, repository, modelProvider, githubApp, installationId);

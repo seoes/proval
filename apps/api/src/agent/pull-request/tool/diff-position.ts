@@ -25,13 +25,15 @@ function isChangedFileNotFoundError(error: unknown): boolean {
 export async function resolveDiffPosition(
     workspace: Workspace,
     position: DiffPosition,
-): Promise<{ error: string } | { start: GitDiffLine; end: GitDiffLine; excerpt: string }> {
+): Promise<{ error: string } | { oldPath: string; newPath: string; start: GitDiffLine; end: GitDiffLine; excerpt: string }> {
+    const oldPathInput = position.oldPath ?? position.newPath;
     let startRequest: GitDiffLine;
     let endRequest: GitDiffLine;
     if ("start" in position) {
+        const endEndpoint = position.end ?? position.start;
         for (const [name, endpoint] of [
             ["start", position.start],
-            ["end", position.end],
+            ["end", endEndpoint],
         ] as const) {
             if ((endpoint.type === "new" ? endpoint.newLine : endpoint.oldLine) === undefined) {
                 return {
@@ -40,31 +42,40 @@ export async function resolveDiffPosition(
             }
         }
         startRequest = position.start;
-        endRequest = position.end;
+        endRequest = endEndpoint;
         const startLine = position.start.type === "new" ? position.start.newLine : position.start.oldLine;
-        const endLine = position.end.type === "new" ? position.end.newLine : position.end.oldLine;
+        const endLine = endEndpoint.type === "new" ? endEndpoint.newLine : endEndpoint.oldLine;
         if (startLine === undefined || endLine === undefined) {
             return { error: "position start and end lines are required." };
         }
-        if (position.start.type === position.end.type && startLine > endLine) {
+        if (position.start.type === endEndpoint.type && startLine > endLine) {
             return { error: "position.start line must be <= position.end line on the same side." };
         }
     } else {
-        const { newLine, oldLine } = position;
+        const { newLine, oldLine, type } = position;
         if (newLine !== undefined && oldLine !== undefined) {
-            return { error: "Provide only newLine or oldLine, not both." };
-        }
-        if (newLine === undefined && oldLine === undefined) {
+            if (type === "new") {
+                startRequest = { type: "new", newLine };
+            } else if (type === "old") {
+                startRequest = { type: "old", oldLine };
+            } else if (newLine === oldLine) {
+                startRequest = { type: "new", newLine };
+            } else {
+                return { error: "Provide only newLine or oldLine, not both." };
+            }
+            endRequest = startRequest;
+        } else if (newLine === undefined && oldLine === undefined) {
             return { error: "Either newLine or oldLine is required." };
+        } else {
+            if (newLine !== undefined && newLine < 1) {
+                return { error: "position.newLine must be >= 1." };
+            }
+            if (oldLine !== undefined && oldLine < 1) {
+                return { error: "position.oldLine must be >= 1." };
+            }
+            startRequest = newLine !== undefined ? { type: "new", newLine } : { type: "old", oldLine };
+            endRequest = startRequest;
         }
-        if (newLine !== undefined && newLine < 1) {
-            return { error: "position.newLine must be >= 1." };
-        }
-        if (oldLine !== undefined && oldLine < 1) {
-            return { error: "position.oldLine must be >= 1." };
-        }
-        startRequest = newLine !== undefined ? { type: "new", newLine } : { type: "old", oldLine };
-        endRequest = startRequest;
     }
 
     let fileDiff: GitDiff;
@@ -75,7 +86,7 @@ export async function resolveDiffPosition(
             throw error;
         }
         try {
-            fileDiff = await workspace.getFileDiff(position.oldPath, "start");
+            fileDiff = await workspace.getFileDiff(oldPathInput, "start");
         } catch (fallbackError) {
             if (!isChangedFileNotFoundError(fallbackError)) {
                 throw fallbackError;
@@ -84,7 +95,9 @@ export async function resolveDiffPosition(
         }
     }
 
-    if (fileDiff.oldPath !== position.oldPath || fileDiff.newPath !== position.newPath) {
+    const oldPathMismatch = position.oldPath !== undefined && fileDiff.oldPath !== position.oldPath;
+    const newPathMismatch = fileDiff.newPath !== position.newPath && !(fileDiff.deletedFile && oldPathInput === fileDiff.oldPath);
+    if (oldPathMismatch || newPathMismatch) {
         return {
             error: `position paths must match the pull request diff (${fileDiff.oldPath} / ${fileDiff.newPath}).`,
         };
@@ -172,5 +185,5 @@ export async function resolveDiffPosition(
             ? [...excerptLineList.slice(0, EXCERPT_MAX_LINE_COUNT), "… (excerpt truncated)"].join("\n")
             : excerptLineList.join("\n");
 
-    return { start: start.line, end: end.line, excerpt };
+    return { oldPath: fileDiff.oldPath, newPath: fileDiff.newPath, start: start.line, end: end.line, excerpt };
 }

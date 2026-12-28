@@ -17,6 +17,7 @@ const scopeRuleList: ScopeRule[] = [
     { method: "GET", pattern: /^\/repository(\/\d+)?$/, scope: "repository:read" },
     { method: "POST", pattern: /^\/repository$/, scope: "repository:write" },
     { method: "PUT", pattern: /^\/repository\/\d+$/, scope: "repository:write" },
+    { method: "PATCH", pattern: /^\/repository\/bulk$/, scope: "repository:write" },
     {
         method: "PATCH",
         pattern: /^\/repository\/\d+\/(webhook-secret|webhook-signing-token)$/,
@@ -29,7 +30,7 @@ const scopeRuleList: ScopeRule[] = [
     { method: "GET", pattern: /^\/activity\/summary$/, scope: "activity:read" },
     { method: "GET", pattern: /^\/activity\/\d+\/log$/, scope: "activity:read" },
     { method: "GET", pattern: /^\/activity\/\d+\/status$/, scope: "activity:read" },
-    { method: "POST", pattern: /^\/activity\/\d+\/(retry|cancel)$/, scope: "activity:write" },
+    { method: "POST", pattern: /^\/activity\/\d+\/(retry|cancel|rerun)$/, scope: "activity:write" },
 
     { method: "GET", pattern: /^\/model-provider(\/\d+)?$/, scope: "model:read" },
     { method: "GET", pattern: /^\/model-provider\/\d+\/model$/, scope: "model:read" },
@@ -55,6 +56,15 @@ const scopeRuleList: ScopeRule[] = [
 
     { method: "GET", pattern: /^\/settings$/, scope: "settings:read" },
     { method: "PUT", pattern: /^\/settings$/, scope: "settings:write" },
+    { method: "POST", pattern: /^\/settings\/apply-review-defaults$/, scope: "settings:write" },
+
+    { method: "GET", pattern: /^\/knowledge\/search$/, scope: "knowledge:read" },
+    { method: "GET", pattern: /^\/knowledge\/source(\/\d+)?$/, scope: "knowledge:read" },
+    { method: "GET", pattern: /^\/knowledge\/source\/\d+\/note$/, scope: "knowledge:read" },
+    { method: "POST", pattern: /^\/knowledge\/source$/, scope: "knowledge:write" },
+    { method: "PUT", pattern: /^\/knowledge\/source\/\d+$/, scope: "knowledge:write" },
+    { method: "DELETE", pattern: /^\/knowledge\/source\/\d+$/, scope: "knowledge:write" },
+    { method: "POST", pattern: /^\/knowledge\/source\/\d+\/sync$/, scope: "knowledge:write" },
 ];
 
 /**

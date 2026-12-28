@@ -8,6 +8,7 @@ import { clearWorkspaceRoot } from "./git-provider/workspace.js";
 import { ActivityService, recoverLegacyReplyTargetComment } from "./api/activity/activity.service.js";
 import { activityQueue } from "./api/activity/activity.queue.js";
 import { authService } from "./api/auth/auth.service.js";
+import { startKnowledgeScheduler } from "./knowledge/knowledge-scheduler.js";
 
 loadEncryptionKey();
 
@@ -64,6 +65,7 @@ if (isRerunInterruptedActivity) {
 }
 
 activityQueue.drain();
+startKnowledgeScheduler();
 
 setInterval(() => activityQueue.drain(), 60_000);
 
@@ -118,6 +120,7 @@ if (recoveredReplyTargetCount > 0) {
 Bun.serve({
     fetch: apiApp.fetch,
     port: 7900,
+    idleTimeout: 120,
 });
 
 Bun.serve({

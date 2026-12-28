@@ -255,5 +255,75 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
             const [row] = await db.select().from(activityTable).where(eq(activityTable.id, mixedId));
             expect(row.targetCommentId).toBe(77);
         });
+
+        it("reruns a completed pull request review without skipping an unchanged headSha", async () => {
+            runPullRequestReviewMock.mockClear();
+            const [completed] = await db
+                .insert(activityTable)
+                .values({
+                    repositoryId: repository.id,
+                    repositoryPath: "group/repo",
+                    provider: "gitlab",
+                    modelProviderId: modelProvider.id,
+                    modelName: "test-model",
+                    type: "pr_review",
+                    status: "completed",
+                    targetIid: 33,
+                    headSha: "abc123def456",
+                    logVersion: "1",
+                    logs: [],
+                    completedAt: new Date(),
+                })
+                .returning({ id: activityTable.id });
+
+            const newId = await service.rerunPullRequestReview(completed.id);
+            const rerun = await waitForRetriedActivity(completed.id);
+            expect(rerun.id).toBe(newId);
+            expect(rerun.type).toBe("pr_review");
+            expect(rerun.targetIid).toBe(33);
+            expect(rerun.targetCommentId).toBe(0);
+            expect(runPullRequestReviewMock).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    prIid: 33,
+                    isFollowUpReview: false,
+                    previousHeadSha: null,
+                }),
+            );
+        });
+
+        it("keeps follow-up mode enabled for comment-triggered manual pull request reviews", async () => {
+            runPullRequestReviewMock.mockClear();
+            await db
+                .insert(activityTable)
+                .values({
+                    repositoryId: repository.id,
+                    repositoryPath: "group/repo",
+                    provider: "gitlab",
+                    modelProviderId: modelProvider.id,
+                    modelName: "test-model",
+                    type: "pr_review",
+                    status: "completed",
+                    targetIid: 34,
+                    headSha: "def456abc789",
+                    logVersion: "1",
+                    logs: [],
+                    completedAt: new Date(),
+                });
+            const failedId = await insertFailedActivity({
+                type: "pr_review",
+                targetIid: 34,
+                targetCommentId: 99,
+            });
+
+            await service.retry(failedId);
+            await waitForRetriedActivity(failedId);
+            expect(runPullRequestReviewMock).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    prIid: 34,
+                    isFollowUpReview: true,
+                    previousHeadSha: null,
+                }),
+            );
+        });
     });
 }

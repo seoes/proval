@@ -6,6 +6,7 @@ import { repositoryRouter } from "./repository/repository.routes.js";
 import { activityRouter } from "./activity/activity.routes.js";
 import { authRouter, settingsRouter } from "./auth/auth.routes.js";
 import { apiTokenRouter } from "./api-token/api-token.routes.js";
+import { knowledgeRouter } from "./knowledge/knowledge.routes.js";
 import { findUserList, removeUser } from "./auth/auth.controller.js";
 import { checkIfAdmin, resolveAuth, type AuthVariables } from "./auth/auth.middleware.js";
 import { findCatalogModel } from "./catalog/catalog.controller.js";
@@ -42,3 +43,6 @@ apiRouter.route("/access", accessRouter);
 
 // Activity routes
 apiRouter.route("/activity", activityRouter);
+
+// Knowledge routes
+apiRouter.route("/knowledge", knowledgeRouter);

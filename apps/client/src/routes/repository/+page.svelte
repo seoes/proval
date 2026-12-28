@@ -12,10 +12,15 @@
 </script>
 
 {#snippet addRepositoryAction()}
-    <Button href="/repository/create" size="sm" class="gap-1.5 text-foreground hover:text-foreground/70">
-        <PlusIcon class="size-4" />
-        Add Repository
-    </Button>
+    <div class="flex items-center gap-2">
+        {#if data.repositoryList.length > 0}
+            <Button href="/repository/bulk-edit" size="sm" secondary>Bulk Edit</Button>
+        {/if}
+        <Button href="/repository/create" size="sm" class="gap-1.5 text-foreground hover:text-foreground/70">
+            <PlusIcon class="size-4" />
+            Add Repository
+        </Button>
+    </div>
 {/snippet}
 
 <DefaultLayout title="Repository" actions={addRepositoryAction}>
@@ -75,7 +80,7 @@
                     {#if repository.prEnabled && (repository.prReviewOnPush !== "off" || repository.prReviewOnTrigger || Boolean(repository.prReviewOnReviewer)) && repository.prInlineReview}
                         <Badge variant="warning">Inline Review</Badge>
                     {/if}
-                    <Badge variant="neutral">{repository.language}</Badge>
+                    <Badge variant="neutral">{repository.language || "Global default"}</Badge>
                 {/snippet}
                 <ResourceCard
                     embedded

@@ -4,6 +4,7 @@ import {
     findById as findRepositoryById,
     createRepository,
     updateRepository,
+    bulkUpdateRepository,
     updateWebhookSecret,
     updateWebhookSigningToken,
     refreshRepositoryPath,
@@ -18,6 +19,7 @@ repositoryRouter.get("/:id", findRepositoryById);
 repositoryRouter.get("/:id/bot-username", findBotUsername);
 repositoryRouter.post("/", createRepository);
 repositoryRouter.put("/:id", updateRepository);
+repositoryRouter.patch("/bulk", bulkUpdateRepository);
 repositoryRouter.patch("/:id/webhook-secret", updateWebhookSecret);
 repositoryRouter.patch("/:id/webhook-signing-token", updateWebhookSigningToken);
 repositoryRouter.post("/:id/refresh-path", refreshRepositoryPath);

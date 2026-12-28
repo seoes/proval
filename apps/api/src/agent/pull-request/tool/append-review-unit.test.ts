@@ -101,8 +101,44 @@ describe("appendReviewUnitTool", () => {
                 description: "x",
                 related: [{ path: "missing.ts", reason: "schema" }],
             }),
-        ).rejects.toThrow("missing.ts");
+        ).rejects.toThrow("company knowledge base note paths");
         expect(reviewUnitList).toHaveLength(0);
+    });
+
+    it("auto-merges local related files per source and global key while keeping planner reasons", async () => {
+        const graphWorkspace = { read: async () => "" } as unknown as Workspace;
+        const reviewUnitList: ReviewUnit[] = [];
+        const localRelatedBySourceMap = new Map([
+            [
+                "a.ts",
+                [
+                    { path: "helper.ts", reason: "auto helper" },
+                    { path: "config.ts", reason: "auto config" },
+                ],
+            ],
+            ["*", [{ path: ".gitignore", reason: "auto hygiene" }]],
+        ]);
+        const tool = appendReviewUnitTool(
+            graphWorkspace,
+            changedFileList,
+            reviewUnitList,
+            null,
+            null,
+            localRelatedBySourceMap,
+        );
+
+        await tool.execute({
+            files: ["a.ts"],
+            name: "one",
+            description: "first",
+            related: [{ path: "helper.ts", reason: "planner reason" }],
+        });
+
+        expect(reviewUnitList[0]?.related).toEqual([
+            { path: "helper.ts", reason: "planner reason" },
+            { path: "config.ts", reason: "auto config" },
+            { path: ".gitignore", reason: "auto hygiene" },
+        ]);
     });
 
     it("merges planner references with the symbol graph by path and keeps them on merge", async () => {

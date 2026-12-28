@@ -8,12 +8,41 @@ import {
 } from "../review/handoff.schema.js";
 import type { ReviewUnit } from "../review/plan.schema.js";
 import { resolveDiffPosition } from "./diff-position.js";
+import { isGeneratedPath } from "../triage/rules.js";
+
+const NON_CODE_PATH_PATTERN =
+    /\.(?:md|mdx|txt|json|ya?ml|toml|lock|example|sample|template|svg|png|jpg|jpeg|gif|ico|webp|pdf|css|scss|html)$/i;
+
+function normalizeReadPath(rawPath: string): string {
+    return rawPath.replace(/\\/g, "/").replace(/^\/+/, "");
+}
+
+function isSourceCodePath(filePath: string): boolean {
+    if (isGeneratedPath(filePath)) return false;
+    const normalized = normalizeReadPath(filePath);
+    const baseName = normalized.split("/").pop() ?? normalized;
+    if (
+        baseName.startsWith(".env") ||
+        baseName === ".gitignore" ||
+        baseName === ".dockerignore" ||
+        baseName === "LICENSE"
+    ) {
+        return false;
+    }
+    return !NON_CODE_PATH_PATTERN.test(baseName);
+}
 
 export function submitReviewHandoffTool(
     workspace: Workspace,
     reviewHandoffList: ReviewHandoff[],
     reviewUnit: ReviewUnit,
+    options?: {
+        getReadPathSet?: () => Set<string>;
+        requiredKnowledgePathList?: string[];
+        getReadKnowledgePathSet?: () => Set<string>;
+    },
 ): AgentTool {
+    let unreadReminderSent = false;
     return {
         name: "submit_review_handoff",
         description: [
@@ -30,6 +59,60 @@ export function submitReviewHandoffTool(
         ].join(" "),
         parameters: reviewHandoffInputSchema.toJSONSchema(),
         execute: async (args) => {
+            if (!unreadReminderSent && (options?.getReadPathSet || options?.requiredKnowledgePathList?.length)) {
+                const missingReadPathList: string[] = [];
+                if (options.getReadPathSet) {
+                    const rawReadPathSet = options.getReadPathSet();
+                    const readPathSet = new Set([...rawReadPathSet].map(normalizeReadPath));
+                    const candidatePathSet = new Set([
+                        ...reviewUnit.files.filter(isSourceCodePath).slice(0, 5),
+                        ...reviewUnit.related.map((item) => item.path).slice(0, 4),
+                    ]);
+                    for (const candidatePath of candidatePathSet) {
+                        const normalized = normalizeReadPath(candidatePath);
+                        if (readPathSet.has(normalized)) continue;
+                        const exists = await workspace
+                            .read(candidatePath)
+                            .then(() => true)
+                            .catch(() => false);
+                        if (exists) missingReadPathList.push(candidatePath);
+                    }
+                }
+
+                const missingKnowledgePathList: string[] = [];
+                if (options.requiredKnowledgePathList?.length) {
+                    const readKnowledgePathList = [...(options.getReadKnowledgePathSet?.() ?? new Set<string>())].map(
+                        (p) => normalizeReadPath(p).toLowerCase(),
+                    );
+                    for (const notePath of options.requiredKnowledgePathList.slice(0, 2)) {
+                        const normalizedNote = normalizeReadPath(notePath).toLowerCase();
+                        const wasRead = readKnowledgePathList.some(
+                            (readPath) =>
+                                readPath === normalizedNote ||
+                                normalizedNote.endsWith(`/${readPath}`) ||
+                                readPath.endsWith(`/${normalizedNote}`),
+                        );
+                        if (!wasRead) missingKnowledgePathList.push(notePath);
+                    }
+                }
+
+                if (missingReadPathList.length > 0 || missingKnowledgePathList.length > 0) {
+                    unreadReminderSent = true;
+                    const partList: string[] = [];
+                    if (missingReadPathList.length > 0) {
+                        partList.push(`call get_file_content on unread code/related files (${missingReadPathList.join(", ")})`);
+                    }
+                    if (missingKnowledgePathList.length > 0) {
+                        partList.push(
+                            `call get_knowledge_note on unread pre-fetched knowledge notes (${missingKnowledgePathList.join(", ")})`,
+                        );
+                    }
+                    throw new Error(
+                        `Before finalizing submit_review_handoff: ${partList.join(" and ")} to verify surrounding logic, helpers, defaults, and cross-service contracts. Then call submit_review_handoff again.`,
+                    );
+                }
+            }
+
             const parsed = reviewHandoffInputSchema.parse(args);
             const attachedFindingList: AttachedReviewHandoffFinding[] = [];
 
@@ -41,15 +124,22 @@ export function submitReviewHandoffTool(
 
                 const relatedCodeList: AttachedReviewHandoffFinding["relatedCodeList"] = [];
                 for (const [relatedIndex, related] of finding.relatedCodeList.entries()) {
-                    if (related.endLine < related.startLine) {
+                    const startLine = related.startLine ?? related.endLine;
+                    const endLine = related.endLine ?? related.startLine;
+                    if (startLine === undefined || endLine === undefined) {
+                        throw new Error(
+                            `findingList[${index}].relatedCodeList[${relatedIndex}]: Either startLine or endLine is required.`,
+                        );
+                    }
+                    if (endLine < startLine) {
                         throw new Error(
                             `findingList[${index}].relatedCodeList[${relatedIndex}]: endLine must be >= startLine.`,
                         );
                     }
-                    const rangeSize = related.endLine - related.startLine + 1;
+                    const rangeSize = endLine - startLine + 1;
                     if (rangeSize > REVIEW_HANDOFF_RELATED_CODE_MAX_LINES) {
                         throw new Error(
-                            `findingList[${index}].relatedCodeList[${relatedIndex}]: range ${related.startLine}-${related.endLine} exceeds ${REVIEW_HANDOFF_RELATED_CODE_MAX_LINES} lines.`,
+                            `findingList[${index}].relatedCodeList[${relatedIndex}]: range ${startLine}-${endLine} exceeds ${REVIEW_HANDOFF_RELATED_CODE_MAX_LINES} lines.`,
                         );
                     }
                     let content: string;
@@ -60,19 +150,47 @@ export function submitReviewHandoffTool(
                         throw new Error(`findingList[${index}].relatedCodeList[${relatedIndex}]: ${message}`);
                     }
                     const lineList = content.split("\n");
-                    if (related.endLine > lineList.length) {
+                    if (endLine > lineList.length) {
                         throw new Error(
-                            `findingList[${index}].relatedCodeList[${relatedIndex}]: endLine ${related.endLine} exceeds ${related.path} (${lineList.length} lines).`,
+                            `findingList[${index}].relatedCodeList[${relatedIndex}]: endLine ${endLine} exceeds ${related.path} (${lineList.length} lines).`,
                         );
                     }
                     relatedCodeList.push({
-                        ...related,
-                        code: lineList.slice(related.startLine - 1, related.endLine).join("\n"),
+                        path: related.path,
+                        startLine,
+                        endLine,
+                        reason: related.reason,
+                        code: lineList.slice(startLine - 1, endLine).join("\n"),
                     });
                 }
 
+                const canonicalPosition =
+                    "start" in finding.position
+                        ? finding.position.end
+                            ? {
+                                  oldPath: resolved.oldPath,
+                                  newPath: resolved.newPath,
+                                  start: finding.position.start,
+                                  end: finding.position.end,
+                              }
+                            : {
+                                  oldPath: resolved.oldPath,
+                                  newPath: resolved.newPath,
+                                  ...(resolved.start.type === "new"
+                                      ? { newLine: resolved.start.newLine }
+                                      : { oldLine: resolved.start.oldLine }),
+                              }
+                        : {
+                              oldPath: resolved.oldPath,
+                              newPath: resolved.newPath,
+                              ...(resolved.start.type === "new"
+                                  ? { newLine: resolved.start.newLine }
+                                  : { oldLine: resolved.start.oldLine }),
+                          };
+
                 attachedFindingList.push({
                     ...finding,
+                    position: canonicalPosition,
                     id: `f-${reviewUnit.id}-${index + 1}`,
                     excerpt: resolved.excerpt,
                     relatedCodeList,

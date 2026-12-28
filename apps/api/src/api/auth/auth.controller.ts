@@ -1,6 +1,10 @@
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { AuthCredentialInput, InstanceSettingUpdateInput } from "@proval/types";
+import type {
+    AuthCredentialInput,
+    InstanceSettingApplyReviewDefaultInput,
+    InstanceSettingUpdateInput,
+} from "@proval/types";
 import { authService, SESSION_COOKIE_NAME } from "./auth.service.js";
 import type { AuthVariables } from "./auth.middleware.js";
 
@@ -140,8 +144,25 @@ export const putSettings = async (c: Context<{ Variables: AuthVariables }>) => {
         if (
             msg === "Registration cannot be enabled while authentication is disabled" ||
             msg ===
-                "isAuthEnabled, isRegistrationEnabled, isRerunInterruptedActivity and isWaitForRunningActivityOnShutdown are required"
+                "isAuthEnabled, isRegistrationEnabled, isRerunInterruptedActivity and isWaitForRunningActivityOnShutdown are required" ||
+            msg.startsWith("Custom instructions") ||
+            msg.startsWith("defaultLanguage") ||
+            msg.startsWith("defaultUserPrompt")
         ) {
+            return c.json({ error: msg }, 400);
+        }
+        throw e;
+    }
+};
+
+export const applyReviewDefaults = async (c: Context<{ Variables: AuthVariables }>) => {
+    const body = await c.req.json<InstanceSettingApplyReviewDefaultInput>();
+    try {
+        const result = await authService.applyReviewDefaultToRepositoryList(body);
+        return c.json(result, 200);
+    } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg === "Select at least one default to apply") {
             return c.json({ error: msg }, 400);
         }
         throw e;

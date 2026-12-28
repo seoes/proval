@@ -104,6 +104,7 @@
     <RepositoryForm
         editRepositoryId={data.repository.id}
         modelList={data.modelList}
+        knowledgeSourceList={data.knowledgeSourceList}
         {repositoryList}
         {isLoadingRepositoryList}
         provider={data.provider}
@@ -136,6 +137,11 @@
             issueLabelOnOpenEnabled: data.repository.issueLabelOnOpenEnabled,
             issueReplyEnabled: data.repository.issueReplyEnabled,
             issueMentionOnly: data.repository.issueMentionOnly,
+            knowledgeEnabled: data.repository.knowledgeEnabled,
+            knowledgeSelectionMode: data.repository.knowledgeSelectionMode,
+            knowledgeSourceIdList: data.repository.knowledgeSourceIdList,
+            knowledgeMaxSearchResultCount: data.repository.knowledgeMaxSearchResultCount,
+            knowledgeMaxNoteCharacterCount: data.repository.knowledgeMaxNoteCharacterCount,
         }}
         onSubmit={handleSubmit}
         onCancel={handleCancel}

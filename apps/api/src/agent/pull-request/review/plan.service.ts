@@ -20,10 +20,19 @@ import {
     skipFileTool,
     submitSummaryTool,
 } from "../tool";
-import { getFileContentTool, globTool, grepTool, listDirectoryTool } from "../../shared/tool";
+import {
+    getFileContentTool,
+    getKnowledgeNoteTool,
+    globTool,
+    grepTool,
+    listDirectoryTool,
+    listKnowledgeNoteTool,
+    searchKnowledgeTool,
+} from "../../shared/tool";
 import { runAgentLoop, type AgentLoopEvent } from "../../llm/loop";
 import { ActivityService } from "../../../api/activity/activity.service.js";
 import type { SymbolGraph } from "../../../git-provider/symbol-graph.js";
+import type { ResolvedKnowledgeContext } from "../../../knowledge/knowledge.service.js";
 
 export async function runReviewPlanAgent(
     provider: GitProvider,
@@ -39,6 +48,9 @@ export async function runReviewPlanAgent(
     onEvent?: (event: AgentLoopEvent) => void,
     unitBudget: number | null = null,
     symbolGraph: SymbolGraph | null = null,
+    knowledgeContext: ResolvedKnowledgeContext | null = null,
+    knowledgePrompt = "",
+    localRelatedBySourceMap?: Map<string, { path: string; reason: string }[]>,
 ): Promise<
     ActivityTokenUsage & {
         reviewUnitList: ReviewUnit[];
@@ -54,6 +66,7 @@ export async function runReviewPlanAgent(
 
     const system = [
         REVIEW_PLAN,
+        knowledgePrompt,
         isFollowUpReview ? FOLLOW_UP_PLAN_HINT : null,
         usePushScope ? FOLLOW_UP_PUSH_PLAN_HINT : null,
         FILE_COVERAGE_RULE,
@@ -76,6 +89,13 @@ export async function runReviewPlanAgent(
         globTool(workspace),
         listDirectoryTool(workspace),
         getFileContentTool(workspace),
+        ...(knowledgeContext && knowledgeContext.sourceList.length > 0
+            ? [
+                  searchKnowledgeTool(knowledgeContext.sourceList, knowledgeContext.maxSearchResultCount),
+                  getKnowledgeNoteTool(knowledgeContext.sourceList, knowledgeContext.maxNoteCharacterCount),
+                  listKnowledgeNoteTool(knowledgeContext.sourceList),
+              ]
+            : []),
         isFollowUpReview ? getPullRequestCommentListTool(provider, prIid) : null,
         isFollowUpReview ? getPullRequestCommentTool(provider, prIid) : null,
         isFollowUpReview ? getPullRequestInlineReviewListTool(provider, prIid) : null,
@@ -86,6 +106,7 @@ export async function runReviewPlanAgent(
             reviewUnitList,
             unitBudget,
             symbolGraph,
+            localRelatedBySourceMap,
         ),
         skipFileTool(skippedFileList),
     ];

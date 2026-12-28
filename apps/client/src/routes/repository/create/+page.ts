@@ -3,6 +3,7 @@ import type {
     AccessResponse,
     GitHubAppResponse,
     GitHubInstallationResponse,
+    KnowledgeSourceResponse,
     ModelProviderResponse,
     AccessOption,
     ProviderOption,
@@ -13,15 +14,17 @@ import type { PageLoad } from "./$types";
 export const ssr = false;
 
 export const load: PageLoad = async () => {
-    const [modelRes, accessRes, appRes] = await Promise.all([
+    const [modelRes, accessRes, appRes, knowledgeRes] = await Promise.all([
         fetchApi("/model-provider"),
         fetchApi("/access"),
         fetchApi("/github/app"),
+        fetchApi("/knowledge/source"),
     ]);
 
     const modelList: ModelProviderResponse[] = modelRes.ok ? await modelRes.json() : [];
     const accessList: AccessResponse[] = accessRes.ok ? await accessRes.json() : [];
     const appList: GitHubAppResponse[] = appRes.ok ? await appRes.json() : [];
+    const knowledgeSourceList: KnowledgeSourceResponse[] = knowledgeRes.ok ? await knowledgeRes.json() : [];
     const app = appList.length > 0 ? appList[0] : null;
 
     let installationList: GitHubInstallationResponse[] = [];
@@ -50,6 +53,7 @@ export const load: PageLoad = async () => {
 
     return {
         modelList,
+        knowledgeSourceList,
         providerOptionList,
     };
 };

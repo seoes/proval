@@ -20,6 +20,7 @@ import {
 import { ActivityService } from "../../api/activity/activity.service.js";
 import { activityQueue } from "../../api/activity/activity.queue.js";
 import { CommentService } from "../../api/comment/comment.service.js";
+import { syncMatchingGitKnowledgeSourceList } from "../../knowledge/source-sync.service.js";
 import {
     isPullRequestPushWhileClosed,
     isPullRequestReopenAction,
@@ -35,6 +36,15 @@ export const handleGitLabWebhook = async (c: Context) => {
     const access = c.get("access") as Access;
 
     try {
+        if (event === "Push Hook") {
+            const payload = c.get("gitlabPayload") as { ref?: string };
+            const branch = payload.ref?.startsWith("refs/heads/") ? payload.ref.slice("refs/heads/".length) : "";
+            if (branch) {
+                void syncMatchingGitKnowledgeSourceList(repository.path, repository.provider, branch);
+            }
+            return c.json({ message: "Push received for knowledge sync" }, 200);
+        }
+
         // Handle Merge Request Hook (GitLab event name)
         if (event === "Merge Request Hook") {
             const payload: WebhookMergeRequestEventSchema = c.get("gitlabPayload");

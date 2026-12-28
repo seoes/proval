@@ -10,6 +10,7 @@ export const FOLLOW_UP_REVIEW_RULE = [
     "Keep the Overview shorter than a first review. Focus on what matters now.",
     "Compare the planner summary and unit summaries with the prior Proval review. Ground new findings in the verification and attached code from this run.",
     "If a Prior Proval review summary is provided below, treat it as already posted feedback to avoid duplicating.",
+    "Use Prior Proval review summary strictly to avoid repeating already-posted issues; NEVER copy or recycle items from it into this review if they are not in this run's findingList.",
 ].join("\n");
 
 export const FOLLOW_UP_PLAN_HINT = [

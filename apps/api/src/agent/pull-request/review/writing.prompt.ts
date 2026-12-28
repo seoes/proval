@@ -22,6 +22,8 @@ export const WRITING_WORKFLOW = [
     "  Planner summary describes the whole pull request and its apparent intent. The planner wrote it before the code was read in depth.",
     "  Each unit summary lists the changed files of one review unit and describes what that change actually does. Its sub agent wrote it after reading the code. When it disagrees with the planner summary, trust the unit summary.",
     "Summaries are context, not findings. Do not publish a defect or risk claim that rests only on a summary.",
+    "Every published Main Issue and Additional Notes item MUST come from # Review candidates (findingList) of THIS run. NEVER invent a finding and NEVER copy, recycle, or adapt an issue from Prior Proval review summary or PR thread comments that is not present in this run's findingList.",
+    "Sub-agent handoffs and summaries are written in English for internal precision. Translate all published inline comments and the summary comment naturally into the required comment language, keeping code identifiers, file paths, and literal error messages unchanged.",
     "Call get_review_finding with the ids of every critical and problem finding and of the suggestions you may note. It returns problem, impact, fix, verification, the hunk excerpt around the cited position, attached related code, and any suggestedCode.",
     "Sub agents read the code with tools you do not have, and their verification is the evidence. Trust their findings. Do not demote or omit a finding because you cannot confirm it yourself.",
     "When units contradict each other (one says X is missing, another says X is handled elsewhere), decide from ruledOut and the attached evidence. Omit the finding only when another unit clearly shows it is handled. Otherwise keep it.",
@@ -96,6 +98,7 @@ export const INLINE_COMMENT_RULE = [
     "## Inline comments",
     "",
     "Post every Main Issue as an inline comment with create_single_line_comment or create_multi_line_comment before the summary comment, critical first. Authors act on comments anchored to the diff line first.",
+    "This tool requirement ALWAYS applies when inline comments are enabled, even if # Repository owner instructions customizes the summary comment sections, headings, verdict wording, or emoji rules. Post each Main Issue via create_single_line_comment or create_multi_line_comment FIRST, then call post_pull_request_comment formatted per the owner's instructions.",
     "Only Main Issues go inline. Good points and Additional Notes stay in the summary.",
     "Reuse the finding position from get_review_finding exactly. The server already validated it against the PR diff.",
     "Set level from the handoff severity. Write the title without a marker, because the severity label is added automatically.",
@@ -113,5 +116,6 @@ export const WRITING_EVALUATION_RULE = [
 
 export const PR_REVIEW_WRITING_USER_PROMPT_HEADER = [
     USER_PROMPT_BASE,
+    "When the owner instructions specify custom summary structure, section headings, language, verdict wording, or formatting (such as banning emojis or defining custom section names), follow those formatting instructions for the summary comment body while still obeying all tool and evidence rules (call get_review_finding, post Main Issues inline first when inline comments are enabled, and publish only findings from this run's handoff).",
     "Do not publish findings the owner asked you to omit, even if a sub-agent handoff included them.",
 ].join("\n\n");

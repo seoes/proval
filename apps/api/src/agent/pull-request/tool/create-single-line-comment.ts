@@ -17,6 +17,7 @@ export function createSingleLineCommentTool(
     headSha: string,
     startSha: string,
     activityId: number,
+    onInlinePosted?: () => void,
 ): AgentTool {
     const commentService = new CommentService();
     return {
@@ -45,12 +46,13 @@ export function createSingleLineCommentTool(
                 baseSha,
                 headSha,
                 startSha,
-                oldPath: position.oldPath,
-                newPath: position.newPath,
+                oldPath: resolved.oldPath,
+                newPath: resolved.newPath,
                 newLine: resolved.start.newLine,
                 oldLine: resolved.start.oldLine,
             });
             await commentService.create(activityId, "inline_review", comment.id, comment.body);
+            onInlinePosted?.();
             return comment;
         },
     };

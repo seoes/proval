@@ -14,17 +14,39 @@ export const reviewHandoffGoodPointCategorySchema = z
 export const REVIEW_HANDOFF_RELATED_CODE_MAX_ITEMS = 8;
 export const REVIEW_HANDOFF_RELATED_CODE_MAX_LINES = 300;
 
-export const reviewHandoffRelatedCodeSchema = z.object({
-    path: z.string().describe("Repo-root-relative path of a file at PR head."),
-    startLine: z.number().int().min(1).describe("1-based first line to attach."),
-    endLine: z.number().int().min(1).describe("1-based last line to attach."),
-    reason: z.string().describe("What this range shows that supports the finding."),
-});
+export const reviewHandoffRelatedCodeSchema = z
+    .object({
+        path: z.string().describe("Repo-root-relative path of a file at PR head."),
+        startLine: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe("1-based first line to attach. Defaults to endLine when omitted."),
+        endLine: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe("1-based last line to attach. Defaults to startLine when omitted."),
+        reason: z.string().describe("What this range shows that supports the finding."),
+    })
+    .refine((item) => item.startLine !== undefined || item.endLine !== undefined, {
+        message: "Either startLine or endLine is required.",
+    });
 
 export type ReviewHandoffRelatedCode = z.infer<typeof reviewHandoffRelatedCodeSchema>;
 
+export type AttachedReviewHandoffRelatedCode = {
+    path: string;
+    startLine: number;
+    endLine: number;
+    reason: string;
+    code: string;
+};
+
 export const reviewHandoffFindingSchema = z.object({
-    priority: z
+    priority: z.coerce
         .number()
         .int()
         .min(1)
@@ -67,7 +89,7 @@ export const reviewHandoffFindingSchema = z.object({
 export type ReviewHandoffFinding = z.infer<typeof reviewHandoffFindingSchema>;
 
 export const reviewHandoffGoodPointSchema = z.object({
-    rank: z
+    rank: z.coerce
         .number()
         .int()
         .min(1)
@@ -75,7 +97,7 @@ export const reviewHandoffGoodPointSchema = z.object({
             "Quality within this unit. 1 = best or most notable. Use consecutive integers starting at 1. Order goodPointList with rank 1 first.",
         ),
     file: z.string().describe("Exact repo-root-relative path."),
-    line: z.number().int().min(1).describe("1-based line number on the new file side."),
+    line: z.coerce.number().int().min(1).describe("1-based line number on the new file side."),
     category: reviewHandoffGoodPointCategorySchema,
     whatWentWell: z
         .string()
@@ -109,10 +131,10 @@ export const reviewHandoffInputSchema = z.object({
 export type ReviewHandoffInput = z.infer<typeof reviewHandoffInputSchema>;
 
 /** Finding plus the server-attached evidence the writing agent reads. */
-export type AttachedReviewHandoffFinding = ReviewHandoffFinding & {
+export type AttachedReviewHandoffFinding = Omit<ReviewHandoffFinding, "relatedCodeList"> & {
     id: string;
     excerpt: string;
-    relatedCodeList: (ReviewHandoffRelatedCode & { code: string })[];
+    relatedCodeList: AttachedReviewHandoffRelatedCode[];
 };
 
 export type ReviewHandoff = {

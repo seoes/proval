@@ -101,6 +101,14 @@ function parseCommaSeparatedPositiveIntList(value: string | null): number[] {
 }
 
 function routeGet(pathname: string, searchParams: URLSearchParams): Response {
+    if (pathname === "/knowledge/source") {
+        return jsonResponse([]);
+    }
+
+    if (pathname === "/knowledge/search") {
+        return jsonResponse([]);
+    }
+
     if (pathname === "/model-provider") {
         return jsonResponse(modelProviderList);
     }

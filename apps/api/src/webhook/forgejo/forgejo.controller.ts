@@ -13,6 +13,7 @@ import {
 import { ActivityService } from "../../api/activity/activity.service.js";
 import { activityQueue } from "../../api/activity/activity.queue.js";
 import { CommentService } from "../../api/comment/comment.service.js";
+import { syncMatchingGitKnowledgeSourceList } from "../../knowledge/source-sync.service.js";
 import {
     isPullRequestPushWhileClosed,
     isPullRequestReopenAction,
@@ -103,6 +104,17 @@ export const handleForgejoWebhook = async (c: Context) => {
 
     const payload = c.get("forgejoPayload") as ForgejoPullRequestPayload | ForgejoIssuesPayload | ForgejoCommentPayload;
     try {
+        if (event === "push") {
+            const pushPayload = payload as { ref?: string };
+            const branch = pushPayload.ref?.startsWith("refs/heads/")
+                ? pushPayload.ref.slice("refs/heads/".length)
+                : "";
+            if (branch) {
+                void syncMatchingGitKnowledgeSourceList(repository.path, repository.provider, branch);
+            }
+            return c.json({ message: "Push received for knowledge sync" }, 200);
+        }
+
         if (event === "pull_request" || event === "pull_request_sync" || event === "pull_request_review_request") {
             return await handleForgejoPullRequestWebhook(
                 payload as ForgejoPullRequestPayload,

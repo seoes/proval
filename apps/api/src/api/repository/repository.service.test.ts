@@ -143,6 +143,10 @@ async function runRepositoryServiceTests() {
             issueLabelOnOpenEnabled: true,
             issueReplyEnabled: true,
             issueMentionOnly: false,
+            knowledgeEnabled: true,
+            knowledgeSelectionMode: "global_default",
+            knowledgeMaxSearchResultCount: null,
+            knowledgeMaxNoteCharacterCount: null,
             modelProviderId: null,
             modelName: "test-model",
             reasoningEffort: null,
@@ -268,6 +272,7 @@ async function runRepositoryServiceTests() {
                         accessTokenId: 42,
                     },
                 ],
+                [],
                 [{ lastUsedAt: null }],
             ];
 
@@ -455,7 +460,7 @@ async function runRepositoryServiceTests() {
         });
 
         it("forces prReviewOnReviewer to null on partial update of a github repository without provider in payload", async () => {
-            selectResultQueue = [[{ provider: "github" }], [{ lastUsedAt: null }]];
+            selectResultQueue = [[{ provider: "github" }], [], [{ lastUsedAt: null }]];
             updateReturningMock.mockImplementation(() =>
                 Promise.resolve([
                     makeRepositoryRow({
@@ -477,7 +482,7 @@ async function runRepositoryServiceTests() {
         });
 
         it("persists prReviewOnReviewer true on partial update of a forgejo repository", async () => {
-            selectResultQueue = [[{ provider: "forgejo" }], [{ lastUsedAt: null }]];
+            selectResultQueue = [[{ provider: "forgejo" }], [], [{ lastUsedAt: null }]];
             updateReturningMock.mockImplementation(() =>
                 Promise.resolve([
                     makeRepositoryRow({

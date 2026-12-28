@@ -103,4 +103,19 @@ describe("createSingleLineCommentTool", () => {
         expect(result).toMatchObject({ error: expect.stringContaining("not in the PR diff hunk") });
         expect(captured).toHaveLength(0);
     });
+
+    it("fills oldPath from the diff when omitted by the model", async () => {
+        const result = await tool.execute({
+            level: "problem",
+            title: "t",
+            body: "b",
+            position: { newPath: "a.ts", newLine: 11 },
+        });
+
+        expect(result).toMatchObject({ id: -1 });
+        expect(captured).toHaveLength(1);
+        expect(captured[0]?.oldPath).toBe("a.ts");
+        expect(captured[0]?.newPath).toBe("a.ts");
+        expect(captured[0]?.newLine).toBe(11);
+    });
 });

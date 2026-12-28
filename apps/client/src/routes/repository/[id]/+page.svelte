@@ -205,7 +205,14 @@
                                 {#if data.repository.prEnabled && (data.repository.prReviewOnPush !== "off" || data.repository.prReviewOnTrigger || Boolean(data.repository.prReviewOnReviewer)) && data.repository.prInlineReview}
                                     <Badge variant="warning">Inline Review</Badge>
                                 {/if}
-                                <Badge variant="neutral">{data.repository.language}</Badge>
+                                {#if data.repository.knowledgeEnabled}
+                                    <Badge variant="neutral">
+                                        {data.repository.knowledgeSelectionMode === "selected"
+                                            ? `Knowledge (${data.repository.knowledgeSourceIdList.length})`
+                                            : "Knowledge (Global)"}
+                                    </Badge>
+                                {/if}
+                                <Badge variant="neutral">{data.repository.language || "Global default"}</Badge>
                             </div>
                         </div>
                     </div>

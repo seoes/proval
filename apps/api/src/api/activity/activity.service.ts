@@ -33,11 +33,16 @@ import { JobCanceledError, type ActivityTokenUsage } from "../../agent/llm/loop.
 import { createModelProviderSender } from "../model/model.service.js";
 import { runPullRequestReply, runPullRequestReview } from "../../agent/pull-request/index.js";
 import { runIssueReply, runIssueReplyOnOpen } from "../../agent/issue/index.js";
+import { authService, resolveEffectiveReviewConfig } from "../auth/auth.service.js";
 import type { GitEmojiTarget } from "../../git-provider/types.js";
 import { Workspace } from "../../git-provider/workspace.js";
 import { logAgent, logError } from "../../util/log.js";
 import { ModelProviderService } from "../model/model.service.js";
 import { RepositoryService } from "../repository/repository.service.js";
+import {
+    resolveRepositoryKnowledgeSourceList,
+    type ResolvedKnowledgeContext,
+} from "../../knowledge/knowledge.service.js";
 import { runWithActivity } from "./activity.runner.js";
 import { activityQueue } from "./activity.queue.js";
 
@@ -945,11 +950,17 @@ export class ActivityService {
             const gitProvider = await repositoryService.createGitProvider(activity.repositoryId);
             const workspace = new Workspace(gitProvider);
             const llmSender = createModelProviderSender(modelProvider, activity.modelName, activity.reasoningEffort);
+            const instanceSetting = await authService.getOrCreateInstanceSetting();
+            const { language: effectiveLanguage, userPrompt: effectiveUserPrompt } = resolveEffectiveReviewConfig(
+                repository,
+                instanceSetting,
+            );
 
             if (activity.type === "pr_review") {
                 const isManualReview = activity.targetCommentId != null;
+                const isManualRerun = activity.targetCommentId === 0;
                 const previous = await this.findLastReviewedPullRequest(activity.repositoryId, activity.targetIid);
-                // Keep the discussion for a manual review but cover the entire pull request.
+                // Keep the discussion for a comment-triggered manual review, while dashboard reruns start clean.
                 const baseline = isManualReview ? null : previous;
                 if (baseline?.headSha === activity.headSha) {
                     await this.appendLog(id, {
@@ -962,6 +973,12 @@ export class ActivityService {
                     await this.complete(id, { inputToken: 0, cachedInputToken: 0, outputToken: 0 });
                     return;
                 }
+                let knowledgeContext: ResolvedKnowledgeContext | null = null;
+                try {
+                    knowledgeContext = await resolveRepositoryKnowledgeSourceList(activity.repositoryId, "pr_review");
+                } catch (knowledgeError) {
+                    logError("Failed to resolve knowledge context for PR review; continuing without it", knowledgeError);
+                }
                 await runWithActivity(id, (activityId) =>
                     runPullRequestReview({
                         provider: gitProvider,
@@ -969,14 +986,15 @@ export class ActivityService {
                         llmSender,
                         prIid: activity.targetIid,
                         isInlineReview: repository.prInlineReview,
-                        language: repository.language,
-                        userPrompt: repository.userPrompt,
+                        language: effectiveLanguage,
+                        userPrompt: effectiveUserPrompt,
                         activityId,
-                        isFollowUpReview: previous != null,
+                        isFollowUpReview: !isManualRerun && previous != null,
                         previousHeadSha: baseline?.headSha ?? null,
                         previousStartSha: baseline?.startSha ?? null,
                         triageEnabled: repository.prTriageEnabled,
                         reviewUnitCap: modelProvider.reviewUnitCap,
+                        knowledgeContext,
                     }),
                 );
                 return;
@@ -989,7 +1007,7 @@ export class ActivityService {
                         workspace,
                         llmSender,
                         issueIid: activity.targetIid,
-                        language: repository.language,
+                        language: effectiveLanguage,
                         issueLabelOnOpenEnabled: repository.issueLabelOnOpenEnabled,
                         activityId,
                     }),
@@ -1009,8 +1027,8 @@ export class ActivityService {
                         prIid: activity.targetIid,
                         commentId,
                         inlineReviewId: activity.targetInlineReviewId,
-                        language: repository.language,
-                        userPrompt: repository.userPrompt,
+                        language: effectiveLanguage,
+                        userPrompt: effectiveUserPrompt,
                         activityId,
                     }),
                 );
@@ -1024,8 +1042,8 @@ export class ActivityService {
                     llmSender,
                     issueIid: activity.targetIid,
                     commentId,
-                    language: repository.language,
-                    userPrompt: repository.userPrompt,
+                    language: effectiveLanguage,
+                    userPrompt: effectiveUserPrompt,
                     activityId,
                 }),
             );
@@ -1086,6 +1104,45 @@ export class ActivityService {
             headSha: activity.headSha,
         });
         activityQueue.drain();
+    }
+
+    public async rerunPullRequestReview(id: number): Promise<number> {
+        const activity = await this.findById(id);
+        if (activity === null) {
+            throw new Error("Activity not found");
+        }
+        if (activity.type !== "pr_review") {
+            throw new Error("Only pull request reviews can be rerun");
+        }
+        if (activity.status === "queued" || activity.status === "started") {
+            throw new Error("A review for this pull request is already queued or running");
+        }
+        if (activity.repositoryId == null) {
+            throw new Error("Repository is no longer linked to this activity");
+        }
+
+        const repositoryService = new RepositoryService();
+        const repository = await repositoryService.findById(activity.repositoryId);
+        if (repository.modelProviderId == null) {
+            throw new Error("Model provider is no longer linked to this activity");
+        }
+
+        if (await this.hasQueuedOrStartedPullRequestReview(activity.repositoryId, activity.targetIid)) {
+            throw new Error("A review for this pull request is already queued or running");
+        }
+
+        // targetCommentId: 0 marks this as a manual review so runStarted does not skip an unchanged headSha.
+        const newActivityId = await activityQueue.push({
+            repositoryId: activity.repositoryId,
+            modelProviderId: repository.modelProviderId,
+            modelName: repository.modelName,
+            type: "pr_review",
+            targetIid: activity.targetIid,
+            targetCommentId: 0,
+            headSha: null,
+        });
+        activityQueue.drain();
+        return newActivityId;
     }
 
     public async requeueByModelProviderId(modelProviderId: number, message: string): Promise<void> {

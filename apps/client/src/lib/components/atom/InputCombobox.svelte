@@ -21,11 +21,12 @@
     }: Props = $props();
 
     let open = $state(false);
+    let isFiltering = $state(false);
     let containerRef: HTMLDivElement | undefined = $state();
 
     const filteredList = $derived.by(() => {
         const query = (value ?? "").trim().toLowerCase();
-        if (!query) {
+        if (!isFiltering || !query) {
             return suggestionList;
         }
         return suggestionList.filter((item) => item.toLowerCase().includes(query));
@@ -34,11 +35,13 @@
     function select(item: string) {
         value = item;
         open = false;
+        isFiltering = false;
     }
 
     function handleClickOutside(event: MouseEvent) {
         if (containerRef && !containerRef.contains(event.target as Node)) {
             open = false;
+            isFiltering = false;
         }
     }
 
@@ -53,7 +56,16 @@
     bind:this={containerRef}
     class={twMerge("relative", className)}
     onfocusin={() => {
-        if (!disabled) open = true;
+        if (!disabled) {
+            open = true;
+            isFiltering = false;
+        }
+    }}
+    oninput={() => {
+        if (!disabled) {
+            open = true;
+            isFiltering = true;
+        }
     }}>
     <InputText {id} {placeholder} {disabled} bind:value />
     {#if open && filteredList.length > 0}
