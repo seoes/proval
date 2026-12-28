@@ -830,10 +830,10 @@
                     </div>
                     <div class="flex items-center justify-between gap-2">
                         <div>
-                            <FieldTitle class="ml-1">Visual overview (experimental)</FieldTitle>
+                            <FieldTitle class="ml-1">Artifact (experimental)</FieldTitle>
                             <Description class="mb-0 ml-1">
-                                Also build two pages that explain the change, one after planning and one after review,
-                                so you can compare them. Uses extra tokens and skips follow up pushes
+                                Also build a visual page that explains the change. Uses extra tokens and skips follow up
+                                pushes
                             </Description>
                         </div>
                         <ToggleSwitch bind:checked={prArtifactEnabled} />

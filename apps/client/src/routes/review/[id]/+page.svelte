@@ -586,20 +586,22 @@
     {#if shownArtifact}
         <div class="mt-8">
             <h3 class="mb-3 pl-1 text-base font-medium text-foreground">Artifact</h3>
-            <div class="mb-3 flex gap-1.5">
-                {#each artifactList as artifact (artifact.id)}
-                    <button
-                        type="button"
-                        class="shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium {artifact.id ===
-                        shownArtifact.id
-                            ? 'border-primary bg-primary text-primary-foreground'
-                            : 'border-border text-secondary-foreground'}"
-                        aria-pressed={artifact.id === shownArtifact.id}
-                        onclick={() => (selectedArtifactId = artifact.id)}>
-                        {artifact.name === "plan" ? "After planning" : "After review"}
-                    </button>
-                {/each}
-            </div>
+            {#if artifactList.length > 1}
+                <div class="mb-3 flex gap-1.5">
+                    {#each artifactList as artifact (artifact.id)}
+                        <button
+                            type="button"
+                            class="shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium capitalize {artifact.id ===
+                            shownArtifact.id
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-border text-secondary-foreground'}"
+                            aria-pressed={artifact.id === shownArtifact.id}
+                            onclick={() => (selectedArtifactId = artifact.id)}>
+                            {artifact.name}
+                        </button>
+                    {/each}
+                </div>
+            {/if}
             <!-- The body is written by a model from pull request content, so the empty sandbox must stay -->
             <iframe
                 title="Artifact"

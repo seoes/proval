@@ -10,7 +10,6 @@ import { logAgentError } from "../../../util/log.js";
 
 /** Rejects only when the job is canceled. Any other failure is logged and the review goes on without the page. */
 export async function runReviewArtifactAgent(
-    name: "plan" | "sub",
     workspace: Workspace,
     sender: LlmSender,
     pullRequestContextPrompt: string,
@@ -22,9 +21,11 @@ export async function runReviewArtifactAgent(
     signal: AbortSignal,
     onEvent?: (event: AgentLoopEvent) => void,
 ): Promise<ActivityTokenUsage> {
-    const label = `[PR #${prIid}] Artifact ${name}`;
+    const label = `[PR #${prIid}] Artifact`;
     const activityService = new ActivityService();
-    const submitTool = submitArtifactTool(language, (body) => activityService.saveArtifact(activityId, name, body));
+    const submitTool = submitArtifactTool(language, (body) =>
+        activityService.saveArtifact(activityId, "artifact", body),
+    );
     // Summed here because a failed loop returns no usage, and its tokens still count.
     const usage: ActivityTokenUsage = { inputToken: 0, cachedInputToken: 0, outputToken: 0 };
 

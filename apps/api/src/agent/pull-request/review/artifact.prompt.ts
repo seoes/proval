@@ -10,7 +10,7 @@ export const REVIEW_ARTIFACT = [
     "",
     "# Workflow",
     "",
-    "1. Start from the pull request context, the planner summary, the review units, and the unit summaries when the user message has them.",
+    "1. Start from the pull request context, the planner summary, and the review units.",
     "2. Read the diffs of the files that carry the change with get_file_diff. Read surrounding code only when a diff is unclear.",
     "3. Confirm every claim in code you have read. Leave out what you could not confirm, including numbers.",
     "4. Call submit_artifact once with the whole page. Submit well before the step budget ends, since a call on the last step does not run.",

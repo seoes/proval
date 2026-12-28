@@ -228,7 +228,7 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                     const artifactSpy = spyOn(ActivityService.prototype, "saveArtifact").mockResolvedValue(undefined);
                     const loadSpy = spyOn(workspace, "loadAgentInstructionList");
                     try {
-                        for (const mode of ["initial", "push", "manual"]) {
+                        for (const mode of ["initial", "artifact failure", "push", "manual"]) {
                             if (source === "adopted") await workspace.adopt(dir);
                             loadSpy.mockClear();
                             const stageSet = new Set<string>();
@@ -275,11 +275,8 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                             : "writing";
                                     if (stage === "artifact") {
                                         expect(messageList[1].content).toContain("# Review units");
-                                        if (!messageList[1].content?.includes("# Unit summaries")) {
-                                            stageSet.add("artifact plan");
-                                            throw new Error("artifact model failed");
-                                        }
-                                        stageSet.add("artifact sub");
+                                        stageSet.add("artifact");
+                                        if (mode === "artifact failure") throw new Error("artifact model failed");
                                         return {
                                             message: {
                                                 role: "assistant",
@@ -389,13 +386,13 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                             });
                             // A failed artifact leaves the review intact, and a push review never starts one.
                             expect([...stageSet].sort()).toEqual(
-                                mode === "initial"
-                                    ? ["artifact plan", "artifact sub", "plan", "sub", "writing"]
+                                mode === "initial" || mode === "artifact failure"
+                                    ? ["artifact", "plan", "sub", "writing"]
                                     : ["plan", "sub", "writing"],
                             );
                         }
-                        // Only the initial review submits, and the failed plan artifact saves nothing.
-                        expect(artifactSpy.mock.calls).toEqual([[0, "sub", "<p>Sample</p>"]]);
+                        // Only the initial review submits, and the failed artifact saves nothing.
+                        expect(artifactSpy.mock.calls).toEqual([[0, "artifact", "<p>Sample</p>"]]);
                     } finally {
                         canceledSpy.mockRestore();
                         commentSpy.mockRestore();

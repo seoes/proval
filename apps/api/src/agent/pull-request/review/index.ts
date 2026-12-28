@@ -194,7 +194,6 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         const subPrompt = [pullRequestPrompt, plannerSummaryPrompt].filter(Boolean).join("\n\n");
         if (artifactEnabled && !previousHeadSha) {
             const artifactPromise = runReviewArtifactAgent(
-                "plan",
                 workspace,
                 llmSender,
                 subPrompt,
@@ -204,7 +203,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                 activityId,
                 agentInstructionPrompt,
                 artifactAbort.signal,
-                emitLoop("artifact-plan"),
+                emitLoop("artifact"),
             );
             // It can reject on cancel long before it is awaited below.
             artifactPromise.catch(() => {});
@@ -278,24 +277,6 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         ]
             .filter(Boolean)
             .join("\n\n");
-
-        if (artifactEnabled && !previousHeadSha) {
-            const artifactPromise = runReviewArtifactAgent(
-                "sub",
-                workspace,
-                llmSender,
-                [subPrompt, unitSummaryPrompt].filter(Boolean).join("\n\n"),
-                prIid,
-                planResult.reviewUnitList,
-                language,
-                activityId,
-                agentInstructionPrompt,
-                artifactAbort.signal,
-                emitLoop("artifact-sub"),
-            );
-            artifactPromise.catch(() => {});
-            artifactPromiseList.push(artifactPromise);
-        }
 
         const writingResult = await runReviewWritingAgent(
             provider,
