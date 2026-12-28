@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type Database from "bun:sqlite";
 import db, {
     and,
@@ -442,8 +443,11 @@ export function extractKnowledgeQueryList(input: PullRequestKnowledgeInput): str
 }
 
 function getPrefetchHitKey(hit: KnowledgeSearchResultResponse): string {
-    const chunkKey = hit.chunkId != null ? `c:${hit.chunkId}` : `p:${hit.headingPath}`;
-    return `${hit.sourceId}:${hit.path}:${chunkKey}`;
+    if (hit.chunkId != null) {
+        return `${hit.sourceId}:${hit.path}:c:${hit.chunkId}`;
+    }
+    const contentHash = createHash("sha256").update(hit.content.trim()).digest("hex").slice(0, 16);
+    return `${hit.sourceId}:${hit.path}:p:${hit.headingPath}:h:${contentHash}`;
 }
 
 export function buildCompactSemanticQuery(input: PullRequestKnowledgeInput, exactQueryList: string[]): string {
@@ -650,45 +654,83 @@ export async function prefetchPullRequestKnowledge(
 
     const exactSlotTarget = Math.min(PREFETCH_EXACT_SLOT_TARGET, maxHitCount);
     const semanticSlotTarget = Math.max(0, maxHitCount - exactSlotTarget);
-    const chosenList: KnowledgeSearchResultResponse[] = [];
-    const chosenKeySet = new Set<string>();
-    let usedTotalLength = PREFETCH_HEADER.length + 2 + PREFETCH_FOOTER.length;
+    const plannedList: KnowledgeSearchResultResponse[] = [];
+    const plannedKeySet = new Set<string>();
 
-    const tryAppendHit = (hit: KnowledgeSearchResultResponse): boolean => {
-        if (chosenList.length >= maxHitCount) return false;
+    const tryPlanHit = (hit: KnowledgeSearchResultResponse): boolean => {
+        if (plannedList.length >= maxHitCount) return false;
         const key = getPrefetchHitKey(hit);
-        if (chosenKeySet.has(key)) return false;
-
-        const remainingCharBudget = maxCharCount - usedTotalLength;
-        const fitted = fitHitToPrefetchBudget(hit, chosenList.length + 1, remainingCharBudget);
-        if (!fitted) return false;
-
-        chosenKeySet.add(key);
-        chosenList.push(fitted.hit);
-        usedTotalLength += fitted.block.length + 2;
+        if (plannedKeySet.has(key)) return false;
+        plannedKeySet.add(key);
+        plannedList.push(hit);
         return true;
     };
 
-    let exactAddedCount = 0;
+    let exactPlannedCount = 0;
     for (const hit of exactPool) {
-        if (exactAddedCount >= exactSlotTarget) break;
-        if (tryAppendHit(hit)) exactAddedCount += 1;
+        if (exactPlannedCount >= exactSlotTarget) break;
+        if (tryPlanHit(hit)) exactPlannedCount += 1;
     }
 
-    let semanticAddedCount = 0;
+    let semanticPlannedCount = 0;
     for (const hit of semanticPool) {
-        if (semanticAddedCount >= semanticSlotTarget) break;
-        if (tryAppendHit(hit)) semanticAddedCount += 1;
+        if (semanticPlannedCount >= semanticSlotTarget) break;
+        if (tryPlanHit(hit)) semanticPlannedCount += 1;
     }
 
     for (const hit of exactPool) {
-        if (chosenList.length >= maxHitCount) break;
-        tryAppendHit(hit);
+        if (plannedList.length >= maxHitCount) break;
+        tryPlanHit(hit);
     }
 
     for (const hit of semanticPool) {
-        if (chosenList.length >= maxHitCount) break;
-        tryAppendHit(hit);
+        if (plannedList.length >= maxHitCount) break;
+        tryPlanHit(hit);
+    }
+
+    if (plannedList.length === 0) return [];
+
+    // Allocate character budget with max min fairness so large exact chunks cannot starve semantic slots
+    const overhead = PREFETCH_HEADER.length + 2 + PREFETCH_FOOTER.length;
+    let remainingBudget = Math.max(0, maxCharCount - overhead);
+    const neededList = plannedList.map((hit, idx) => {
+        const meta = buildPrefetchBlockMeta(hit, idx + 1);
+        return meta.length + 4 + hit.content.trim().length + 2;
+    });
+    const allocatedList = new Array<number | null>(plannedList.length).fill(null);
+    let remainingCount = plannedList.length;
+
+    while (remainingCount > 0) {
+        const fairShare = Math.floor(remainingBudget / remainingCount);
+        let settledAny = false;
+        for (let i = 0; i < plannedList.length; i += 1) {
+            if (allocatedList[i] !== null) continue;
+            if (neededList[i] <= fairShare) {
+                allocatedList[i] = neededList[i];
+                remainingBudget -= neededList[i];
+                remainingCount -= 1;
+                settledAny = true;
+            }
+        }
+        if (!settledAny) {
+            const baseShare = Math.floor(remainingBudget / remainingCount);
+            let leftover = remainingBudget - baseShare * remainingCount;
+            for (let i = 0; i < plannedList.length; i += 1) {
+                if (allocatedList[i] !== null) continue;
+                const bonus = leftover > 0 ? 1 : 0;
+                if (bonus > 0) leftover -= 1;
+                allocatedList[i] = baseShare + bonus;
+            }
+            remainingCount = 0;
+        }
+    }
+
+    const chosenList: KnowledgeSearchResultResponse[] = [];
+    for (let i = 0; i < plannedList.length; i += 1) {
+        const slotBudget = Math.max(0, (allocatedList[i] ?? 0) - 2);
+        const fitted = fitHitToPrefetchBudget(plannedList[i], chosenList.length + 1, slotBudget);
+        if (!fitted) continue;
+        chosenList.push(fitted.hit);
     }
 
     return chosenList;

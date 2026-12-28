@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type Database from "bun:sqlite";
 import db, { ensureKnowledgeChunkFtsTable, type KnowledgeSource } from "@proval/db";
 import type { KnowledgeSearchResultResponse, KnowledgeWorkflow } from "@proval/types";
@@ -409,7 +410,8 @@ function getMergeKey(hit: KnowledgeSearchResultResponse): string {
     if (hit.chunkId != null) {
         return `c:${hit.sourceId}:${hit.chunkId}`;
     }
-    return `e:${hit.sourceId}:${hit.path}:${hit.headingPath}:${hit.content.slice(0, 64)}`;
+    const contentHash = createHash("sha256").update(hit.content.trim()).digest("hex").slice(0, 16);
+    return `e:${hit.sourceId}:${hit.path}:${hit.headingPath}:${contentHash}`;
 }
 
 export function mergeRankedHitList(

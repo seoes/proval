@@ -537,7 +537,8 @@ describe("knowledge sync and fts5 query service", () => {
 
     it("prefetchPullRequestKnowledge routes regex queries to FTS5 only, fires at most 1 semantic/external query capped at 600 chars, and enforces 5 chunk / 7000 char balanced budget", async () => {
         const root = await makeFixtureDir();
-        const pad = "Detailed contract specification clause. ".repeat(20);
+        // ~1,900 chars per internal chunk so 3 exact chunks would starve semantic slots without fair reservation
+        const pad = "Detailed contract specification clause. ".repeat(48);
         await writeFile(join(root, "env-one.md"), `# Env One\n\nUses SERVICE_TOKEN_ONE here.\n\n${pad}\n`);
         await writeFile(join(root, "env-two.md"), `# Env Two\n\nUses SERVICE_TOKEN_TWO here.\n\n${pad}\n`);
         await writeFile(join(root, "env-three.md"), `# Env Three\n\nUses SERVICE_TOKEN_THREE here.\n\n${pad}\n`);
@@ -678,6 +679,61 @@ describe("knowledge sync and fts5 query service", () => {
         expect(formatted).toContain("Rollout");
         expect(formatted.length).toBeLessThanOrEqual(7000);
 
+        sqlite.close();
+    });
+
+    it("prefetchPullRequestKnowledge preserves distinct external RAG chunks that share the same path and empty headingPath", async () => {
+        const { sqlite, dbInstance } = createTestDb();
+        const [externalSource] = await dbInstance
+            .insert(schema.knowledgeSourceTable)
+            .values({
+                name: "External Docs",
+                sourceType: "external_rag",
+                externalRagUrl: "https://rag.example.test/query",
+                externalRagAuthType: "none",
+            })
+            .returning();
+
+        const sharedPrefix = "Shared contract introduction covering authentication behavior for ";
+        const mockFetch = (async () =>
+            new Response(
+                JSON.stringify({
+                    results: [
+                        {
+                            title: "API Spec",
+                            path: "wiki/api-spec.md",
+                            headingPath: "",
+                            content: `${sharedPrefix}first endpoint branch with status 401 handling.`,
+                            score: 0.95,
+                        },
+                        {
+                            title: "API Spec",
+                            path: "wiki/api-spec.md",
+                            headingPath: "",
+                            content: `${sharedPrefix}second endpoint branch with rate limit retry logic.`,
+                            score: 0.9,
+                        },
+                    ],
+                }),
+                { status: 200, headers: { "Content-Type": "application/json" } },
+            )) as unknown as typeof fetch;
+
+        const hitList = await prefetchPullRequestKnowledge(
+            [externalSource],
+            {
+                title: "Update API auth and rate limits",
+                pathList: ["src/api.ts"],
+            },
+            {
+                dbInstance,
+                sqliteClient: sqlite,
+                fetchImpl: mockFetch,
+            },
+        );
+
+        expect(hitList).toHaveLength(2);
+        expect(hitList[0].content).toContain("first endpoint branch");
+        expect(hitList[1].content).toContain("second endpoint branch");
         sqlite.close();
     });
 
