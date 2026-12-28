@@ -4,6 +4,7 @@ import type {
     AuthCredentialInput,
     InstanceSettingApplyReviewDefaultInput,
     InstanceSettingUpdateInput,
+    InstanceUserPromptUpdateInput,
 } from "@proval/types";
 import { authService, SESSION_COOKIE_NAME } from "./auth.service.js";
 import type { AuthVariables } from "./auth.middleware.js";
@@ -134,6 +135,30 @@ export const removeUser = async (c: Context<{ Variables: AuthVariables }>) => {
     }
 };
 
+export const putUserPrompt = async (c: Context<{ Variables: AuthVariables }>) => {
+    const setting = await authService.getOrCreateInstanceSetting();
+    if (setting.authEnabled) {
+        const user = c.get("user");
+        if (!user) {
+            return c.json({ error: "Unauthorized" }, 401);
+        }
+        if (user.role !== "admin") {
+            return c.json({ error: "Admin access required" }, 403);
+        }
+    }
+    const body = await c.req.json<InstanceUserPromptUpdateInput>().catch(() => null);
+    try {
+        const updated = await authService.updateUserPrompt(body);
+        return c.json(updated, 200);
+    } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.startsWith("Custom instructions")) {
+            return c.json({ error: msg }, 400);
+        }
+        throw e;
+    }
+};
+
 export const putSettings = async (c: Context<{ Variables: AuthVariables }>) => {
     const body = await c.req.json<InstanceSettingUpdateInput>();
     try {
@@ -146,8 +171,7 @@ export const putSettings = async (c: Context<{ Variables: AuthVariables }>) => {
             msg ===
                 "isAuthEnabled, isRegistrationEnabled, isRerunInterruptedActivity and isWaitForRunningActivityOnShutdown are required" ||
             msg.startsWith("Custom instructions") ||
-            msg.startsWith("defaultLanguage") ||
-            msg.startsWith("defaultUserPrompt")
+            msg.startsWith("defaultLanguage")
         ) {
             return c.json({ error: msg }, 400);
         }

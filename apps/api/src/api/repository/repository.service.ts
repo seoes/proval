@@ -27,7 +27,8 @@ import { GitLabProvider } from "../../git-provider/gitlab.js";
 import type { GitProvider } from "../../git-provider/types.js";
 import { logError } from "../../util/log.js";
 import { decrypt, encrypt } from "../../util/encrypt.js";
-import { isValidMaxRetries, USER_PROMPT_MAX_LENGTH } from "@proval/types";
+import { isValidMaxRetries } from "@proval/types";
+import { normalizeUserPrompt } from "../../util/user-prompt.js";
 import type {
     ReasoningEffort,
     RepositoryBulkUpdateInput,
@@ -95,7 +96,7 @@ export class RepositoryService {
     public async create(data: RepositoryCreateInput): Promise<RepositoryResponse> {
         const { knowledgeSourceIdList, ...repositoryData } = data;
         if (Object.hasOwn(repositoryData, "userPrompt")) {
-            repositoryData.userPrompt = this.normalizeUserPrompt(repositoryData.userPrompt);
+            repositoryData.userPrompt = normalizeUserPrompt(repositoryData.userPrompt);
         }
 
         if (Object.hasOwn(repositoryData, "reasoningEffort")) {
@@ -182,7 +183,7 @@ export class RepositoryService {
         const { knowledgeSourceIdList, ...repositoryPatch } = data;
         const cleanData = this.removeUndefined(repositoryPatch);
         if (Object.hasOwn(cleanData, "userPrompt")) {
-            cleanData.userPrompt = this.normalizeUserPrompt(cleanData.userPrompt);
+            cleanData.userPrompt = normalizeUserPrompt(cleanData.userPrompt);
         }
         if (Object.hasOwn(cleanData, "reasoningEffort")) {
             cleanData.reasoningEffort = this.normalizeReasoningEffort(cleanData.reasoningEffort);
@@ -567,7 +568,7 @@ export class RepositoryService {
             columnPatch.language = patch.language.trim();
         }
         if (patch.userPrompt !== undefined) {
-            columnPatch.userPrompt = this.normalizeUserPrompt(patch.userPrompt);
+            columnPatch.userPrompt = normalizeUserPrompt(patch.userPrompt);
         }
         if (patch.maxRetries !== undefined) {
             if (!isValidMaxRetries(patch.maxRetries)) {
@@ -701,23 +702,6 @@ export class RepositoryService {
         const trimmed = reasoningEffort.trim();
         if (!trimmed) {
             return null;
-        }
-        return trimmed;
-    }
-
-    private normalizeUserPrompt(userPrompt: unknown): string | null {
-        if (userPrompt == null) {
-            return null;
-        }
-        if (typeof userPrompt !== "string") {
-            throw new Error("Custom instructions must be a string");
-        }
-        const trimmed = userPrompt.trim();
-        if (!trimmed) {
-            return null;
-        }
-        if (trimmed.length > USER_PROMPT_MAX_LENGTH) {
-            throw new Error(`Custom instructions must be at most ${USER_PROMPT_MAX_LENGTH} characters`);
         }
         return trimmed;
     }

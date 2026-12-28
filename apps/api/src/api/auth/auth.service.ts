@@ -9,16 +9,17 @@ import db, {
     gt,
     asc,
 } from "@proval/db";
-import {
-    USER_PROMPT_MAX_LENGTH,
-    type AuthCredentialInput,
-    type AuthMeResponse,
-    type InstanceSettingApplyReviewDefaultInput,
-    type InstanceSettingApplyReviewDefaultResponse,
-    type InstanceSettingResponse,
-    type InstanceSettingUpdateInput,
-    type UserResponse,
+import type {
+    AuthCredentialInput,
+    AuthMeResponse,
+    InstanceSettingApplyReviewDefaultInput,
+    InstanceSettingApplyReviewDefaultResponse,
+    InstanceSettingResponse,
+    InstanceSettingUpdateInput,
+    InstanceUserPromptUpdateInput,
+    UserResponse,
 } from "@proval/types";
+import { normalizeUserPrompt } from "../../util/user-prompt.js";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const SESSION_COOKIE_NAME = "proval_session";
@@ -52,12 +53,19 @@ function createSessionToken(): string {
 
 export function resolveEffectiveReviewConfig(
     repository: { language: string; userPrompt: string | null },
-    instanceSetting: { defaultLanguage: string | null; defaultUserPrompt: string | null },
+    instanceSetting: { defaultLanguage: string | null; userPrompt: string | null },
 ): { language: string; userPrompt: string | null } {
     const language = repository.language.trim() || instanceSetting.defaultLanguage?.trim() || "English";
-    const globalPrompt = instanceSetting.defaultUserPrompt?.trim() ?? "";
-    const repositoryPrompt = repository.userPrompt?.trim() ?? "";
-    const userPrompt = [globalPrompt, repositoryPrompt].filter(Boolean).join("\n\n") || null;
+    const instancePrompt = instanceSetting.userPrompt?.trim();
+    const repositoryPrompt = repository.userPrompt?.trim();
+    const promptSectionList: string[] = [];
+    if (instancePrompt) {
+        promptSectionList.push(`## Instance instructions\n\n${instancePrompt}`);
+    }
+    if (repositoryPrompt) {
+        promptSectionList.push(`## Repository instructions\n\n${repositoryPrompt}`);
+    }
+    const userPrompt = promptSectionList.length > 0 ? promptSectionList.join("\n\n") : null;
     return { language, userPrompt };
 }
 
@@ -101,7 +109,7 @@ export class AuthService {
             isRerunInterruptedActivity: setting.rerunInterruptedActivity,
             isWaitForRunningActivityOnShutdown: setting.waitForRunningActivityOnShutdown,
             defaultLanguage: setting.defaultLanguage ?? null,
-            defaultUserPrompt: setting.defaultUserPrompt ?? null,
+            userPrompt: setting.userPrompt,
         };
     }
 
@@ -360,25 +368,12 @@ export class AuthService {
             nextDefaultLanguage = input.defaultLanguage?.trim() || null;
         }
 
-        let nextDefaultUserPrompt = current.defaultUserPrompt ?? null;
-        if (input.defaultUserPrompt !== undefined) {
-            if (input.defaultUserPrompt !== null && typeof input.defaultUserPrompt !== "string") {
-                throw new Error("defaultUserPrompt must be a string or null");
-            }
-            const trimmedPrompt = input.defaultUserPrompt?.trim() ?? "";
-            if (trimmedPrompt.length > USER_PROMPT_MAX_LENGTH) {
-                throw new Error(`Custom instructions must be at most ${USER_PROMPT_MAX_LENGTH} characters`);
-            }
-            nextDefaultUserPrompt = trimmedPrompt || null;
-        }
-
         if (
             nextAuth === current.authEnabled &&
             nextRegistration === current.registrationEnabled &&
             nextRerunInterrupted === current.rerunInterruptedActivity &&
             nextWaitOnShutdown === current.waitForRunningActivityOnShutdown &&
-            nextDefaultLanguage === (current.defaultLanguage ?? null) &&
-            nextDefaultUserPrompt === (current.defaultUserPrompt ?? null)
+            nextDefaultLanguage === (current.defaultLanguage ?? null)
         ) {
             return this.toInstanceSettingResponse(current);
         }
@@ -391,8 +386,23 @@ export class AuthService {
                 rerunInterruptedActivity: nextRerunInterrupted,
                 waitForRunningActivityOnShutdown: nextWaitOnShutdown,
                 defaultLanguage: nextDefaultLanguage,
-                defaultUserPrompt: nextDefaultUserPrompt,
             })
+            .where(eq(instanceSettingTable.id, 1))
+            .returning();
+        return this.toInstanceSettingResponse(updated[0]);
+    }
+
+    public async updateUserPrompt(
+        input: Partial<InstanceUserPromptUpdateInput> | null,
+    ): Promise<InstanceSettingResponse> {
+        if (input?.userPrompt === undefined) {
+            throw new Error("Custom instructions are required");
+        }
+        const userPrompt = normalizeUserPrompt(input.userPrompt);
+        await this.getOrCreateInstanceSetting();
+        const updated = await db
+            .update(instanceSettingTable)
+            .set({ userPrompt })
             .where(eq(instanceSettingTable.id, 1))
             .returning();
         return this.toInstanceSettingResponse(updated[0]);

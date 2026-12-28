@@ -22,21 +22,25 @@
     let isRerunInterruptedActivity = $state(data.setting.isRerunInterruptedActivity);
     let isWaitForRunningActivityOnShutdown = $state(data.setting.isWaitForRunningActivityOnShutdown);
     let defaultLanguage = $state(data.setting.defaultLanguage ?? "");
-    let defaultUserPrompt = $state(data.setting.defaultUserPrompt ?? "");
+    let userPrompt = $state(data.setting.userPrompt ?? "");
+    let savedUserPrompt = $state(data.setting.userPrompt ?? "");
     let isSaving = $state(false);
+    let isSavingUserPrompt = $state(false);
     let isApplyingDefault = $state(false);
     let isLoggingOut = $state(false);
 
     const isLoggedIn = $derived(!!data.auth.user);
     const canEditSettings = $derived(data.auth.user?.role === "admin");
-    const defaultUserPromptLength = $derived(defaultUserPrompt.length);
+    const canEditUserPrompt = $derived(!data.auth.isAuthEnabled || data.auth.user?.role === "admin");
+    const trimmedUserPrompt = $derived(userPrompt.trim());
+    const userPromptLength = $derived(userPrompt.length);
+    const isUserPromptDirty = $derived(trimmedUserPrompt !== savedUserPrompt);
     const isDirty = $derived(
         isAuthEnabled !== data.setting.isAuthEnabled ||
             isRegistrationEnabled !== data.setting.isRegistrationEnabled ||
             isRerunInterruptedActivity !== data.setting.isRerunInterruptedActivity ||
             isWaitForRunningActivityOnShutdown !== data.setting.isWaitForRunningActivityOnShutdown ||
-            defaultLanguage.trim() !== (data.setting.defaultLanguage ?? "") ||
-            defaultUserPrompt.trim() !== (data.setting.defaultUserPrompt ?? ""),
+            defaultLanguage.trim() !== (data.setting.defaultLanguage ?? ""),
     );
 
     $effect(() => {
@@ -45,7 +49,8 @@
         isRerunInterruptedActivity = data.setting.isRerunInterruptedActivity;
         isWaitForRunningActivityOnShutdown = data.setting.isWaitForRunningActivityOnShutdown;
         defaultLanguage = data.setting.defaultLanguage ?? "";
-        defaultUserPrompt = data.setting.defaultUserPrompt ?? "";
+        userPrompt = data.setting.userPrompt ?? "";
+        savedUserPrompt = data.setting.userPrompt ?? "";
     });
 
     async function onAuthToggle() {
@@ -67,8 +72,8 @@
         }
     }
 
-    async function putSettings(body: Record<string, boolean | string | null>) {
-        const response = await fetchApi("/settings", {
+    async function putSettings(path: string, body: Record<string, unknown>) {
+        const response = await fetchApi(path, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
@@ -103,13 +108,12 @@
         isSaving = true;
         try {
             const registrationEnabled = isAuthEnabled ? isRegistrationEnabled : false;
-            const updated = await putSettings({
+            const updated = await putSettings("/settings", {
                 isAuthEnabled,
                 isRegistrationEnabled: registrationEnabled,
                 isRerunInterruptedActivity,
                 isWaitForRunningActivityOnShutdown,
                 defaultLanguage: defaultLanguage.trim() || null,
-                defaultUserPrompt: defaultUserPrompt.trim() || null,
             });
             if (!updated) return;
             isAuthEnabled = updated.isAuthEnabled;
@@ -117,10 +121,27 @@
             isRerunInterruptedActivity = updated.isRerunInterruptedActivity;
             isWaitForRunningActivityOnShutdown = updated.isWaitForRunningActivityOnShutdown;
             defaultLanguage = updated.defaultLanguage ?? "";
-            defaultUserPrompt = updated.defaultUserPrompt ?? "";
             await invalidateAll();
         } finally {
             isSaving = false;
+        }
+    }
+
+    async function onSaveUserPrompt() {
+        if (!canEditUserPrompt || !isUserPromptDirty || isSavingUserPrompt) {
+            return;
+        }
+        isSavingUserPrompt = true;
+        try {
+            const updated = await putSettings("/settings/user-prompt", {
+                userPrompt: trimmedUserPrompt || null,
+            });
+            if (!updated) return;
+            userPrompt = updated.userPrompt ?? "";
+            savedUserPrompt = updated.userPrompt ?? "";
+            await invalidateAll();
+        } finally {
+            isSavingUserPrompt = false;
         }
     }
 
@@ -128,7 +149,7 @@
         options: { applyLanguage?: boolean; clearRepositoryPrompt?: boolean },
         confirmMessage: string,
     ) {
-        if (!canEditSettings || isApplyingDefault || isSaving) {
+        if (!canEditSettings || isApplyingDefault || isSaving || isSavingUserPrompt) {
             return;
         }
         const confirmed = await openConfirm(confirmMessage, {
@@ -142,13 +163,12 @@
         try {
             if (isDirty) {
                 const registrationEnabled = isAuthEnabled ? isRegistrationEnabled : false;
-                const updated = await putSettings({
+                const updated = await putSettings("/settings", {
                     isAuthEnabled,
                     isRegistrationEnabled: registrationEnabled,
                     isRerunInterruptedActivity,
                     isWaitForRunningActivityOnShutdown,
                     defaultLanguage: defaultLanguage.trim() || null,
-                    defaultUserPrompt: defaultUserPrompt.trim() || null,
                 });
                 if (!updated) return;
                 isAuthEnabled = updated.isAuthEnabled;
@@ -156,7 +176,14 @@
                 isRerunInterruptedActivity = updated.isRerunInterruptedActivity;
                 isWaitForRunningActivityOnShutdown = updated.isWaitForRunningActivityOnShutdown;
                 defaultLanguage = updated.defaultLanguage ?? "";
-                defaultUserPrompt = updated.defaultUserPrompt ?? "";
+            }
+            if (options.clearRepositoryPrompt && isUserPromptDirty && canEditUserPrompt) {
+                const updatedPrompt = await putSettings("/settings/user-prompt", {
+                    userPrompt: trimmedUserPrompt || null,
+                });
+                if (!updatedPrompt) return;
+                userPrompt = updatedPrompt.userPrompt ?? "";
+                savedUserPrompt = updatedPrompt.userPrompt ?? "";
             }
             const response = await fetchApi("/settings/apply-review-defaults", {
                 method: "POST",
@@ -229,6 +256,46 @@
             {/if}
         </Card>
 
+        <Card shadow title="Custom instruction">
+            <div class="space-y-3">
+                <div>
+                    <textarea
+                        aria-label="Instance custom prompt"
+                        bind:value={userPrompt}
+                        maxlength={USER_PROMPT_MAX_LENGTH}
+                        disabled={!canEditUserPrompt || isSavingUserPrompt}
+                        placeholder="Ignore the lack of test coverage."
+                        rows={4}
+                        class="w-full resize-y rounded-lg bg-input-background px-4 py-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50">
+                    </textarea>
+                    <Description>
+                        Applied to pull request reviews and to replies on pull requests and issues. Not applied to the
+                        initial comment on new issues.
+                    </Description>
+                </div>
+                <div class="mt-2 flex items-center justify-end gap-4">
+                    <div>
+                        <p class="text-xs text-muted-foreground">
+                            {#if !canEditUserPrompt}
+                                Only admins can change this.
+                            {/if}
+                        </p>
+                        <p class="text-right text-xs text-muted-foreground">
+                            {userPromptLength}/{USER_PROMPT_MAX_LENGTH}
+                        </p>
+                    </div>
+                    <Button
+                        primary
+                        disabled={!canEditUserPrompt || !isUserPromptDirty || isSavingUserPrompt}
+                        onclick={onSaveUserPrompt}>
+                        {isSavingUserPrompt ? "Saving…" : "Save"}
+                    </Button>
+                </div>
+                <!-- <div class="flex justify-end"> -->
+                <!-- </div> -->
+            </div>
+        </Card>
+
         {#if isLoggedIn}
             <Card shadow title="Review defaults">
                 <div class="space-y-6">
@@ -245,25 +312,6 @@
                         {/snippet}
                     </FormField>
 
-                    <FormField
-                        label="Global custom prompt"
-                        description="Applied to all repositories. Repository-specific custom prompts are appended after this.">
-                        {#snippet children({ id })}
-                            <textarea
-                                {id}
-                                bind:value={defaultUserPrompt}
-                                disabled={isSaving || !canEditSettings}
-                                maxlength={USER_PROMPT_MAX_LENGTH}
-                                placeholder="Shared tone, formatting, and review instructions for all repositories."
-                                rows={6}
-                                class="w-full resize-y rounded-lg bg-input-background px-4 py-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60">
-                            </textarea>
-                            <p class="mt-1 text-right text-xs text-muted-foreground">
-                                {defaultUserPromptLength}/{USER_PROMPT_MAX_LENGTH}
-                            </p>
-                        {/snippet}
-                    </FormField>
-
                     {#if canEditSettings}
                         <div class="space-y-3 border-t border-border pt-4">
                             <Description placement="below">
@@ -272,7 +320,7 @@
                             <div class="flex flex-wrap gap-2">
                                 <Button
                                     primary
-                                    disabled={isSaving || isApplyingDefault}
+                                    disabled={isSaving || isApplyingDefault || isSavingUserPrompt}
                                     onclick={() =>
                                         onApplyReviewDefault(
                                             { applyLanguage: true, clearRepositoryPrompt: true },
@@ -282,7 +330,7 @@
                                 </Button>
                                 <Button
                                     secondary
-                                    disabled={isSaving || isApplyingDefault}
+                                    disabled={isSaving || isApplyingDefault || isSavingUserPrompt}
                                     onclick={() =>
                                         onApplyReviewDefault(
                                             { applyLanguage: true },
@@ -292,7 +340,7 @@
                                 </Button>
                                 <Button
                                     secondary
-                                    disabled={isSaving || isApplyingDefault}
+                                    disabled={isSaving || isApplyingDefault || isSavingUserPrompt}
                                     onclick={() =>
                                         onApplyReviewDefault(
                                             { clearRepositoryPrompt: true },

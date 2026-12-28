@@ -1,0 +1,1 @@
+ALTER TABLE `instance_setting` ADD `user_prompt` text;

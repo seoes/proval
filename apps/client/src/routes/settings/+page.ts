@@ -13,7 +13,7 @@ export const load: PageLoad = async ({ parent }) => {
               isRerunInterruptedActivity: false,
               isWaitForRunningActivityOnShutdown: false,
               defaultLanguage: null,
-              defaultUserPrompt: null,
+              userPrompt: null,
           };
 
     // Token management needs a session, so an anonymous or token authenticated

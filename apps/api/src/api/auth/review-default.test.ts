@@ -6,14 +6,14 @@ describe("resolveEffectiveReviewConfig", () => {
         expect(
             resolveEffectiveReviewConfig(
                 { language: "", userPrompt: null },
-                { defaultLanguage: "Portuguese (Brazil)", defaultUserPrompt: null },
+                { defaultLanguage: "Portuguese (Brazil)", userPrompt: null },
             ),
         ).toEqual({ language: "Portuguese (Brazil)", userPrompt: null });
 
         expect(
             resolveEffectiveReviewConfig(
                 { language: "   ", userPrompt: null },
-                { defaultLanguage: null, defaultUserPrompt: null },
+                { defaultLanguage: null, userPrompt: null },
             ),
         ).toEqual({ language: "English", userPrompt: null });
     });
@@ -22,24 +22,37 @@ describe("resolveEffectiveReviewConfig", () => {
         expect(
             resolveEffectiveReviewConfig(
                 { language: "Spanish", userPrompt: null },
-                { defaultLanguage: "Portuguese (Brazil)", defaultUserPrompt: null },
+                { defaultLanguage: "Portuguese (Brazil)", userPrompt: null },
             ),
         ).toEqual({ language: "Spanish", userPrompt: null });
     });
 
-    it("uses global prompt alone when repository prompt is empty and appends repository prompt otherwise", () => {
+    it("uses instance and repository instructions with upstream headings", () => {
         expect(
             resolveEffectiveReviewConfig(
                 { language: "", userPrompt: null },
-                { defaultLanguage: "Portuguese (Brazil)", defaultUserPrompt: "Global rule." },
+                { defaultLanguage: "Portuguese (Brazil)", userPrompt: "Global rule." },
             ),
-        ).toEqual({ language: "Portuguese (Brazil)", userPrompt: "Global rule." });
+        ).toEqual({ language: "Portuguese (Brazil)", userPrompt: "## Instance instructions\n\nGlobal rule." });
 
         expect(
             resolveEffectiveReviewConfig(
                 { language: "", userPrompt: "Repo specific rule." },
-                { defaultLanguage: "Portuguese (Brazil)", defaultUserPrompt: "Global rule." },
+                { defaultLanguage: "Portuguese (Brazil)", userPrompt: "Global rule." },
             ),
-        ).toEqual({ language: "Portuguese (Brazil)", userPrompt: "Global rule.\n\nRepo specific rule." });
+        ).toEqual({
+            language: "Portuguese (Brazil)",
+            userPrompt: "## Instance instructions\n\nGlobal rule.\n\n## Repository instructions\n\nRepo specific rule.",
+        });
+
+        expect(
+            resolveEffectiveReviewConfig(
+                { language: "", userPrompt: "Repo only." },
+                { defaultLanguage: null, userPrompt: null },
+            ),
+        ).toEqual({
+            language: "English",
+            userPrompt: "## Repository instructions\n\nRepo only.",
+        });
     });
 });

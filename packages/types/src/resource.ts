@@ -184,7 +184,11 @@ export type InstanceSettingResponse = {
     isRerunInterruptedActivity: boolean;
     isWaitForRunningActivityOnShutdown: boolean;
     defaultLanguage: string | null;
-    defaultUserPrompt: string | null;
+    userPrompt: string | null;
+};
+
+export type InstanceUserPromptUpdateInput = {
+    userPrompt: string | null;
 };
 
 export type InstanceSettingUpdateInput = {
@@ -193,7 +197,6 @@ export type InstanceSettingUpdateInput = {
     isRerunInterruptedActivity: boolean;
     isWaitForRunningActivityOnShutdown: boolean;
     defaultLanguage?: string | null;
-    defaultUserPrompt?: string | null;
 };
 
 export type InstanceSettingApplyReviewDefaultInput = {

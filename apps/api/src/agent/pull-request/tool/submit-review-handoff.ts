@@ -149,7 +149,7 @@ export function submitReviewHandoffTool(
                         const message = error instanceof Error ? error.message : String(error);
                         throw new Error(`findingList[${index}].relatedCodeList[${relatedIndex}]: ${message}`);
                     }
-                    const lineList = content.split("\n");
+                    const lineList = content.replace(/\r?\n$/, "").split(/\r?\n/);
                     if (endLine > lineList.length) {
                         throw new Error(
                             `findingList[${index}].relatedCodeList[${relatedIndex}]: endLine ${endLine} exceeds ${related.path} (${lineList.length} lines).`,
@@ -160,7 +160,10 @@ export function submitReviewHandoffTool(
                         startLine,
                         endLine,
                         reason: related.reason,
-                        code: lineList.slice(startLine - 1, endLine).join("\n"),
+                        code: lineList
+                            .slice(startLine - 1, endLine)
+                            .map((line, offset) => `${startLine + offset} ${line}`)
+                            .join("\n"),
                     });
                 }
 

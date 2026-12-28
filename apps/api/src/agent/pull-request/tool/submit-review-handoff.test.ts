@@ -118,7 +118,7 @@ describe("submitReviewHandoffTool", () => {
                 startLine: 1,
                 endLine: 2,
                 reason: "Unchecked input path.",
-                code: "line one\nline two",
+                code: "1 line one\n2 line two",
             },
         ]);
         expect(result.submitted.ruledOut).toBe("Checked error path in caller.");
@@ -504,8 +504,8 @@ describe("submitReviewHandoffTool", () => {
         })) as { submitted: ReviewHandoff };
 
         expect(result.submitted.findingList[0]?.relatedCodeList).toEqual([
-            { path: "src/a.ts", startLine: 2, endLine: 2, reason: "Only endLine supplied.", code: "line two" },
-            { path: "src/a.ts", startLine: 1, endLine: 1, reason: "Only startLine supplied.", code: "line one" },
+            { path: "src/a.ts", startLine: 2, endLine: 2, reason: "Only endLine supplied.", code: "2 line two" },
+            { path: "src/a.ts", startLine: 1, endLine: 1, reason: "Only startLine supplied.", code: "1 line one" },
         ]);
 
         await expect(

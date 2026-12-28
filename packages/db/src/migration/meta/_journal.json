@@ -449,6 +449,20 @@
       "when": 1797245191259,
       "tag": "0063_living_sabra",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "6",
+      "when": 1798345285534,
+      "tag": "0064_worthless_proudstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "6",
+      "when": 1798468231990,
+      "tag": "0065_optimal_raider",
+      "breakpoints": true
     }
   ]
 }
