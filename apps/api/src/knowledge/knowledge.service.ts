@@ -165,15 +165,25 @@ export function searchKnowledge(
         }
     }
 
-    return rowList.map((row) => ({
-        noteId: row.note_id,
-        sourceId: row.source_id,
-        sourceName: sourceById.get(row.source_id)?.name ?? "",
-        path: row.path,
-        title: row.title,
-        snippet: row.snippet,
-        score: row.score,
-    }));
+    return rowList.map((row) => {
+        const source = sourceById.get(row.source_id);
+        return {
+            chunkId: null,
+            noteId: row.note_id,
+            sourceId: row.source_id,
+            sourceName: source?.name ?? "",
+            sourceType: source?.sourceType ?? "local_directory",
+            path: row.path,
+            title: row.title,
+            headingPath: "",
+            content: row.snippet,
+            snippet: row.snippet,
+            score: row.score,
+            matchType: "fts",
+            linkList: [],
+            url: null,
+        };
+    });
 }
 
 function normalizeLookupPath(rawPath: string): string {
@@ -485,7 +495,7 @@ export function prefetchPullRequestKnowledge(
     const queryList = extractKnowledgeQueryList(input);
     if (queryList.length === 0) return [];
 
-    const hitByNoteId = new Map<number, KnowledgeSearchResultResponse & { priorityRank: number }>();
+    const hitByNoteId = new Map<string, KnowledgeSearchResultResponse & { priorityRank: number }>();
 
     queryList.forEach((query, index) => {
         const resultList = searchKnowledge(
@@ -495,11 +505,12 @@ export function prefetchPullRequestKnowledge(
             { dbInstance: options.dbInstance, sqliteClient: options.sqliteClient },
         );
         for (const result of resultList) {
-            const existing = hitByNoteId.get(result.noteId);
+            const key = `${result.sourceId}:${result.noteId ?? result.path}`;
+            const existing = hitByNoteId.get(key);
             if (!existing) {
-                hitByNoteId.set(result.noteId, { ...result, priorityRank: index });
+                hitByNoteId.set(key, { ...result, priorityRank: index });
             } else if (index < existing.priorityRank || (index === existing.priorityRank && result.score < existing.score)) {
-                hitByNoteId.set(result.noteId, { ...result, priorityRank: index });
+                hitByNoteId.set(key, { ...result, priorityRank: index });
             }
         }
     });
@@ -509,20 +520,21 @@ export function prefetchPullRequestKnowledge(
         (a, b) => a.priorityRank - b.priorityRank || a.score - b.score,
     );
     const chosenList: KnowledgeSearchResultResponse[] = [];
-    const chosenIdSet = new Set<number>();
+    const chosenIdSet = new Set<string>();
     const seenRankSet = new Set<number>();
 
     for (const hit of sortedAll) {
         if (seenRankSet.has(hit.priorityRank)) continue;
         seenRankSet.add(hit.priorityRank);
-        chosenIdSet.add(hit.noteId);
+        chosenIdSet.add(`${hit.sourceId}:${hit.noteId ?? hit.path}`);
         const { priorityRank: _, ...rest } = hit;
         chosenList.push(rest);
         if (chosenList.length >= maxHitCount) return chosenList;
     }
 
     for (const hit of sortedAll) {
-        if (chosenIdSet.has(hit.noteId)) continue;
+        const key = `${hit.sourceId}:${hit.noteId ?? hit.path}`;
+        if (chosenIdSet.has(key)) continue;
         const { priorityRank: _, ...rest } = hit;
         chosenList.push(rest);
         if (chosenList.length >= maxHitCount) break;

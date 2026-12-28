@@ -1,6 +1,7 @@
 import type { Handler } from "hono";
 import z from "zod";
-import db, { eq, knowledgeSourceTable } from "@proval/db";
+import db, { eq, knowledgeSourceTable, type KnowledgeSource } from "@proval/db";
+import type { KnowledgeSourceResponse } from "@proval/types";
 import {
     getKnowledgeNote,
     listKnowledgeNoteBySourceId,
@@ -34,14 +35,25 @@ const knowledgeSourceBaseSchema = z.object({
     syncIntervalMinute: z.number().int().min(0).max(10_080).optional(),
 });
 
+function toKnowledgeSourceResponse(source: KnowledgeSource): KnowledgeSourceResponse {
+    const { externalRagAuthSecret, ...rest } = source;
+    return {
+        ...rest,
+        hasExternalRagAuthSecret: Boolean(externalRagAuthSecret),
+    };
+}
+
 function validateSourceTarget(data: {
-    sourceType: "git_repository" | "local_directory";
+    sourceType: KnowledgeSource["sourceType"];
     provider?: "gitlab" | "github" | "forgejo" | null;
     gitProviderAccessId?: number | null;
     githubInstallationId?: number | null;
     repositoryPath?: string | null;
     localPath?: string | null;
 }): string | null {
+    if (data.sourceType === "external_rag") {
+        return "external_rag source management is not yet enabled";
+    }
     if (data.sourceType === "local_directory") {
         if (!data.localPath || !data.localPath.trim()) {
             return "localPath is required for local_directory sources";
@@ -76,7 +88,7 @@ function isUniqueConstraintError(error: unknown): boolean {
 
 export const findAllKnowledgeSource: Handler = async (c) => {
     const sourceList = await db.select().from(knowledgeSourceTable);
-    return c.json(sourceList, 200);
+    return c.json(sourceList.map(toKnowledgeSourceResponse), 200);
 };
 
 export const findKnowledgeSourceById: Handler = async (c) => {
@@ -89,7 +101,7 @@ export const findKnowledgeSourceById: Handler = async (c) => {
         .where(eq(knowledgeSourceTable.id, sourceId))
         .limit(1);
     if (!source) return c.json({ error: "Knowledge source not found" }, 404);
-    return c.json(source, 200);
+    return c.json(toKnowledgeSourceResponse(source), 200);
 };
 
 export const createKnowledgeSource: Handler = async (c) => {
@@ -137,7 +149,7 @@ export const createKnowledgeSource: Handler = async (c) => {
                 syncIntervalMinute: data.syncIntervalMinute ?? 30,
             })
             .returning();
-        return c.json(created, 201);
+        return c.json(toKnowledgeSourceResponse(created), 201);
     } catch (error) {
         if (isUniqueConstraintError(error)) {
             return c.json({ error: "A knowledge source with this name already exists" }, 409);
@@ -214,7 +226,7 @@ export const updateKnowledgeSource: Handler = async (c) => {
             .set(cleanPatch)
             .where(eq(knowledgeSourceTable.id, sourceId))
             .returning();
-        return c.json(updated, 200);
+        return c.json(toKnowledgeSourceResponse(updated), 200);
     } catch (error) {
         if (isUniqueConstraintError(error)) {
             return c.json({ error: "A knowledge source with this name already exists" }, 409);

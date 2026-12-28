@@ -1,4 +1,4 @@
-import { check, index, integer, sqliteTable, text, unique, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { blob, check, index, integer, sqliteTable, text, unique, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 export * from "drizzle-orm";
 
@@ -326,11 +326,39 @@ export const commentTable = sqliteTable(
     ],
 );
 
+export const knowledgeEngineTable = sqliteTable("knowledge_engine", {
+    id: integer().primaryKey(),
+    mode: text({ enum: ["fts", "hybrid"] })
+        .notNull()
+        .default("fts"),
+    connectionType: text({ enum: ["model_provider", "custom"] })
+        .notNull()
+        .default("model_provider"),
+    modelProviderId: integer().references(() => modelProviderTable.id, { onDelete: "set null" }),
+    customBaseUrl: text(),
+    customApiKey: text(),
+    embeddingModel: text(),
+    embeddingDimension: integer(),
+    indexedModel: text(),
+    indexedDimension: integer(),
+    indexedConfigHash: text(),
+    timeoutSecond: integer().notNull().default(30),
+    batchSize: integer().notNull().default(32),
+    reindexStatus: text({ enum: ["idle", "running", "completed", "failed"] })
+        .notNull()
+        .default("idle"),
+    reindexError: text(),
+    lastReindexedAt: integer({ mode: "timestamp" }),
+    ...timeStamp,
+});
+export type KnowledgeEngine = typeof knowledgeEngineTable.$inferSelect;
+export type KnowledgeEngineInsert = typeof knowledgeEngineTable.$inferInsert;
+
 export const knowledgeSourceTable = sqliteTable("knowledge_source", {
     id: integer().primaryKey({ autoIncrement: true }),
     name: text().notNull().unique(),
     description: text(),
-    sourceType: text({ enum: ["git_repository", "local_directory"] }).notNull(),
+    sourceType: text({ enum: ["git_repository", "local_directory", "external_rag"] }).notNull(),
     enabled: integer({ mode: "boolean" }).notNull().default(true),
     isGlobalDefault: integer({ mode: "boolean" }).notNull().default(true),
     enabledForPrReview: integer({ mode: "boolean" }).notNull().default(true),
@@ -347,6 +375,14 @@ export const knowledgeSourceTable = sqliteTable("knowledge_source", {
 
     // Local directory source field
     localPath: text(),
+
+    // External RAG source fields
+    externalRagUrl: text(),
+    externalRagAuthType: text({ enum: ["none", "bearer", "header"] }),
+    externalRagAuthHeaderName: text(),
+    externalRagAuthSecret: text(),
+    externalRagTimeoutSecond: integer().default(15),
+    externalRagExtraHeaderJson: text(),
 
     // Scope and token budget
     includePathList: text({ mode: "json" }).$type<string[]>().notNull().default(["."]),
@@ -391,6 +427,34 @@ export const knowledgeNoteTable = sqliteTable(
 );
 export type KnowledgeNote = typeof knowledgeNoteTable.$inferSelect;
 export type KnowledgeNoteInsert = typeof knowledgeNoteTable.$inferInsert;
+
+export const knowledgeChunkTable = sqliteTable(
+    "knowledge_chunk",
+    {
+        id: integer().primaryKey({ autoIncrement: true }),
+        noteId: integer()
+            .notNull()
+            .references(() => knowledgeNoteTable.id, { onDelete: "cascade" }),
+        sourceId: integer()
+            .notNull()
+            .references(() => knowledgeSourceTable.id, { onDelete: "cascade" }),
+        chunkIndex: integer().notNull(),
+        headingPath: text().notNull().default(""),
+        content: text().notNull(),
+        contentHash: text().notNull(),
+        embedding: blob({ mode: "buffer" }),
+        embeddingModel: text(),
+        embeddingDimension: integer(),
+        embeddingConfigHash: text(),
+        ...timeStamp,
+    },
+    (table) => [
+        uniqueIndex("knowledge_chunk_note_index_uidx").on(table.noteId, table.chunkIndex),
+        index("knowledge_chunk_source_id_idx").on(table.sourceId),
+    ],
+);
+export type KnowledgeChunk = typeof knowledgeChunkTable.$inferSelect;
+export type KnowledgeChunkInsert = typeof knowledgeChunkTable.$inferInsert;
 
 export const repositoryKnowledgeSourceTable = sqliteTable(
     "repository_knowledge_source",

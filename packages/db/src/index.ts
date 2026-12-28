@@ -27,7 +27,23 @@ export function ensureKnowledgeFtsTable(client: Database = database): void {
     `);
 }
 
+export function ensureKnowledgeChunkFtsTable(client: Database = database): void {
+    client.run(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunk_fts USING fts5(
+            chunk_id UNINDEXED,
+            note_id UNINDEXED,
+            source_id UNINDEXED,
+            title,
+            heading_path,
+            path,
+            content,
+            tokenize="unicode61 tokenchars '_-'"
+        )
+    `);
+}
+
 ensureKnowledgeFtsTable(database);
+ensureKnowledgeChunkFtsTable(database);
 
 const db = drizzle({
     client: database,
