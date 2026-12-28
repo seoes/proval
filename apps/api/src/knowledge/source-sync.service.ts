@@ -16,6 +16,7 @@ import { getWorkspaceRoot } from "../git-provider/workspace.js";
 import { decrypt } from "../util/encrypt.js";
 import { log, logError } from "../util/log.js";
 import { chunkMarkdownNote } from "./chunker.js";
+import { enqueueSourceEmbedding } from "./embedding.service.js";
 import {
     computeContentHash,
     extractNoteTitle,
@@ -34,6 +35,8 @@ type SyncDependencies = {
     dbInstance?: typeof db;
     sqliteClient?: Database;
     localRootAllowlist?: string | null;
+    skipBackgroundEmbedding?: boolean;
+    onHybridSyncComplete?: (sourceId: number) => void;
 };
 
 type ExistingNoteRow = {
@@ -533,6 +536,39 @@ async function runSyncKnowledgeSource(
             `Synced knowledge source "${source.name}" (notes=${noteCount}, +${addedCount} ~${updatedCount} -${removedCount})`,
             "Knowledge",
         );
+
+        if (!deps.skipBackgroundEmbedding) {
+            const engineRow = sqliteClient
+                .query("SELECT mode, indexed_config_hash FROM knowledge_engine WHERE id = 1 LIMIT 1")
+                .get() as { mode: string; indexed_config_hash: string | null } | null;
+            if (engineRow?.mode === "hybrid") {
+                const missingRow = sqliteClient
+                    .query(
+                        `SELECT 1 AS found
+                         FROM knowledge_chunk c
+                         INNER JOIN knowledge_source s ON s.id = c.source_id
+                         WHERE c.source_id = ?
+                           AND s.enabled = 1
+                           AND (
+                               c.embedding IS NULL
+                               OR c.embedding_config_hash IS NULL
+                               OR ? IS NULL
+                               OR c.embedding_config_hash != ?
+                           )
+                         LIMIT 1`,
+                    )
+                    .get(sourceId, engineRow.indexed_config_hash, engineRow.indexed_config_hash) as {
+                    found: number;
+                } | null;
+                if (missingRow) {
+                    if (deps.onHybridSyncComplete) {
+                        deps.onHybridSyncComplete(sourceId);
+                    } else {
+                        enqueueSourceEmbedding(sourceId, { dbInstance, sqliteClient });
+                    }
+                }
+            }
+        }
 
         return {
             sourceId,
