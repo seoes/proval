@@ -127,6 +127,44 @@
         }
     }
 
+    function normalizePathToken(value: string): string {
+        const trimmed = value.trim();
+        return trimmed === "." ? "." : trimmed.replace(/\/+$/, "");
+    }
+
+    function parseIncludePathList(value: string): string[] {
+        const seen = new Set<string>();
+        const list: string[] = [];
+        for (const raw of value.split(",")) {
+            const trimmed = raw.trim();
+            if (!trimmed) continue;
+            const normalized = normalizePathToken(trimmed);
+            if (seen.has(normalized)) continue;
+            seen.add(normalized);
+            list.push(trimmed);
+        }
+        return list;
+    }
+
+    function isIncludePresetSelected(presetValue: string): boolean {
+        const target = normalizePathToken(presetValue);
+        return parseIncludePathList(includePathText).some((item) => normalizePathToken(item) === target);
+    }
+
+    function toggleIncludePreset(presetValue: string) {
+        if (presetValue === ".") {
+            includePathText = ".";
+            return;
+        }
+        const target = normalizePathToken(presetValue);
+        const currentList = parseIncludePathList(includePathText).filter((item) => normalizePathToken(item) !== ".");
+        const exists = currentList.some((item) => normalizePathToken(item) === target);
+        const nextList = exists
+            ? currentList.filter((item) => normalizePathToken(item) !== target)
+            : [...currentList, presetValue];
+        includePathText = nextList.join(", ");
+    }
+
     function splitCommaList(value: string, fallback: string[]): string[] {
         const parsed = value
             .split(",")
@@ -271,19 +309,20 @@
                 {/snippet}
             </FormField>
             <div class="sm:col-span-2">
-                <FormField label="Include paths" description="Shared prefix for all selected repos">
+                <FormField label="Include paths" description="Comma separated prefixes shared by all selected repos">
                     {#snippet children({ id })}
-                        <InputText {id} bind:value={includePathText} placeholder="obsidian/" />
+                        <InputText {id} bind:value={includePathText} placeholder="obsidian/, docs/" />
                         <div class="mt-2 flex flex-wrap gap-1.5">
                             {#each includePresetList as preset (preset.value)}
+                                {@const active = isIncludePresetSelected(preset.value)}
                                 <button
                                     type="button"
-                                    class="cursor-pointer rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-accent {includePathText.trim() ===
-                                    preset.value
+                                    aria-pressed={active}
+                                    class="cursor-pointer rounded-md border border-border px-2.5 py-1 text-xs transition-colors hover:bg-accent {active
                                         ? 'border-primary bg-primary/10 text-primary'
                                         : 'text-muted-foreground'}"
-                                    onclick={() => (includePathText = preset.value)}>
-                                    {preset.label}
+                                    onclick={() => toggleIncludePreset(preset.value)}>
+                                    {active ? "✓ " : ""}{preset.label}
                                 </button>
                             {/each}
                         </div>
