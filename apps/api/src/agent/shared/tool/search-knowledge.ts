@@ -8,10 +8,12 @@ import { UNTRUSTED_WARNING_TOOL_PROMPT } from "../prompt/untrusted-warning.promp
 
 const MAX_TOOL_CHUNK_CHARACTER_COUNT = 2400;
 
-function capChunkContent(content: string): string {
-    if (content.length <= MAX_TOOL_CHUNK_CHARACTER_COUNT) return content;
+function capChunkContent(content: string, maxCharCount: number = MAX_TOOL_CHUNK_CHARACTER_COUNT): string {
+    if (maxCharCount <= 0) return "";
+    if (content.length <= maxCharCount) return content;
     const suffix = "\n... (truncated)";
-    return `${content.slice(0, MAX_TOOL_CHUNK_CHARACTER_COUNT - suffix.length)}${suffix}`;
+    if (maxCharCount <= suffix.length) return content.slice(0, maxCharCount);
+    return `${content.slice(0, maxCharCount - suffix.length)}${suffix}`;
 }
 
 const searchKnowledgeInputSchema = z
@@ -33,6 +35,7 @@ export function searchKnowledgeTool(
     context?: { repositoryPath?: string | null; workflow?: KnowledgeWorkflow },
     deps?: Parameters<typeof searchKnowledge>[3],
 ): AgentTool {
+    const sourceById = new Map(sourceList.map((source) => [source.id, source]));
     return {
         name: "search_knowledge",
         description: [
@@ -68,17 +71,24 @@ export function searchKnowledgeTool(
                     ? "No matching knowledge chunks found. Try broader keywords or call list_knowledge_note to browse available internal notes."
                     : "No matching knowledge chunks found. Try broader keywords.";
             }
-            return resultList.map((item) => ({
-                sourceName: item.sourceName,
-                sourceType: item.sourceType,
-                path: item.path,
-                title: item.title,
-                headingPath: item.headingPath,
-                content: capChunkContent(item.content),
-                matchType: item.matchType,
-                linkList: item.linkList,
-                url: item.url,
-            }));
+            return resultList.map((item) => {
+                const source = sourceById.get(item.sourceId);
+                const contentLimit = Math.min(
+                    MAX_TOOL_CHUNK_CHARACTER_COUNT,
+                    source?.maxNoteCharacterCount ?? MAX_TOOL_CHUNK_CHARACTER_COUNT,
+                );
+                return {
+                    sourceName: item.sourceName,
+                    sourceType: item.sourceType,
+                    path: item.path,
+                    title: item.title,
+                    headingPath: item.headingPath,
+                    content: capChunkContent(item.content, contentLimit),
+                    matchType: item.matchType,
+                    linkList: item.linkList,
+                    url: item.url,
+                };
+            });
         },
     };
 }
