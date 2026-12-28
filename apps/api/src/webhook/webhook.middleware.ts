@@ -80,7 +80,7 @@ export type WebhookIngress = {
 };
 
 export const logWebhookRequest = createMiddleware(async (c, next) => {
-    log(`[PROVAL:WEBHOOK] ${c.req.raw.url}`);
+    log(`[SIGNET:WEBHOOK] ${c.req.raw.url}`);
     await next();
 });
 
@@ -178,7 +178,7 @@ export const logWebhookIngress = createMiddleware(async (c, next) => {
     const lineList: string[] = [
         "",
         divider,
-        pc.bold("  [PROVAL:WEBHOOK]"),
+        pc.bold("  [SIGNET:WEBHOOK]"),
         "",
         row("Provider:", pc.cyan((repository.provider ?? "unknown").toUpperCase())),
         row("Event Type:", pc.cyan(ingress.eventType)),

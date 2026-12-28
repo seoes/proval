@@ -540,7 +540,7 @@ export function buildPrefetchedKnowledgeContext(hitList: KnowledgeSearchResultRe
 
     return [
         "# Pre-fetched company knowledge hits",
-        "Proval pre-searched the company knowledge base using identifiers and endpoints from this pull request:",
+        "Signet pre-searched the company knowledge base using identifiers and endpoints from this pull request:",
         ...lineList,
         "",
         "Review these pre-fetched notes in Phase A: call `get_knowledge_note` on any note relevant to this pull request (and follow its `linkList`/`backlinkList` for related contracts, endpoints, or token rules), then verify every branch of the diff (including fallbacks, error codes, env defaults, HTTPS/header rules, and rollout/transition warnings such as observation mode turning into blocking 401) before submitting your plan or handoff.",

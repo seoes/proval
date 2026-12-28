@@ -14,7 +14,7 @@ webhookApp.onError((error, c) => {
     return c.json({ error: "Webhook processing failed" }, 503);
 });
 webhookApp.get("/", (c) => {
-    return c.text("Hello Proval!");
+    return c.text("Hello Signet!");
 });
 webhookApp.route("/webhook", webhookRouter);
 

@@ -409,8 +409,20 @@
             </Card>
         {/if}
 
-        <div class="flex items-center justify-between">
-            <span class="text-xs text-muted-foreground">{__PROVAL_VERSION__}</span>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <span>{__PROVAL_VERSION__}</span>
+                <span>·</span>
+                <span>Signet (based on Proval) · AGPL-3.0</span>
+                <span>·</span>
+                <a
+                    href="https://github.com/MVoikolesco/proval"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="underline underline-offset-2 hover:text-foreground">
+                    Source
+                </a>
+            </div>
             {#if canEditSettings && isLoggedIn}
                 <Button primary disabled={!isDirty || isSaving} onclick={onSave}>
                     {isSaving ? "Saving…" : "Save"}

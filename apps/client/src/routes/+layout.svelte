@@ -12,7 +12,7 @@
     import { isAuthPagePath } from "$lib/auth";
     import { initializeTheme } from "$lib/store/theme";
 
-    const GITHUB_URL = "https://github.com/seoes/proval";
+    const GITHUB_URL = "https://github.com/MVoikolesco/proval";
 
     const { children } = $props();
     const demoMode = isDemoMode();
@@ -128,7 +128,7 @@
                             <line x1="4" y1="17" x2="20" y2="17" />
                         </svg>
                     </button>
-                    <a href="/" class="absolute left-1/2 -translate-x-1/2" aria-label="Proval home">
+                    <a href="/" class="absolute left-1/2 -translate-x-1/2" aria-label="Signet home">
                         <ProvalMark
                             wordmark
                             class="size-7"

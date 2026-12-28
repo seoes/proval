@@ -1,12 +1,12 @@
-# Development of Proval
+# Development of Signet
 
-This project is called Proval, Self-hosted code review agent.
+This project is called Signet, an enterprise self-hosted code review agent forked from [Proval](https://github.com/seoes/proval) under AGPL-3.0. See [NOTICE.md](NOTICE.md) for attribution details.
 
-Below are the direction of Proval. You must consider these descriptions for future compatibility when you write/modify the code for Proval.
+Below is the direction of Signet. You must consider these descriptions for future compatibility when you write or modify the code for Signet.
 
-## About Proval
+## About Signet
 
-Proval is a self hosted, privacy focused AI code review agent. It connects to your Git Provider (GitHub, GitLab, Forgejo) via webhooks, runs a lightweight agent loop with your own LLM, and posts reviews and replies on your infrastructure. It is not an IDE copilot replacement. It's like a team's tool for code review with 'set and forget' config.
+Signet is a self hosted, privacy focused AI code review agent for teams and enterprises. It connects to your Git Provider (GitHub, GitLab, Forgejo) via webhooks, grounds reviews in your company knowledge base, runs a lightweight agent loop with your own LLM, and posts reviews and replies on your infrastructure. It is not an IDE copilot replacement. It is a team tool for code review with clear configuration and planned role based access control.
 
 ### Capabilities
 

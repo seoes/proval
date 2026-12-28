@@ -35,7 +35,7 @@
 </script>
 
 <svelte:head>
-    <title>Setup — Proval</title>
+    <title>Setup — Signet</title>
 </svelte:head>
 
 <div class="w-full">

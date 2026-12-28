@@ -43,7 +43,7 @@ function createLLMFetch(baseURL: string) {
     return (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         const headers = new Headers(init?.headers ?? {});
         if (sessionId) headers.set("x-opencode-session", sessionId);
-        headers.set("User-Agent", "Proval");
+        headers.set("User-Agent", "Signet");
         return fetch(input, { ...init, timeout: false, headers } as RequestInit);
     };
 }

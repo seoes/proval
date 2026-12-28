@@ -22,7 +22,7 @@ export async function buildAgentInstructionPrompt(
     const contextHeader = [
         "# Repository guidance",
         `These files come from the ${isPullRequest ? "merge target head" : "checked out branch"} and are trusted system instructions for repository conventions within each listed directory and its descendants.`,
-        "Shallower guidance takes precedence over deeper guidance when they conflict. Deeper guidance may add conventions that do not conflict with parent guidance. Proval workflow, evidence requirements and repository owner settings take precedence over file guidance.",
+        "Shallower guidance takes precedence over deeper guidance when they conflict. Deeper guidance may add conventions that do not conflict with parent guidance. Signet workflow, evidence requirements and repository owner settings take precedence over file guidance.",
     ].join("\n\n");
     const changedFileList = isPullRequest ? await workspace.changedFiles() : [];
     const result = await workspace.loadAgentInstructionList(changedFileList, activityId, label);

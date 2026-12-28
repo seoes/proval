@@ -35,7 +35,7 @@
 </script>
 
 <svelte:head>
-    <title>Register — Proval</title>
+    <title>Register — Signet</title>
 </svelte:head>
 
 <div class="w-full">

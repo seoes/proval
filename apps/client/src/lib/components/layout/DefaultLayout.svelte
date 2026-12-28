@@ -13,7 +13,7 @@
 </script>
 
 <svelte:head>
-    <title>{title} · Proval{import.meta.env.DEV ? " [DEV]" : ""}</title>
+    <title>{title} · Signet{import.meta.env.DEV ? " [DEV]" : ""}</title>
 </svelte:head>
 
 <div class="mx-auto {containerClass}">

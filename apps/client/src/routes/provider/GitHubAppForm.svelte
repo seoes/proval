@@ -180,7 +180,7 @@
     <div class="space-y-4">
         <FormField label="Public base URL" description="Must be reachable by GitHub from the internet">
             {#snippet children({ id })}
-                <InputText {id} placeholder="https://proval.example.com" bind:value={webhookUrl} />
+                <InputText {id} placeholder="https://signet.example.com" bind:value={webhookUrl} />
             {/snippet}
         </FormField>
         {#if webhookPreview}
@@ -203,7 +203,7 @@
         </FormField>
         <FormField label="Slug" description="Short name of your GitHub App">
             {#snippet children({ id })}
-                <InputText {id} placeholder="my-proval-app" bind:value={manualSlug} />
+                <InputText {id} placeholder="my-signet-app" bind:value={manualSlug} />
             {/snippet}
         </FormField>
         <FormField label="Private key (PEM)" description="Generate from App settings">
@@ -226,7 +226,7 @@
             label="Public base URL"
             description="Used only to show the webhook URL to configure in GitHub App settings">
             {#snippet children({ id })}
-                <InputText {id} placeholder="https://proval.example.com" bind:value={manualBaseUrl} />
+                <InputText {id} placeholder="https://signet.example.com" bind:value={manualBaseUrl} />
             {/snippet}
         </FormField>
         {#if manualWebhookHint}

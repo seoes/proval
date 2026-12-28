@@ -1,232 +1,109 @@
-![Proval](./docs/assets/hero.png)
+# Signet
 
-# Proval
+An enterprise-focused, self-hosted LLM code review agent. Connect it to your Git host, ground reviews in your company's internal knowledge base, bring your own model, and review pull requests and issues on your own infrastructure.
 
-A Self-hosted LLM code review agent. Connect it to your Git host, bring your own model, and let it review pull requests and issues on your own infrastructure.
+> **Signet** is a modified fork of [Proval](https://github.com/seoes/proval), licensed under the [GNU Affero General Public License v3.0](LICENSE). See [NOTICE.md](NOTICE.md) for attribution and change history.
 
-Try **[Quick Demo](https://demo.proval.app)**
+## Why Signet
 
-[Website](https://proval.app) | [Docs](https://proval.app/docs) | [Benchmark](https://github.com/seoes/proval-benchmark-result)
-
-https://github.com/user-attachments/assets/5afc0bba-d89e-43cd-b4d7-d5e7b022eeb1
-
-- **Easy deploy**
-  Proval takes 3 min, less than 10 lines to deploy to your server
-
-- **Bring your own LLM (Even local models)**
-  Proval works with OpenAI-compatible Chat Completions and Responses APIs and the Anthropic Messages API, so you can use OpenAI, Anthropic, local model APIs like Ollama and llama.cpp, or any internal LLM gateway. You can also sign in with your ChatGPT plan or xAI subscription through OAuth. Gemini support is planned.
-
-- **GitLab, Forgejo, and GitHub support**
-  Proval supports GitLab, Forgejo, and GitHub. Gitea and Codeberg are also a natural fit through Forgejo-compatible APIs.
-
-- **Run it on your own network**
-  Use Proval inside an internal network, homelab, or privacy-focused environment without depending on an external review SaaS.
+- **Enterprise-ready & self-hosted** — Run inside your private network or Docker host without sending review context to external SaaS tools.
+- **Company Knowledge Base** — Index Obsidian/Markdown wikis from one central repository, multiple project repositories, or local folders using SQLite FTS5. Pull request reviews pre-fetch related notes and follow wikilinks/backlinks to verify cross-service contracts, tokens, endpoints, and trust boundaries.
+- **Bring your own LLM** — Connect OpenAI-compatible Chat Completions/Responses APIs, Anthropic Messages API, OpenRouter, Ollama, llama.cpp, Gemini OpenAI-compatible endpoints, or internal LLM gateways.
+- **GitLab, Forgejo / Gitea, and GitHub** — Works across Git providers with webhooks and provider APIs.
+- **Centralized governance** — Manage global default language, instance-wide custom instructions, and bulk repository overrides from one place.
 
 ## Features
 
-- **Pull request review**
-  When a pull request gets a meaningful push (or a draft becomes ready), Proval reads the diff, groups changed files into review units, runs specialist sub-agents to investigate each group, and writes a consolidated review with findings grouped by severity. Each sub-agent explores the codebase on its own, so it can catch cross-file issues and hidden dependencies. Repository settings choose off, first push only, or every push.
+- **Pull request review** — Multi-agent pipeline (plan, parallel specialist sub-agents, writing agent) with inline single-line and multi-line comments, local dependency/config discovery, and cross-service knowledge checks.
+- **Company Knowledge Base** — Incremental sync via schedule or push webhooks, multi-repo bulk import, multi-select include path presets (`obsidian/`, `docs/`, `wiki/`), full-text search preview, and per-repository source selection.
+- **Global Review Defaults** — Configure a default review language (e.g., `Portuguese (Brazil)`) and instance-level custom instructions once; internal agent reasoning runs concisely in English while published comments are translated to the target language.
+- **Inline Bulk Edit** — Select multiple repositories directly from the `/repository` list with a floating action bar and a tabbed modal (`Model`, `Language & Prompt`, `PR & Reply`, `Knowledge`) that only overrides checked fields.
+- **Manual Review Rerun** — Re-trigger a pull request review directly from the dashboard activity page even without a new push or webhook callback.
+- **Issue comments & threaded replies** — Optional initial issue comments and configurable reply policies (`all`, `mentioned_only`, `off`).
+- **Activity tracking** — Full logs and token usage per activity to monitor model cost and latency.
 
-- **Issue replies**
-  Works on issues too. Proval leaves a comment when one opens, and can reply when someone comments back. You can set it to respond to every message or only when @mentioned.
+## Quick Start
 
-- **Inline comments**
-  Findings are posted directly on the affected lines of code. Proval handles single-line and multi-line positions for GitHub, GitLab, and Forgejo.
+### Build and Run with Docker Compose
 
-- **Threaded replies**
-  When someone replies to a Proval comment, it reads the thread context and responds. You can set it to reply only when mentioned or reply to every comment.
+Clone this repository and build locally:
 
-- **Activity tracking**
-  Every review, reply, and issue comment is logged with token usage so you can track model costs.
+```bash
+git clone https://github.com/MVoikolesco/proval.git signet
+cd signet
+```
 
-![Proval activity dashboard](./docs/assets/dashboard.png)
-
-## Quick start
-
-The easiest way to try Proval is to run it with Docker Compose
-
-### Docker Compose (Recommended)
+Create a `compose.yml`:
 
 ```yaml
 services:
-    proval:
-        image: ghcr.io/seoes/proval:latest
+    signet:
+        build: .
+        image: signet:local
+        container_name: signet
         ports:
             - "7900:7900"
             - "7901:7901"
         volumes:
             - ./data:/data
         environment:
+            - DB_FILE_NAME=/data/app.db
             - ENCRYPTION_KEY=[Encryption Key]
 ```
 
-ENCRYPTION_KEY is a random string generated by `openssl rand -base64 32`.
+Generate `ENCRYPTION_KEY` with:
 
 ```bash
 openssl rand -base64 32
 ```
 
-SQLite runs in WAL mode and keeps `app.db-wal` and `app.db-shm` next to `app.db`, so mount the whole `/data` directory and stop the container before copying it as a backup.
-
-LAN HTTP needs no extra setting. When the dashboard is served over HTTPS, set `COOKIE_SECURE=true` so the session cookie is marked Secure. See [Quick Start HTTPS](https://proval.app/docs/quick-start#https).
-
-### Docker
+Start the service:
 
 ```bash
-docker run -d \
-  --name proval \
-  -p 7900:7900 \
-  -p 7901:7901 \
-  -v proval-data:/data \
-  -e DB_FILE_NAME=/data/app.db \
-  -e ENCRYPTION_KEY=[Encryption Key] \  # openssl rand -base64 32
-  ghcr.io/seoes/proval:latest
+docker compose up -d --build
 ```
 
-When the dashboard is served over HTTPS, add `-e COOKIE_SECURE=true`.
+SQLite runs in WAL mode (`app.db-wal` and `app.db-shm` live next to `app.db`), so always mount the full `/data` directory and stop the container before backing it up. When serving the dashboard over HTTPS, set `COOKIE_SECURE=true`.
 
-### Kubernetes example
-
-Keep one replica (SQLite on `/data`), use `Recreate`, and pin an image tag. Use a local disk StorageClass for the volume because SQLite WAL mode does not work on NFS. Full notes: [Kubernetes example](https://proval.app/docs/kubernetes).
-
-```yaml
-apiVersion: v1
-kind: Secret
-metadata:
-    name: proval
-type: Opaque
-stringData:
-    encryption-key: "[Encryption Key]"
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-    name: proval-data
-spec:
-    accessModes:
-        - ReadWriteOnce
-    resources:
-        requests:
-            storage: 10Gi
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-    name: proval
-spec:
-    replicas: 1
-    strategy:
-        type: Recreate
-    selector:
-        matchLabels:
-            app: proval
-    template:
-        metadata:
-            labels:
-                app: proval
-        spec:
-            containers:
-                - name: proval
-                  image: ghcr.io/seoes/proval:latest
-                  ports:
-                      - name: dashboard
-                        containerPort: 7900
-                      - name: webhook
-                        containerPort: 7901
-                  env:
-                      - name: ENCRYPTION_KEY
-                        valueFrom:
-                            secretKeyRef:
-                                name: proval
-                                key: encryption-key
-                      - name: DB_FILE_NAME
-                        value: /data/app.db
-                  volumeMounts:
-                      - name: data
-                        mountPath: /data
-                  readinessProbe:
-                      httpGet:
-                          path: /api/health
-                          port: 7900
-                  livenessProbe:
-                      httpGet:
-                          path: /api/health
-                          port: 7900
-            volumes:
-                - name: data
-                  persistentVolumeClaim:
-                      claimName: proval-data
----
-apiVersion: v1
-kind: Service
-metadata:
-    name: proval
-spec:
-    selector:
-        app: proval
-    ports:
-        - name: dashboard
-          port: 7900
-          targetPort: dashboard
-        - name: webhook
-          port: 7901
-          targetPort: webhook
-```
-
-## How it works
+## How It Works
 
 ```text
-Webhook event
-  -> Repository settings
-  -> Git provider API
-  -> LLM agent with code review tools
-  -> Review comments or replies
-
-Pull request review
-  -> Planning agent (group changed files)
-  -> Specialist sub-agents (parallel)
-  -> Writing agent (summary + inline comments)
-  -> Git provider comments
+Webhook event / Manual rerun
+  -> Repository + instance settings
+  -> Git provider API + Company Knowledge Base (FTS5)
+  -> Multi-agent review pipeline
+       Plan agent (groups changed files)
+       Specialist sub-agents (parallel code + knowledge verification)
+       Writing agent (summary + inline comments in target language)
+  -> Git provider comments + activity logs
 ```
 
-## Built with
+## Built With
 
 - Bun
 - Hono
-- Sveltekit
-- SQLite
+- SvelteKit
+- SQLite (Drizzle ORM + FTS5)
 
 ## Development
 
 ```bash
-git clone git@github.com:seoes/proval.git
-cd proval
+git clone https://github.com/MVoikolesco/proval.git signet
+cd signet
 bun install
 cp .env.example .env
 # fill in your env vars
 bun dev
 ```
 
-## Personal Note
+## Roadmap
 
-I was looking for a self hosted code review using my own LLM but couldn't find one I liked. As a HomeLab user, I also found only few code review agents that worked with my personal GitLab. That's why I built this self hosted code review agent Proval
+- **Role-Based Access Control (RBAC) & Permissions** — Granular permissions per user, team, repository, and knowledge source.
+- **SSO / Identity Provider integration** — Enterprise authentication flows (OIDC / SAML).
+- **Audit trail** — Persistent record of administrative and policy changes.
+- **Enhanced review policies** — Configurable approval gates, rate limits, and per-team review rules.
 
-It's still early. There are rough edges, missing features. I am actively developing it and feedback is the most useful thing you can give. If you open an issue for feature request or bug report, it'll helps me and everyone else using Proval.
+## Attribution & License
 
-I believe everyone will get their own Local LLM someday. Models keep getting smarter, and they keep getting better at code review. Hardware is quite expensive now but someday it will get cheaper. Hope we can run personal LLMs with better performance, keep our data private and safe.
-
-## Planned Features
-
-- Custom User Prompt
-- Authentication and authorization
-- SSO support
-- Enhance review quality
-    - Reduce False Positives
-    - Focus on critical issues only
-- Rate limit
-- Only respond to certain users
-- Benchmark by models
-
-## License
-
-Licensed under the [GNU Affero General Public License v3.0](LICENSE).
+Signet is a derivative work of [Proval](https://github.com/seoes/proval).  
+Licensed under the **[GNU Affero General Public License v3.0](LICENSE)**. See [NOTICE.md](NOTICE.md) for modification details.

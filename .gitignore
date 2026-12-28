@@ -30,3 +30,12 @@ apps/api/benchmark/data/
 PLAN.md
 
 /tmp
+
+# Local runtime and planning artifacts
+app.db
+*.db-wal
+*.db-shm
+*.bak
+/data/
+compose.yml
+docs/superpowers/

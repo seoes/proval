@@ -209,7 +209,7 @@
 <DefaultLayout title="Knowledge" actions={headerActions}>
     <div class="space-y-6">
         <Description>
-            Connect one central wiki repository, multiple project repositories, or local markdown directories so Proval
+            Connect one central wiki repository, multiple project repositories, or local markdown directories so Signet
             review agents can search company flows, endpoints, and Obsidian notes.
         </Description>
 

@@ -18,7 +18,7 @@
 
     async function onResetRateLimit(modelProvider: ModelProviderResponse) {
         const confirmed = await openConfirm(
-            "Are you sure? This only clears the hold inside Proval. Check the actual LLM API usage before you continue.",
+            "Are you sure? This only clears the hold inside Signet. Check the actual LLM API usage before you continue.",
             { title: "Reset rate limit", confirmText: "Reset" },
         );
         if (!confirmed) return;

@@ -16,7 +16,7 @@
 {#if wordmark}
     <span class={twMerge("inline-flex items-center gap-2", wordmarkClass)}>
         <img src={markUrl} alt="" class={twMerge("inline-block shrink-0 rounded-md", className)} aria-hidden="true" />
-        <span>Proval</span>
+        <span>Signet</span>
     </span>
 {:else}
     <img src={markUrl} alt="" class={twMerge("inline-block rounded-md", className)} aria-hidden="true" />

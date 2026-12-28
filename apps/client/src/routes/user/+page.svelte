@@ -51,7 +51,7 @@
 
     async function onDelete(user: UserResponse) {
         const confirmed = await openConfirm(
-            `This permanently removes ${user.email} from this Proval instance. This action cannot be undone.`,
+            `This permanently removes ${user.email} from this Signet instance. This action cannot be undone.`,
             {
                 title: "Remove User",
                 confirmText: "Remove",

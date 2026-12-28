@@ -409,7 +409,7 @@
                 }
             }
             if (isRepositoryConnected) {
-                await openAlert("This repository is already connected to Proval");
+                await openAlert("This repository is already connected to Signet");
                 return;
             }
         }
@@ -755,7 +755,7 @@
                                 on a pull request to start a review
                                 {#if provider.type === "gitlab"}
                                     <br />
-                                    Typing @Proval also finds the bot in GitLab autocomplete
+                                    Typing @Signet also finds the bot in GitLab autocomplete
                                 {/if}
                             </Description>
                         </div>

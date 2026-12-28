@@ -88,7 +88,7 @@
 
 <div class="sticky top-0 flex h-dvh w-full flex-col overflow-y-auto bg-sidebar px-4 py-4 text-sidebar-foreground">
     <div class="px-3.5">
-        <a href="/" class="inline-flex items-center" aria-label="Proval home">
+        <a href="/" class="inline-flex items-center" aria-label="Signet home">
             <ProvalMark wordmark class="size-8" wordmarkClass="text-2xl font-semibold tracking-tight text-foreground" />
         </a>
     </div>

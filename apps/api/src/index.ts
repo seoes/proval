@@ -12,7 +12,7 @@ import { startKnowledgeScheduler } from "./knowledge/knowledge-scheduler.js";
 
 loadEncryptionKey();
 
-log(pc.bgGreen(pc.bold(" PROVAL IS RUNNING ")));
+log(pc.bgGreen(pc.bold(" SIGNET IS RUNNING ")));
 log(pc.bgGreen(pc.bold(" ENCRYPTION KEY SET ")));
 
 try {

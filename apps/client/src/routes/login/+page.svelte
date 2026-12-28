@@ -39,7 +39,7 @@
 </script>
 
 <svelte:head>
-    <title>Login — Proval</title>
+    <title>Login — Signet</title>
 </svelte:head>
 
 <div class="w-full">

@@ -314,8 +314,8 @@
     {#if autoCreateEnabled}
         <Description>
             {item.provider === "gitlab"
-                ? "Configure this webhook URL and a matching secret or signing token. Proval registers the project on the first merge request, issue, or comment when this connection token can access the project."
-                : "Share this webhook URL and secret. Proval registers the repository on the first pull request, issue, or comment when the webhook is set and this connection token can access the repository."}
+                ? "Configure this webhook URL and a matching secret or signing token. Signet registers the project on the first merge request, issue, or comment when this connection token can access the project."
+                : "Share this webhook URL and secret. Signet registers the repository on the first pull request, issue, or comment when the webhook is set and this connection token can access the repository."}
         </Description>
         <p class="font-mono text-xs text-secondary-foreground">
             http://&lt;your-server&gt;:7901{webhookPath}
@@ -509,7 +509,7 @@
                                         on a pull request to start a review
                                         {#if item.provider === "gitlab"}
                                             <br />
-                                            Typing @Proval also finds the bot in GitLab autocomplete
+                                            Typing @Signet also finds the bot in GitLab autocomplete
                                         {/if}
                                     </Description>
                                 </div>

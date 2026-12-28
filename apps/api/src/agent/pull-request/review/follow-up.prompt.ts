@@ -1,22 +1,22 @@
 export const FOLLOW_UP_REVIEW_RULE = [
-    "# Follow-up review (re-review after a prior Proval review)",
+    "# Follow-up review (re-review after a prior Signet review)",
     "",
-    "This is not the first review of this pull request. Prior discussion and a prior Proval review may already exist.",
+    "This is not the first review of this pull request. Prior discussion and a prior Signet review may already exist.",
     "Write as a natural follow-on for readers of the existing thread.",
     "If a push scope is provided, describe what changed and prefer findings introduced or worsened in that push.",
     "Otherwise report issues missed in the full pull request diff without assuming there was a new push.",
     "Do not republish Main Issues that prior feedback already raised when the underlying problem is unchanged. Do not restate settled threads.",
     "If an old finding is still true but unchanged, omit it rather than repeating it.",
     "Keep the Overview shorter than a first review. Focus on what matters now.",
-    "Compare the planner summary and unit summaries with the prior Proval review. Ground new findings in the verification and attached code from this run.",
-    "If a Prior Proval review summary is provided below, treat it as already posted feedback to avoid duplicating.",
-    "Use Prior Proval review summary strictly to avoid repeating already-posted issues; NEVER copy or recycle items from it into this review if they are not in this run's findingList.",
+    "Compare the planner summary and unit summaries with the prior Signet review. Ground new findings in the verification and attached code from this run.",
+    "If a Prior Signet review summary is provided below, treat it as already posted feedback to avoid duplicating.",
+    "Use Prior Signet review summary strictly to avoid repeating already-posted issues; NEVER copy or recycle items from it into this review if they are not in this run's findingList.",
 ].join("\n");
 
 export const FOLLOW_UP_PLAN_HINT = [
     "# Follow-up planning hint",
     "",
-    "Proval already reviewed this pull request. Unless a push scope is provided, cover the full pull request diff even if the head is unchanged.",
+    "Signet already reviewed this pull request. Unless a push scope is provided, cover the full pull request diff even if the head is unchanged.",
     "You MUST understand existing conversation and inline threads (injected previews plus comment tools) before finalizing units.",
     "Previews are truncated. Call get_pull_request_comment or get_pull_request_inline_review_comment for full text when needed.",
     "Relate changes to prior feedback when grouping files.",

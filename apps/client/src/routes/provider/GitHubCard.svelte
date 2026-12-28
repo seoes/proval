@@ -47,7 +47,7 @@
         const normalizedWebhookUrl = webhookUrl.trim().replace(/\/$/, "");
         const clientOrigin = window.location.origin;
         const manifest = {
-            name: `Proval-${randomUuid().replace(/-/g, "").slice(0, 6)}`,
+            name: `Signet-${randomUuid().replace(/-/g, "").slice(0, 6)}`,
             url: normalizedWebhookUrl,
             hook_attributes: {
                 url: `${normalizedWebhookUrl}/webhook/github`,

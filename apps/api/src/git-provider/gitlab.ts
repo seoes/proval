@@ -65,7 +65,7 @@ export class GitLabProvider implements GitProvider {
         });
         const { token, id } = await gitlab.ProjectAccessTokens.create(
             projectId,
-            "Proval [BOT]",
+            "Signet [BOT]",
             ["api", "read_repository"],
             nextYearStr,
             { accessLevel: 40 }, // 40 = Maintainer

@@ -89,7 +89,7 @@ export async function runReviewWritingAgent(
             `Body:\n${pullRequestBody?.trim() || "(no description)"}`,
         ].join("\n\n"),
         isFollowUpReview && priorBotSummary
-            ? `Prior Proval review summary (already posted, do not repeat the same findings):\n\n${priorBotSummary}`
+            ? `Prior Signet review summary (already posted, do not repeat the same findings):\n\n${priorBotSummary}`
             : null,
         [
             "# Review candidates",

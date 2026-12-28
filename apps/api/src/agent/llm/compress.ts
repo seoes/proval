@@ -31,7 +31,7 @@ const contextLengthExceededKeywordList = [
 ];
 
 const COMPRESS_SYSTEM_PROMPT = [
-    "You are compressing an in-progress Proval agent transcript so the same agent can continue.",
+    "You are compressing an in-progress Signet agent transcript so the same agent can continue.",
     "",
     "Write a compact working memory for the next steps. Do not rewrite the original task. Do not review code. Do not call tools.",
     "",
