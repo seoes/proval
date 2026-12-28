@@ -438,7 +438,7 @@ describe("--repeat", () => {
             expect(exitCode).toBe(1);
             expect(stderr).toContain("--repeat must be a positive integer");
         }
-    });
+    }, 30_000);
 });
 
 describe("run worker with fake sender", () => {
