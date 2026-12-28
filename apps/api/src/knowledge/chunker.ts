@@ -39,7 +39,7 @@ export function computeChunkContentHash(
     content: string,
 ): string {
     return createHash("sha256")
-        .update(`${title}\0${headingPath}\0${content}`, "utf8")
+        .update(`${title}\n${headingPath}\n${content}`, "utf8")
         .digest("hex");
 }
 
@@ -69,7 +69,7 @@ function isFenceClose(line: string, state: FenceState): boolean {
 }
 
 function parseAtxHeading(line: string): HeadingEntry | null {
-    const match = /^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    const match = /^ {0,3}(#{1,4})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
     if (!match) return null;
     const text = match[2].trim();
     if (!text) return null;

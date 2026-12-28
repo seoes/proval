@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "bun:test";
 import {
     KNOWLEDGE_CHUNK_CODE_HARD_CAP,
@@ -221,6 +222,9 @@ describe("knowledge markdown chunker", () => {
         const bodyDiffHash = computeChunkContentHash("Guide", "Parent > Child", "Changed text");
 
         expect(firstHash).toBe(sameHash);
+        expect(firstHash).toBe(
+            createHash("sha256").update("Guide\nParent > Child\nBody text", "utf8").digest("hex"),
+        );
         expect(firstHash).toHaveLength(64);
         expect(firstHash).not.toBe(titleDiffHash);
         expect(firstHash).not.toBe(pathDiffHash);
@@ -267,6 +271,41 @@ describe("knowledge markdown chunker", () => {
         expect(chunkList[1].headingPath).toBe("Section Two > Detail");
         expect(chunkList[1].content).toContain("# Section Two");
         expect(chunkList[1].content).toContain("## Detail");
+    });
+
+    it("keeps h5 and h6 headings inside their enclosing h4 section", () => {
+        const content = [
+            "# Parent",
+            "",
+            makeParagraph("parent", KNOWLEDGE_CHUNK_MIN_MERGE_CHAR + 40),
+            "",
+            "## Child",
+            "",
+            makeParagraph("child", KNOWLEDGE_CHUNK_MIN_MERGE_CHAR + 40),
+            "",
+            "### Leaf",
+            "",
+            makeParagraph("leaf", KNOWLEDGE_CHUNK_MIN_MERGE_CHAR + 40),
+            "",
+            "#### Deep",
+            "",
+            "##### Subdetail",
+            "",
+            "###### Tiny Note",
+            "",
+            makeParagraph("deep", KNOWLEDGE_CHUNK_MIN_MERGE_CHAR + 40),
+        ].join("\n");
+
+        const chunkList = chunkMarkdownNote("architecture/depth.md", "Depth", content);
+
+        expect(chunkList.map((chunk) => chunk.headingPath)).toEqual([
+            "Parent",
+            "Parent > Child",
+            "Parent > Child > Leaf",
+            "Parent > Child > Leaf > Deep",
+        ]);
+        expect(chunkList[3].content).toContain("##### Subdetail");
+        expect(chunkList[3].content).toContain("###### Tiny Note");
     });
 
     it("preserves blank lines inside fenced code blocks when splitting an oversized section", () => {
