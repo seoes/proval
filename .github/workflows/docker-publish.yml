@@ -1,9 +1,16 @@
 name: Publish Docker image
 
 on:
-    push:
-        tags:
-            - '[0-9]+.[0-9]+.[0-9]+'
+    workflow_call:
+        inputs:
+            tag:
+                description: Existing git tag
+                required: true
+                type: string
+            latest:
+                description: Also update the latest tag
+                type: boolean
+                default: false
     workflow_dispatch:
         inputs:
             tag:
@@ -23,16 +30,18 @@ jobs:
     build_and_push:
         runs-on: ubuntu-latest
         env:
-            IMAGE_TAG: ${{ inputs.tag || github.ref_name }}
+            IMAGE_TAG: ${{ inputs.tag }}
         steps:
             - uses: actions/checkout@v4
               with:
-                  ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || '' }}
+                  ref: refs/tags/${{ inputs.tag }}
                   fetch-depth: 0
 
-            - name: Require tag on main
-              if: github.event_name == 'push'
-              run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+            - name: Resolve lowercase image name
+              run: |
+                  set -euo pipefail
+                  IMAGE_NAME=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+                  echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
 
             - uses: docker/setup-buildx-action@v3
 
@@ -50,5 +59,5 @@ jobs:
                   build-args: |
                       PROVAL_VERSION=${{ env.IMAGE_TAG }}
                   tags: |
-                      ghcr.io/${{ github.repository }}:${{ env.IMAGE_TAG }}
-                      ${{ (github.event_name == 'push' || inputs.latest) && format('ghcr.io/{0}:latest', github.repository) || '' }}
+                      ghcr.io/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+                      ${{ inputs.latest && format('ghcr.io/{0}:latest', env.IMAGE_NAME) || '' }}

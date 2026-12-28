@@ -1,0 +1,172 @@
+name: Release
+
+on:
+    push:
+        tags:
+            - "v[0-9]+.[0-9]+.[0-9]+*"
+            - "[0-9]+.[0-9]+.[0-9]+*"
+    workflow_dispatch:
+        inputs:
+            bump:
+                description: Version bump (uses latest stable tag, starts at v0.1.0 if none)
+                type: choice
+                required: true
+                default: patch
+                options:
+                    - patch
+                    - minor
+                    - major
+                    - custom
+            custom_version:
+                description: Custom version when bump is custom (e.g. v0.2.0)
+                type: string
+                required: false
+            prerelease:
+                description: Mark as pre-release (does not move latest Docker tag)
+                type: boolean
+                default: false
+            publish_docker:
+                description: Build and push multi-arch Docker image to GHCR
+                type: boolean
+                default: true
+
+permissions:
+    contents: write
+    packages: write
+
+jobs:
+    release:
+        runs-on: ubuntu-latest
+        outputs:
+            tag: ${{ steps.tag.outputs.tag }}
+            is_latest: ${{ steps.tag.outputs.is_latest }}
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            - name: Resolve and create tag
+              id: tag
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  BUMP: ${{ inputs.bump }}
+                  CUSTOM_VERSION: ${{ inputs.custom_version }}
+                  INPUT_PRERELEASE: ${{ inputs.prerelease }}
+              run: |
+                  set -euo pipefail
+
+                  if [ "$EVENT_NAME" = "push" ]; then
+                      TAG="${GITHUB_REF_NAME}"
+                      git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+                      if [[ "$TAG" == *-* ]]; then
+                          IS_PRERELEASE=true
+                      else
+                          IS_PRERELEASE=false
+                      fi
+                  else
+                      if [ "$GITHUB_REF_NAME" != "main" ]; then
+                          echo "Run releases from main (current branch: $GITHUB_REF_NAME)"
+                          exit 1
+                      fi
+
+                      IS_PRERELEASE="${INPUT_PRERELEASE:-false}"
+
+                      if [ "$BUMP" = "custom" ]; then
+                          RAW="${CUSTOM_VERSION:-}"
+                          if ! [[ "$RAW" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+                              echo "Invalid custom_version: '$RAW'. Expected e.g. v0.2.0 or 0.2.0-rc.1"
+                              exit 1
+                          fi
+                          if [[ "$RAW" == v* ]]; then
+                              TAG="$RAW"
+                          else
+                              TAG="v${RAW}"
+                          fi
+                          if [[ "$TAG" == *-* ]]; then
+                              IS_PRERELEASE=true
+                          fi
+                      else
+                          LATEST_TAG=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V -r | head -n 1 || true)
+                          if [ -z "$LATEST_TAG" ]; then
+                              TAG="v0.1.0"
+                          else
+                              VERSION="${LATEST_TAG#v}"
+                              IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+                              case "$BUMP" in
+                                  major)
+                                      MAJOR=$((MAJOR + 1))
+                                      MINOR=0
+                                      PATCH=0
+                                      ;;
+                                  minor)
+                                      MINOR=$((MINOR + 1))
+                                      PATCH=0
+                                      ;;
+                                  patch)
+                                      PATCH=$((PATCH + 1))
+                                      ;;
+                                  *)
+                                      echo "Unsupported bump type: $BUMP"
+                                      exit 1
+                                      ;;
+                              esac
+                              TAG="v${MAJOR}.${MINOR}.${PATCH}"
+                          fi
+                      fi
+
+                      if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+                          echo "Tag ${TAG} already exists"
+                          exit 1
+                      fi
+
+                      git config user.name "github-actions[bot]"
+                      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                      git tag -a "$TAG" -m "Release ${TAG}"
+                      git push origin "refs/tags/${TAG}"
+                  fi
+
+                  if [ "$IS_PRERELEASE" = "true" ]; then
+                      IS_LATEST=false
+                  else
+                      IS_LATEST=true
+                  fi
+
+                  echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+                  echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+                  echo "is_latest=${IS_LATEST}" >> "$GITHUB_OUTPUT"
+                  echo "Resolved release tag: ${TAG} (prerelease=${IS_PRERELEASE}, latest=${IS_LATEST})"
+
+            - name: Create GitHub Release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG: ${{ steps.tag.outputs.tag }}
+                  IS_PRERELEASE: ${{ steps.tag.outputs.is_prerelease }}
+                  SHOULD_PUBLISH_DOCKER: ${{ github.event_name == 'push' || inputs.publish_docker }}
+              run: |
+                  set -euo pipefail
+
+                  if gh release view "$TAG" >/dev/null 2>&1; then
+                      echo "GitHub Release ${TAG} already exists, skipping creation."
+                      exit 0
+                  fi
+
+                  IMAGE_NAME=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+                  ARGS=(release create "$TAG" --title "$TAG" --generate-notes)
+                  if [ "$IS_PRERELEASE" = "true" ]; then
+                      ARGS+=(--prerelease)
+                  fi
+                  if [ "$SHOULD_PUBLISH_DOCKER" = "true" ]; then
+                      DOCKER_NOTES=$(printf '### Docker\n\n```bash\ndocker pull ghcr.io/%s:%s\n```\n' "$IMAGE_NAME" "$TAG")
+                      ARGS+=(--notes "$DOCKER_NOTES")
+                  fi
+
+                  gh "${ARGS[@]}"
+
+    docker:
+        needs: release
+        if: github.event_name == 'push' || inputs.publish_docker
+        uses: ./.github/workflows/docker-publish.yml
+        with:
+            tag: ${{ needs.release.outputs.tag }}
+            latest: ${{ needs.release.outputs.is_latest == 'true' }}
+        secrets: inherit
