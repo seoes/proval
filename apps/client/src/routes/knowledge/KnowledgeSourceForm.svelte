@@ -23,12 +23,19 @@
 
     interface Props {
         initial?: KnowledgeSourceResponse | null;
+        defaultSourceType?: KnowledgeSourceType;
         providerOptionList: ProviderOption[];
         onSubmit: (payload: KnowledgeSourceCreateInput, options?: { syncAfterSave: boolean }) => Promise<void>;
         onCancel: () => void;
     }
 
-    const { initial = null, providerOptionList, onSubmit, onCancel }: Props = $props();
+    const {
+        initial = null,
+        defaultSourceType = "git_repository",
+        providerOptionList,
+        onSubmit,
+        onCancel,
+    }: Props = $props();
 
     const includePresetList = [
         { label: "All (.)", value: "." },
@@ -109,7 +116,7 @@
 
     let name = $state(initial?.name ?? "");
     let description = $state(initial?.description ?? "");
-    let sourceType = $state<KnowledgeSourceType>(initial?.sourceType ?? "git_repository");
+    let sourceType = $state<KnowledgeSourceType>(initial?.sourceType ?? defaultSourceType);
     let enabled = $state(initial?.enabled ?? true);
     let isGlobalDefault = $state(initial?.isGlobalDefault ?? true);
     let enabledForPrReview = $state(initial?.enabledForPrReview ?? true);

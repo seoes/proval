@@ -16,6 +16,7 @@
         KnowledgeSearchResultResponse,
         KnowledgeSourceCreateInput,
         KnowledgeSourceResponse,
+        KnowledgeSourceType,
         KnowledgeSyncResultResponse,
     } from "@proval/types";
     import KnowledgeBulkImportForm from "./KnowledgeBulkImportForm.svelte";
@@ -23,11 +24,15 @@
     import KnowledgeSourceForm from "./KnowledgeSourceForm.svelte";
     import type { PageProps } from "./$types";
 
+    type KnowledgeTab = "files" | "search" | "external" | "test";
+
     const { data }: PageProps = $props();
 
     let engine = $state<KnowledgeEngineResponse>(data.engine);
     let sourceList = $state<KnowledgeSourceResponse[]>(data.sourceList);
+    let activeTab = $state<KnowledgeTab>("files");
     let formModalOpen = $state(false);
+    let createDefaultSourceType = $state<KnowledgeSourceType>("git_repository");
     let bulkModalOpen = $state(false);
     let isSyncingAll = $state(false);
     let editingSource = $state<KnowledgeSourceResponse | null>(null);
@@ -44,7 +49,14 @@
     let isLoadingPreviewNote = $state(false);
     let previewModalOpen = $state(false);
 
-    const hasSyncableSource = $derived(sourceList.some((source) => source.sourceType !== "external_rag"));
+    const indexedSourceList = $derived(sourceList.filter((source) => source.sourceType !== "external_rag"));
+    const externalRagSourceList = $derived(sourceList.filter((source) => source.sourceType === "external_rag"));
+    const hasSyncableSource = $derived(indexedSourceList.length > 0);
+    const searchTabStatusClass = $derived.by(() => {
+        if (engine.reindexStatus === "failed") return "bg-destructive";
+        if (engine.reindexStatus === "running" || engine.needsReindex) return "bg-warning";
+        return engine.mode === "hybrid" ? "bg-success" : "bg-muted-foreground";
+    });
 
     async function refreshEngine() {
         const res = await fetchApi("/knowledge/engine");
@@ -60,8 +72,9 @@
         }
     }
 
-    function openCreateModal() {
+    function openCreateModal(defaultType: KnowledgeSourceType = "git_repository") {
         editingSource = null;
+        createDefaultSourceType = defaultType;
         formModalOpen = true;
     }
 
@@ -293,177 +306,336 @@
     }
 </script>
 
-{#snippet headerActions()}
-    <div class="flex flex-wrap items-center gap-2">
-        {#if hasSyncableSource}
-            <Button secondary disabled={isSyncingAll} onclick={handleSyncAll}>
-                {isSyncingAll ? "Syncing all..." : "Sync All"}
-            </Button>
-        {/if}
-        {#if data.providerOptionList.length > 0}
-            <Button secondary onclick={() => (bulkModalOpen = true)}>Add Multiple</Button>
-        {/if}
-        <Button primary onclick={openCreateModal}>Add Source</Button>
-    </div>
-{/snippet}
-
-<DefaultLayout title="Knowledge" actions={headerActions}>
-    <div class="space-y-4">
-        <Description>
-            Connect one central wiki repository, multiple project repositories, local markdown directories, or external
-            RAG HTTP endpoints so Signet review agents can search company flows, endpoints, and docs.
+<DefaultLayout title="Knowledge">
+    <div class="space-y-5">
+        <Description class="mb-0">
+            Separate tabs for managing your files, search format, external RAG endpoints, and test queries.
         </Description>
 
-        <KnowledgeEngineCard
-            initialEngine={engine}
-            modelProviderList={data.modelProviderList}
-            onUpdated={(nextEngine) => {
-                engine = nextEngine;
-            }} />
+        <div class="flex flex-wrap gap-1 border-b border-border" role="tablist" aria-label="Knowledge sections">
+            <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "files"}
+                class="flex cursor-pointer items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors {activeTab ===
+                'files'
+                    ? 'border-primary text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground'}"
+                onclick={() => (activeTab = "files")}>
+                <span>Knowledge Files</span>
+                <span
+                    class="rounded-full px-2 py-0.5 text-[11px] font-semibold {activeTab === 'files'
+                        ? 'bg-primary-muted text-primary-text'
+                        : 'bg-muted text-muted-foreground'}">
+                    {indexedSourceList.length}
+                </span>
+            </button>
+            <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "search"}
+                class="flex cursor-pointer items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors {activeTab ===
+                'search'
+                    ? 'border-primary text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground'}"
+                onclick={() => (activeTab = "search")}>
+                <span class="size-2 rounded-full {searchTabStatusClass}"></span>
+                <span>Search Mode</span>
+            </button>
+            <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "external"}
+                class="flex cursor-pointer items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors {activeTab ===
+                'external'
+                    ? 'border-primary text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground'}"
+                onclick={() => (activeTab = "external")}>
+                <span>External RAG</span>
+                <span
+                    class="rounded-full px-2 py-0.5 text-[11px] font-semibold {activeTab === 'external'
+                        ? 'bg-primary-muted text-primary-text'
+                        : 'bg-muted text-muted-foreground'}">
+                    {externalRagSourceList.length}
+                </span>
+            </button>
+            <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "test"}
+                class="flex cursor-pointer items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors {activeTab ===
+                'test'
+                    ? 'border-primary text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground'}"
+                onclick={() => (activeTab = "test")}>
+                <span>Test Search</span>
+            </button>
+        </div>
 
-        {#if sourceList.length === 0}
-            <Card compact>
-                <div class="flex flex-col items-center justify-center gap-3 py-8 text-center">
-                    <p class="text-sm font-medium text-foreground">No knowledge sources configured yet</p>
-                    <Description class="mb-0 max-w-md">
-                        Add a Git repository, mounted local directory, or external RAG endpoint containing your company
-                        knowledge.
-                    </Description>
-                    <Button primary onclick={openCreateModal}>Add First Source</Button>
+        {#if activeTab === "files"}
+            <div class="space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-sm text-muted-foreground">
+                        Git repositories and mounted local Markdown folders synced and indexed by Signet.
+                    </p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        {#if hasSyncableSource}
+                            <Button secondary disabled={isSyncingAll} onclick={handleSyncAll}>
+                                {isSyncingAll ? "Syncing all..." : "Sync All"}
+                            </Button>
+                        {/if}
+                        {#if data.providerOptionList.length > 0}
+                            <Button secondary onclick={() => (bulkModalOpen = true)}>Add Multiple</Button>
+                        {/if}
+                        <Button primary onclick={() => openCreateModal("git_repository")}>Add Source</Button>
+                    </div>
                 </div>
-            </Card>
-        {:else}
-            <div class="grid gap-3">
-                {#each sourceList as source (source.id)}
-                    <Card compact>
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                            <div class="min-w-0 flex-1 space-y-0.5">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <h3 class="text-base font-semibold text-foreground">{source.name}</h3>
-                                    <Badge variant={source.sourceType === "external_rag" ? "primary" : "neutral"}>
-                                        {#if source.sourceType === "git_repository"}
-                                            {source.provider ?? "git"} repository
-                                        {:else if source.sourceType === "external_rag"}
-                                            external rag
-                                        {:else}
-                                            local directory
-                                        {/if}
-                                    </Badge>
-                                    <Badge
-                                        variant={testingSourceIdSet.includes(source.id)
-                                            ? "warning"
-                                            : statusVariant(source.lastSyncStatus)}>
-                                        {sourceStatusLabel(source)}
-                                    </Badge>
-                                    {#if !source.enabled}
-                                        <Badge variant="warning">Disabled</Badge>
-                                    {/if}
-                                    {#if source.isGlobalDefault}
-                                        <Badge variant="neutral">Global default</Badge>
-                                    {/if}
-                                </div>
-                                {#if source.description}
-                                    <p class="text-sm text-secondary-foreground">{source.description}</p>
-                                {/if}
-                                <p class="font-mono text-xs break-all text-muted-foreground">
-                                    {#if source.sourceType === "git_repository"}
-                                        {source.repositoryPath} ({source.branch})
-                                    {:else if source.sourceType === "external_rag"}
-                                        {source.externalRagUrl}
-                                    {:else}
-                                        {source.localPath}
-                                    {/if}
-                                </p>
-                                <p class="text-xs text-muted-foreground">
-                                    {#if source.sourceType === "external_rag"}
-                                        Auth: {formatAuthLabel(source)} · Timeout: {source.externalRagTimeoutSecond ?? 15}s
-                                        {#if source.lastSyncedAt}
-                                            · Tested {formatTimeAgo(new Date(source.lastSyncedAt))}
-                                        {/if}
-                                    {:else}
-                                        {source.noteCount} notes · Include: {source.includePathList.join(", ")} ·
-                                        Interval:
-                                        {source.syncIntervalMinute === 0
-                                            ? "manual/webhook"
-                                            : `${source.syncIntervalMinute} min`}
-                                        {#if source.lastSyncedAt}
-                                            · Synced {formatTimeAgo(new Date(source.lastSyncedAt))}
-                                        {/if}
-                                    {/if}
-                                </p>
-                                {#if source.lastSyncError}
-                                    <p class="text-xs text-danger">Last error: {source.lastSyncError}</p>
-                                {/if}
-                            </div>
 
-                            <div class="flex shrink-0 items-center gap-2">
-                                {#if source.sourceType === "external_rag"}
-                                    <Button
-                                        type="button"
-                                        disabled={testingSourceIdSet.includes(source.id)}
-                                        onclick={() => handleTestSource(source)}>
-                                        {testingSourceIdSet.includes(source.id) ? "Testing..." : "Test"}
-                                    </Button>
-                                {:else}
-                                    <Button
-                                        type="button"
-                                        disabled={syncingSourceIdSet.includes(source.id)}
-                                        onclick={() => handleSync(source)}>
-                                        {syncingSourceIdSet.includes(source.id) ? "Syncing..." : "Sync now"}
-                                    </Button>
-                                {/if}
-                                <Button type="button" onclick={() => openEditModal(source)}>Edit</Button>
-                                <Button text type="button" onclick={() => handleDelete(source)}>Delete</Button>
-                            </div>
+                {#if indexedSourceList.length === 0}
+                    <Card compact>
+                        <div class="flex flex-col items-center justify-center gap-3 py-8 text-center">
+                            <p class="text-sm font-medium text-foreground">No knowledge files configured yet</p>
+                            <Description class="mb-0 max-w-md">
+                                Add a Git repository or mounted local directory containing your Markdown documentation.
+                            </Description>
+                            <Button primary onclick={() => openCreateModal("git_repository")}>Add First Source</Button>
                         </div>
                     </Card>
-                {/each}
-            </div>
-        {/if}
-
-        <Card title="Test Search" spaceY>
-            <form class="flex flex-wrap gap-3" onsubmit={handleSearch}>
-                <div class="min-w-60 flex-1">
-                    <InputText
-                        placeholder="Try searching POST /relatorio/enviar, licencaId, or a flow name"
-                        bind:value={searchQuery} />
-                </div>
-                <Button primary type="submit" disabled={isSearching || !searchQuery.trim()}>
-                    {isSearching ? "Searching..." : "Search"}
-                </Button>
-            </form>
-
-            {#if hasSearched}
-                {#if searchResultList.length === 0}
-                    <Description class="mb-0">No indexed notes matched your query.</Description>
                 {:else}
-                    <div class="divide-y divide-border rounded-lg border border-border">
-                        {#each searchResultList as result, index (`${result.sourceId}:${result.chunkId ?? result.noteId ?? index}:${result.path}`)}
-                            <button
-                                type="button"
-                                class="w-full cursor-pointer p-3 text-left transition-colors hover:bg-accent"
-                                onclick={() => openResultPreview(result)}>
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="text-sm font-medium text-foreground">{result.title}</span>
-                                    <Badge variant="neutral">{result.sourceName}</Badge>
-                                    <Badge variant={matchTypeVariant(result.matchType)}>
-                                        {result.matchType}
-                                    </Badge>
-                                    <span class="font-mono text-xs text-muted-foreground">
-                                        {formatScore(result.score)}
-                                    </span>
+                    <div class="grid gap-3">
+                        {#each indexedSourceList as source (source.id)}
+                            <Card compact>
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div class="min-w-0 flex-1 space-y-0.5">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <h3 class="text-base font-semibold text-foreground">{source.name}</h3>
+                                            <Badge variant="neutral">
+                                                {#if source.sourceType === "git_repository"}
+                                                    {source.provider ?? "git"} repository
+                                                {:else}
+                                                    local directory
+                                                {/if}
+                                            </Badge>
+                                            <Badge variant={statusVariant(source.lastSyncStatus)}>
+                                                {sourceStatusLabel(source)}
+                                            </Badge>
+                                            {#if !source.enabled}
+                                                <Badge variant="warning">Disabled</Badge>
+                                            {/if}
+                                            {#if source.isGlobalDefault}
+                                                <Badge variant="neutral">Global default</Badge>
+                                            {/if}
+                                        </div>
+                                        {#if source.description}
+                                            <p class="text-sm text-secondary-foreground">{source.description}</p>
+                                        {/if}
+                                        <p class="font-mono text-xs break-all text-muted-foreground">
+                                            {#if source.sourceType === "git_repository"}
+                                                {source.repositoryPath} ({source.branch})
+                                            {:else}
+                                                {source.localPath}
+                                            {/if}
+                                        </p>
+                                        <p class="text-xs text-muted-foreground">
+                                            {source.noteCount} notes · Include: {source.includePathList.join(", ")} ·
+                                            Interval:
+                                            {source.syncIntervalMinute === 0
+                                                ? "manual/webhook"
+                                                : `${source.syncIntervalMinute} min`}
+                                            {#if source.lastSyncedAt}
+                                                · Synced {formatTimeAgo(new Date(source.lastSyncedAt))}
+                                            {/if}
+                                        </p>
+                                        {#if source.lastSyncError}
+                                            <p class="text-xs text-danger">Last error: {source.lastSyncError}</p>
+                                        {/if}
+                                    </div>
+
+                                    <div class="flex shrink-0 items-center gap-2">
+                                        <Button
+                                            type="button"
+                                            disabled={syncingSourceIdSet.includes(source.id)}
+                                            onclick={() => handleSync(source)}>
+                                            {syncingSourceIdSet.includes(source.id) ? "Syncing..." : "Sync now"}
+                                        </Button>
+                                        <Button type="button" onclick={() => openEditModal(source)}>Edit</Button>
+                                        <Button text type="button" onclick={() => handleDelete(source)}>Delete</Button>
+                                    </div>
                                 </div>
-                                <p class="mt-0.5 font-mono text-xs text-muted-foreground">{result.path}</p>
-                                {#if result.headingPath}
-                                    <p class="mt-0.5 text-xs text-muted-foreground">{result.headingPath}</p>
-                                {/if}
-                                <p class="mt-1 text-xs text-secondary-foreground">{result.snippet}</p>
-                            </button>
+                            </Card>
                         {/each}
                     </div>
                 {/if}
-            {/if}
-        </Card>
+
+                <div
+                    class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/60 px-5 py-3 text-xs text-muted-foreground">
+                    <span>
+                        Index status
+                        <strong class="ml-1 font-semibold text-foreground">
+                            {engine.mode === "hybrid" ? "Hybrid (FTS5 + Embeddings)" : "FTS5 Only"}
+                        </strong>
+                        · {engine.embeddedChunkCount} / {engine.totalChunkCount} chunks embedded
+                        {#if engine.reindexStatus === "running"}
+                            · Reindexing...
+                        {:else if engine.needsReindex}
+                            · Reindex needed
+                        {/if}
+                    </span>
+                    <Button type="button" secondary onclick={() => (activeTab = "search")}>
+                        Open Search Mode tab
+                    </Button>
+                </div>
+            </div>
+        {:else if activeTab === "search"}
+            <KnowledgeEngineCard
+                expanded
+                initialEngine={engine}
+                modelProviderList={data.modelProviderList}
+                onUpdated={(nextEngine) => {
+                    engine = nextEngine;
+                }} />
+        {:else if activeTab === "external"}
+            <div class="space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-sm text-muted-foreground">
+                        External HTTP RAG services queried live during reviews. No files are synced and no local vectors
+                        are created.
+                    </p>
+                    <Button primary onclick={() => openCreateModal("external_rag")}>Add External RAG</Button>
+                </div>
+
+                {#if externalRagSourceList.length === 0}
+                    <Card compact>
+                        <div class="flex flex-col items-center justify-center gap-3 py-8 text-center">
+                            <p class="text-sm font-medium text-foreground">No external RAG endpoints connected yet</p>
+                            <Description class="mb-0 max-w-md">
+                                Connect an existing Qdrant, Dify, or custom HTTP RAG API without duplicating vectors in
+                                Signet.
+                            </Description>
+                            <Button primary onclick={() => openCreateModal("external_rag")}>Add External RAG</Button>
+                        </div>
+                    </Card>
+                {:else}
+                    <div class="grid gap-3">
+                        {#each externalRagSourceList as source (source.id)}
+                            <Card compact>
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div class="min-w-0 flex-1 space-y-0.5">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <h3 class="text-base font-semibold text-foreground">{source.name}</h3>
+                                            <Badge variant="primary">external rag</Badge>
+                                            <Badge
+                                                variant={testingSourceIdSet.includes(source.id)
+                                                    ? "warning"
+                                                    : statusVariant(source.lastSyncStatus)}>
+                                                {sourceStatusLabel(source)}
+                                            </Badge>
+                                            {#if !source.enabled}
+                                                <Badge variant="warning">Disabled</Badge>
+                                            {/if}
+                                            {#if source.isGlobalDefault}
+                                                <Badge variant="neutral">Global default</Badge>
+                                            {/if}
+                                        </div>
+                                        {#if source.description}
+                                            <p class="text-sm text-secondary-foreground">{source.description}</p>
+                                        {/if}
+                                        <p class="font-mono text-xs break-all text-muted-foreground">
+                                            {source.externalRagUrl}
+                                        </p>
+                                        <p class="text-xs text-muted-foreground">
+                                            Auth: {formatAuthLabel(source)} · Timeout:
+                                            {source.externalRagTimeoutSecond ?? 15}s
+                                            {#if source.lastSyncedAt}
+                                                · Tested {formatTimeAgo(new Date(source.lastSyncedAt))}
+                                            {/if}
+                                        </p>
+                                        {#if source.lastSyncError}
+                                            <p class="text-xs text-danger">Last error: {source.lastSyncError}</p>
+                                        {/if}
+                                    </div>
+
+                                    <div class="flex shrink-0 items-center gap-2">
+                                        <Button
+                                            type="button"
+                                            disabled={testingSourceIdSet.includes(source.id)}
+                                            onclick={() => handleTestSource(source)}>
+                                            {testingSourceIdSet.includes(source.id) ? "Testing..." : "Test"}
+                                        </Button>
+                                        <Button type="button" onclick={() => openEditModal(source)}>Edit</Button>
+                                        <Button text type="button" onclick={() => handleDelete(source)}>Delete</Button>
+                                    </div>
+                                </div>
+                            </Card>
+                        {/each}
+                    </div>
+                {/if}
+
+                <Card>
+                    <div class="space-y-2">
+                        <h3 class="text-sm font-semibold text-foreground">How External RAG works</h3>
+                        <p class="text-xs leading-relaxed text-muted-foreground">
+                            Signet sends a POST request with the search query at review time and merges the returned
+                            snippets with results from Knowledge Files. Secrets are encrypted at rest and never exposed
+                            in responses.
+                        </p>
+                        <pre
+                            class="overflow-x-auto rounded-lg border border-border bg-background/70 px-3 py-2 font-mono text-xs text-secondary-foreground">POST /v1/search  &#123; "query": "...", "limit": 8 &#125;  -&gt;  &#123; "results": [&#123; "title": "...", "path": "...", "content": "...", "score": 0.91 &#125;] &#125;</pre>
+                    </div>
+                </Card>
+            </div>
+        {:else}
+            <div class="space-y-4">
+                <p class="text-sm text-muted-foreground">
+                    Run a search query across all enabled Knowledge Files and External RAG endpoints to verify match
+                    ranking.
+                </p>
+
+                <Card spaceY>
+                    <form class="flex flex-wrap gap-3" onsubmit={handleSearch}>
+                        <div class="min-w-60 flex-1">
+                            <InputText
+                                placeholder="Try searching POST /relatorio/enviar, licencaId, or a flow name"
+                                bind:value={searchQuery} />
+                        </div>
+                        <Button primary type="submit" disabled={isSearching || !searchQuery.trim()}>
+                            {isSearching ? "Searching..." : "Search"}
+                        </Button>
+                    </form>
+
+                    {#if hasSearched}
+                        {#if searchResultList.length === 0}
+                            <Description class="mb-0">No indexed notes matched your query.</Description>
+                        {:else}
+                            <div class="divide-y divide-border rounded-lg border border-border">
+                                {#each searchResultList as result, index (`${result.sourceId}:${result.chunkId ?? result.noteId ?? index}:${result.path}`)}
+                                    <button
+                                        type="button"
+                                        class="w-full cursor-pointer p-3 text-left transition-colors hover:bg-accent"
+                                        onclick={() => openResultPreview(result)}>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="text-sm font-medium text-foreground">{result.title}</span>
+                                            <Badge variant="neutral">{result.sourceName}</Badge>
+                                            <Badge variant={matchTypeVariant(result.matchType)}>
+                                                {result.matchType}
+                                            </Badge>
+                                            <span class="font-mono text-xs text-muted-foreground">
+                                                {formatScore(result.score)}
+                                            </span>
+                                        </div>
+                                        <p class="mt-0.5 font-mono text-xs text-muted-foreground">{result.path}</p>
+                                        {#if result.headingPath}
+                                            <p class="mt-0.5 text-xs text-muted-foreground">{result.headingPath}</p>
+                                        {/if}
+                                        <p class="mt-1 text-xs text-secondary-foreground">{result.snippet}</p>
+                                    </button>
+                                {/each}
+                            </div>
+                        {/if}
+                    {/if}
+                </Card>
+            </div>
+        {/if}
     </div>
 </DefaultLayout>
 
@@ -484,9 +656,10 @@
         </button>
     </div>
     {#if formModalOpen}
-        {#key editingSource?.id ?? "new"}
+        {#key `${editingSource?.id ?? "new"}:${createDefaultSourceType}`}
             <KnowledgeSourceForm
                 initial={editingSource}
+                defaultSourceType={createDefaultSourceType}
                 providerOptionList={data.providerOptionList}
                 onSubmit={handleSave}
                 onCancel={() => (formModalOpen = false)} />

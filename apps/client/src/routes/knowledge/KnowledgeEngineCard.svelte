@@ -28,12 +28,13 @@
     interface Props {
         initialEngine: KnowledgeEngineResponse;
         modelProviderList: ModelProviderResponse[];
+        expanded?: boolean;
         onUpdated?: (engine: KnowledgeEngineResponse) => void;
     }
 
     const REINDEX_POLL_INTERVAL_MS = 2000;
 
-    const { initialEngine, modelProviderList, onUpdated }: Props = $props();
+    const { initialEngine, modelProviderList, expanded = false, onUpdated }: Props = $props();
 
     function normalizeBaseUrlForCompare(rawUrl: string | null | undefined): string | null {
         const trimmed = rawUrl?.trim() ?? "";
@@ -129,6 +130,21 @@
         engine.totalChunkCount > 0 &&
             (isReindexing || (engine.mode === "hybrid" && engine.embeddedChunkCount < engine.totalChunkCount)),
     );
+
+    const statusBadgeLabel = $derived.by(() => {
+        if (engine.reindexStatus === "running") return "Reindexing...";
+        if (engine.reindexStatus === "failed") return "Reindex failed";
+        if (engine.needsReindex) return "Reindex needed";
+        if (engine.mode === "hybrid") return "Up to date";
+        return "Local index";
+    });
+
+    const statusBadgeVariant = $derived.by(() => {
+        if (engine.reindexStatus === "failed") return "danger";
+        if (engine.reindexStatus === "running" || engine.needsReindex) return "warning";
+        if (engine.mode === "hybrid") return "success";
+        return "neutral";
+    });
 
     function resetFormDraft() {
         mode = engine.mode;
@@ -433,52 +449,12 @@
     }
 </script>
 
-<Card compact>
-    <div class="space-y-2.5">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0 flex-1 space-y-0.5">
-                <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="text-base font-semibold text-foreground">Retrieval Engine</h3>
-                    <Badge variant={engine.mode === "hybrid" ? "primary" : "neutral"}>
-                        {engine.mode === "hybrid" ? "Hybrid (FTS5 + Embeddings)" : "FTS5 Only"}
-                    </Badge>
-                    {#if engine.reindexStatus === "running"}
-                        <Badge variant="warning">Reindexing...</Badge>
-                    {:else if engine.reindexStatus === "failed"}
-                        <Badge variant="danger">Reindex failed</Badge>
-                    {/if}
-                    {#if engine.needsReindex}
-                        <Badge variant="warning">Reindex needed</Badge>
-                    {/if}
-                    {#if engine.warningMessage}
-                        <Badge variant="warning">Warning</Badge>
-                    {/if}
-                </div>
-                {#if activeConnectionSummary}
-                    <p class="font-mono text-xs break-all text-muted-foreground">{activeConnectionSummary}</p>
-                {/if}
-                <p class="text-xs text-muted-foreground">
-                    {engine.embeddedChunkCount} / {engine.totalChunkCount} chunks embedded
-                    {#if engine.indexedDimension !== null}
-                        · {engine.indexedDimension} dims
-                    {/if}
-                    {#if engine.indexedModel}
-                        · {engine.indexedModel}
-                    {:else if engine.mode === "hybrid" && engine.embeddingModel}
-                        · {engine.embeddingModel}
-                    {/if}
-                    {#if engine.lastReindexedAt}
-                        · Indexed {formatTimeAgo(new Date(engine.lastReindexedAt))}
-                    {/if}
-                </p>
-                {#if engine.warningMessage}
-                    <p class="text-xs text-warning">{engine.warningMessage}</p>
-                {/if}
-                {#if engine.reindexStatus === "failed" && engine.reindexError}
-                    <p class="text-xs text-destructive">Reindex error: {engine.reindexError}</p>
-                {/if}
-            </div>
-
+{#if expanded}
+    <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-muted-foreground">
+                Controls how Signet indexes and searches your Markdown files from Git repos and local folders.
+            </p>
             <div class="flex shrink-0 items-center gap-2">
                 {#if engine.mode === "hybrid" || isReindexing}
                     <Button
@@ -489,20 +465,208 @@
                         {isReindexing ? "Reindexing..." : isStartingReindex ? "Starting..." : "Reindex"}
                     </Button>
                 {/if}
-                <Button type="button" onclick={openConfigModal}>Configure</Button>
+                <Button primary type="button" onclick={openConfigModal}>Configure</Button>
             </div>
         </div>
 
-        {#if showProgressBar}
-            <div class="h-1 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                    class="h-full rounded-full bg-primary transition-all duration-300"
-                    style="width: {progressPercent}%">
+        <Card spaceY>
+            <div class="space-y-4">
+                <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="text-base font-semibold text-foreground">Active Format</h3>
+                        <Badge variant={engine.mode === "hybrid" ? "primary" : "neutral"}>
+                            {engine.mode === "hybrid" ? "Hybrid (FTS5 + Embeddings)" : "FTS5 Only"}
+                        </Badge>
+                        <Badge variant={statusBadgeVariant}>{statusBadgeLabel}</Badge>
+                        {#if engine.warningMessage}
+                            <Badge variant="warning">Warning</Badge>
+                        {/if}
+                    </div>
+                    {#if activeConnectionSummary}
+                        <p class="font-mono text-xs break-all text-muted-foreground">
+                            {activeConnectionSummary}
+                            {#if engine.indexedModel}
+                                · {engine.indexedModel}
+                            {:else if engine.embeddingModel}
+                                · {engine.embeddingModel}
+                            {/if}
+                        </p>
+                    {:else}
+                        <p class="text-xs text-muted-foreground">
+                            Fast local SQLite full text search with no external embedding requests.
+                        </p>
+                    {/if}
+                </div>
+
+                <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="rounded-lg border border-border bg-background/60 px-3.5 py-3">
+                        <p class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                            Embedded Chunks
+                        </p>
+                        <p class="mt-1 text-lg font-semibold text-foreground tabular-nums">
+                            {engine.embeddedChunkCount} / {engine.totalChunkCount}
+                        </p>
+                    </div>
+                    <div class="rounded-lg border border-border bg-background/60 px-3.5 py-3">
+                        <p class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                            Vector Dimensions
+                        </p>
+                        <p class="mt-1 text-lg font-semibold text-foreground tabular-nums">
+                            {engine.indexedDimension ?? "—"}
+                        </p>
+                    </div>
+                    <div class="rounded-lg border border-border bg-background/60 px-3.5 py-3">
+                        <p class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                            Last Indexed
+                        </p>
+                        <p class="mt-1 text-lg font-semibold text-foreground">
+                            {engine.lastReindexedAt ? formatTimeAgo(new Date(engine.lastReindexedAt)) : "Never"}
+                        </p>
+                    </div>
+                    <div class="rounded-lg border border-border bg-background/60 px-3.5 py-3">
+                        <p class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                            Batch / Timeout
+                        </p>
+                        <p class="mt-1 text-lg font-semibold text-foreground tabular-nums">
+                            {engine.batchSize} · {engine.timeoutSecond}s
+                        </p>
+                    </div>
+                </div>
+
+                {#if engine.totalChunkCount > 0 && (engine.mode === "hybrid" || isReindexing)}
+                    <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                        <div
+                            class="h-full rounded-full bg-primary transition-all duration-300"
+                            style="width: {progressPercent}%">
+                        </div>
+                    </div>
+                {/if}
+
+                {#if engine.warningMessage}
+                    <p class="text-xs text-warning">{engine.warningMessage}</p>
+                {/if}
+                {#if engine.reindexStatus === "failed" && engine.reindexError}
+                    <p class="text-xs text-destructive">Reindex error: {engine.reindexError}</p>
+                {/if}
+            </div>
+        </Card>
+
+        <Card>
+            <div class="space-y-3">
+                <h3 class="text-sm font-semibold text-foreground">How the two formats work</h3>
+                <div class="grid gap-3 md:grid-cols-2">
+                    <div
+                        class="rounded-lg border p-3.5 {engine.mode === 'fts'
+                            ? 'border-primary bg-primary/5'
+                            : 'border-border bg-background/40'}">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-sm font-semibold text-foreground">FTS5 Only (Lexical)</span>
+                            <Badge variant={engine.mode === "fts" ? "success" : "neutral"}>
+                                {engine.mode === "fts" ? "Active" : "Default"}
+                            </Badge>
+                        </div>
+                        <p class="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                            Splits Markdown by headings and indexes locally in SQLite. Zero API cost with fast exact
+                            matches for endpoints, IDs, and symbols.
+                        </p>
+                    </div>
+                    <div
+                        class="rounded-lg border p-3.5 {engine.mode === 'hybrid'
+                            ? 'border-primary bg-primary/5'
+                            : 'border-border bg-background/40'}">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-sm font-semibold text-foreground">Hybrid (FTS5 + Embeddings)</span>
+                            <Badge variant={engine.mode === "hybrid" ? "success" : "neutral"}>
+                                {engine.mode === "hybrid" ? "Active" : "Optional"}
+                            </Badge>
+                        </div>
+                        <p class="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                            Combines exact FTS5 matches with semantic vector search via rank fusion. Use Configure to
+                            change provider, model, or switch back to FTS5.
+                        </p>
+                    </div>
+                </div>
+                <div class="rounded-lg border border-border border-l-2 border-l-primary bg-background/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+                    This tab applies <span class="font-medium text-foreground">only</span> to files inside
+                    <span class="font-medium text-foreground">Knowledge Files</span>. Endpoints inside
+                    <span class="font-medium text-foreground">External RAG</span> are queried directly over HTTP and
+                    ignore local vectors.
                 </div>
             </div>
-        {/if}
+        </Card>
     </div>
-</Card>
+{:else}
+    <Card compact>
+        <div class="space-y-2.5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0 flex-1 space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 class="text-base font-semibold text-foreground">Retrieval Engine</h3>
+                        <Badge variant={engine.mode === "hybrid" ? "primary" : "neutral"}>
+                            {engine.mode === "hybrid" ? "Hybrid (FTS5 + Embeddings)" : "FTS5 Only"}
+                        </Badge>
+                        {#if engine.reindexStatus === "running"}
+                            <Badge variant="warning">Reindexing...</Badge>
+                        {:else if engine.reindexStatus === "failed"}
+                            <Badge variant="danger">Reindex failed</Badge>
+                        {/if}
+                        {#if engine.needsReindex}
+                            <Badge variant="warning">Reindex needed</Badge>
+                        {/if}
+                        {#if engine.warningMessage}
+                            <Badge variant="warning">Warning</Badge>
+                        {/if}
+                    </div>
+                    {#if activeConnectionSummary}
+                        <p class="font-mono text-xs break-all text-muted-foreground">{activeConnectionSummary}</p>
+                    {/if}
+                    <p class="text-xs text-muted-foreground">
+                        {engine.embeddedChunkCount} / {engine.totalChunkCount} chunks embedded
+                        {#if engine.indexedDimension !== null}
+                            · {engine.indexedDimension} dims
+                        {/if}
+                        {#if engine.indexedModel}
+                            · {engine.indexedModel}
+                        {:else if engine.mode === "hybrid" && engine.embeddingModel}
+                            · {engine.embeddingModel}
+                        {/if}
+                        {#if engine.lastReindexedAt}
+                            · Indexed {formatTimeAgo(new Date(engine.lastReindexedAt))}
+                        {/if}
+                    </p>
+                    {#if engine.warningMessage}
+                        <p class="text-xs text-warning">{engine.warningMessage}</p>
+                    {/if}
+                    {#if engine.reindexStatus === "failed" && engine.reindexError}
+                        <p class="text-xs text-destructive">Reindex error: {engine.reindexError}</p>
+                    {/if}
+                </div>
+
+                <div class="flex shrink-0 items-center gap-2">
+                    {#if engine.mode === "hybrid" || isReindexing}
+                        <Button
+                            type="button"
+                            secondary
+                            disabled={engine.mode !== "hybrid" || isReindexing || isStartingReindex}
+                            onclick={handleReindex}>
+                            {isReindexing ? "Reindexing..." : isStartingReindex ? "Starting..." : "Reindex"}
+                        </Button>
+                    {/if}
+                    <Button type="button" onclick={openConfigModal}>Configure</Button>
+                </div>
+            </div>
+
+            {#if showProgressBar}
+                <div class="h-1 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                        class="h-full rounded-full bg-primary transition-all duration-300"
+                        style="width: {progressPercent}%">
+                    </div>
+                </div>
+            {/if}
+        </div>
+    </Card>
+{/if}
 
 <Modal
     bind:open={configModalOpen}
