@@ -437,43 +437,38 @@ describe("submitReviewHandoffTool", () => {
         expect(result).toMatchObject({ ok: true });
     });
 
-    it("reminds once when top pre-fetched knowledge notes have not been read yet", async () => {
+    it("reminds for unread changed code or related files without forcing redundant full note knowledge rereads", async () => {
         const reviewHandoffList: ReviewHandoff[] = [];
-        const readKnowledgePathSet = new Set<string>(["obsidian/project/autenticacao-integracoes.md"]);
-        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA, {
-            requiredKnowledgePathList: [
-                "obsidian/project/envio-de-email.md",
-                "obsidian/project/autenticacao-integracoes.md",
-            ],
-            getReadKnowledgePathSet: () => readKnowledgePathSet,
+        const unitWithRelated: ReviewUnit = {
+            id: 1,
+            name: "auth flow",
+            files: ["src/a.ts"],
+            description: "Scope: handler.",
+            related: [{ path: "src/long.ts", reason: "helper" }],
+            references: [],
+        };
+        const unreadPathSet = new Set<string>();
+        const unreadTool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitWithRelated, {
+            getReadPathSet: () => unreadPathSet,
         });
 
-        await expect(
-            tool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] }),
-        ).rejects.toThrow("obsidian/project/envio-de-email.md");
+        let reminderMessage = "";
+        try {
+            await unreadTool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] });
+        } catch (error) {
+            reminderMessage = error instanceof Error ? error.message : String(error);
+        }
+        expect(reminderMessage).toContain("src/a.ts, src/long.ts");
+        expect(reminderMessage).not.toContain("get_knowledge_note");
         expect(reviewHandoffList).toHaveLength(0);
 
-        const secondResult = await tool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] });
-        expect(secondResult).toMatchObject({ ok: true });
-        expect(reviewHandoffList).toHaveLength(1);
-    });
-
-    it("does not remind when required pre-fetched knowledge notes were already read", async () => {
-        const reviewHandoffList: ReviewHandoff[] = [];
-        const readKnowledgePathSet = new Set<string>([
-            "/obsidian/project/envio-de-email.md",
-            "autenticacao-integracoes.md",
-        ]);
-        const tool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA, {
-            requiredKnowledgePathList: [
-                "obsidian/project/envio-de-email.md",
-                "obsidian/project/autenticacao-integracoes.md",
-            ],
-            getReadKnowledgePathSet: () => readKnowledgePathSet,
+        const readyPathSet = new Set<string>(["src/a.ts"]);
+        const readyTool = submitReviewHandoffTool(createWorkspace(), reviewHandoffList, unitA, {
+            getReadPathSet: () => readyPathSet,
         });
-
-        const result = await tool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] });
+        const result = await readyTool.execute({ summary: "Unit summary.", findingList: [], goodPointList: [] });
         expect(result).toMatchObject({ ok: true });
+        expect(reviewHandoffList).toHaveLength(1);
     });
 
     it("normalizes single-sided relatedCodeList line numbers and rejects when both are omitted", async () => {

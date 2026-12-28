@@ -38,8 +38,6 @@ export function submitReviewHandoffTool(
     reviewUnit: ReviewUnit,
     options?: {
         getReadPathSet?: () => Set<string>;
-        requiredKnowledgePathList?: string[];
-        getReadKnowledgePathSet?: () => Set<string>;
     },
 ): AgentTool {
     let unreadReminderSent = false;
@@ -59,56 +57,28 @@ export function submitReviewHandoffTool(
         ].join(" "),
         parameters: reviewHandoffInputSchema.toJSONSchema(),
         execute: async (args) => {
-            if (!unreadReminderSent && (options?.getReadPathSet || options?.requiredKnowledgePathList?.length)) {
+            if (!unreadReminderSent && options?.getReadPathSet) {
                 const missingReadPathList: string[] = [];
-                if (options.getReadPathSet) {
-                    const rawReadPathSet = options.getReadPathSet();
-                    const readPathSet = new Set([...rawReadPathSet].map(normalizeReadPath));
-                    const candidatePathSet = new Set([
-                        ...reviewUnit.files.filter(isSourceCodePath).slice(0, 5),
-                        ...reviewUnit.related.map((item) => item.path).slice(0, 4),
-                    ]);
-                    for (const candidatePath of candidatePathSet) {
-                        const normalized = normalizeReadPath(candidatePath);
-                        if (readPathSet.has(normalized)) continue;
-                        const exists = await workspace
-                            .read(candidatePath)
-                            .then(() => true)
-                            .catch(() => false);
-                        if (exists) missingReadPathList.push(candidatePath);
-                    }
+                const rawReadPathSet = options.getReadPathSet();
+                const readPathSet = new Set([...rawReadPathSet].map(normalizeReadPath));
+                const candidatePathSet = new Set([
+                    ...reviewUnit.files.filter(isSourceCodePath).slice(0, 5),
+                    ...reviewUnit.related.map((item) => item.path).slice(0, 4),
+                ]);
+                for (const candidatePath of candidatePathSet) {
+                    const normalized = normalizeReadPath(candidatePath);
+                    if (readPathSet.has(normalized)) continue;
+                    const exists = await workspace
+                        .read(candidatePath)
+                        .then(() => true)
+                        .catch(() => false);
+                    if (exists) missingReadPathList.push(candidatePath);
                 }
 
-                const missingKnowledgePathList: string[] = [];
-                if (options.requiredKnowledgePathList?.length) {
-                    const readKnowledgePathList = [...(options.getReadKnowledgePathSet?.() ?? new Set<string>())].map(
-                        (p) => normalizeReadPath(p).toLowerCase(),
-                    );
-                    for (const notePath of options.requiredKnowledgePathList.slice(0, 2)) {
-                        const normalizedNote = normalizeReadPath(notePath).toLowerCase();
-                        const wasRead = readKnowledgePathList.some(
-                            (readPath) =>
-                                readPath === normalizedNote ||
-                                normalizedNote.endsWith(`/${readPath}`) ||
-                                readPath.endsWith(`/${normalizedNote}`),
-                        );
-                        if (!wasRead) missingKnowledgePathList.push(notePath);
-                    }
-                }
-
-                if (missingReadPathList.length > 0 || missingKnowledgePathList.length > 0) {
+                if (missingReadPathList.length > 0) {
                     unreadReminderSent = true;
-                    const partList: string[] = [];
-                    if (missingReadPathList.length > 0) {
-                        partList.push(`call get_file_content on unread code/related files (${missingReadPathList.join(", ")})`);
-                    }
-                    if (missingKnowledgePathList.length > 0) {
-                        partList.push(
-                            `call get_knowledge_note on unread pre-fetched knowledge notes (${missingKnowledgePathList.join(", ")})`,
-                        );
-                    }
                     throw new Error(
-                        `Before finalizing submit_review_handoff: ${partList.join(" and ")} to verify surrounding logic, helpers, defaults, and cross-service contracts. Then call submit_review_handoff again.`,
+                        `Before finalizing submit_review_handoff, call get_file_content on unread code/related files (${missingReadPathList.join(", ")}) to verify surrounding logic, helpers, and defaults. Then call submit_review_handoff again.`,
                     );
                 }
             }

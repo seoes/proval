@@ -188,7 +188,6 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         }
 
         let prefetchedKnowledgePrompt: string | null = null;
-        let prefetchedKnowledgePathList: string[] = [];
         if (activeKnowledgeContext) {
             logAgent(
                 activityId,
@@ -222,12 +221,11 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                     },
                 );
                 prefetchedKnowledgePrompt = buildPrefetchedKnowledgeContext(hitList) || null;
-                prefetchedKnowledgePathList = hitList.slice(0, 2).map((h) => h.path);
                 logAgent(
                     activityId,
                     hitList.length > 0
-                        ? `knowledge pre-fetch matched ${hitList.length} note(s): ${hitList.map((h) => `${h.sourceName}:${h.path}`).join(", ")}`
-                        : "knowledge pre-fetch matched 0 notes",
+                        ? `knowledge pre-fetch matched ${hitList.length} chunk(s): ${hitList.map((h) => `${h.sourceName}:${h.path}${h.headingPath ? `#${h.headingPath}` : ""}`).join(", ")}`
+                        : "knowledge pre-fetch matched 0 chunks",
                     label,
                 );
             } catch (error) {
@@ -318,7 +316,6 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                         emitLoop(`sub-${index + 1}`),
                         activeKnowledgeContext,
                         knowledgePrompt,
-                        prefetchedKnowledgePathList,
                     );
                     emit({ type: "sub-end", index: index + 1, ok: true });
                     return result;

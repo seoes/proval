@@ -91,7 +91,10 @@ export async function runReviewPlanAgent(
         getFileContentTool(workspace),
         ...(knowledgeContext && knowledgeContext.sourceList.length > 0
             ? [
-                  searchKnowledgeTool(knowledgeContext.sourceList, knowledgeContext.maxSearchResultCount),
+                  searchKnowledgeTool(knowledgeContext.sourceList, knowledgeContext.maxSearchResultCount, {
+                      repositoryPath: knowledgeContext.repositoryPath,
+                      workflow: knowledgeContext.workflow,
+                  }),
                   getKnowledgeNoteTool(knowledgeContext.sourceList, knowledgeContext.maxNoteCharacterCount),
                   listKnowledgeNoteTool(knowledgeContext.sourceList),
               ]
