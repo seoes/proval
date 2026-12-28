@@ -10,7 +10,7 @@ function createSender(provider: SenderConfig["provider"], fetchImpl: ReturnType<
 }
 
 const encoder = new TextEncoder();
-const timeoutSecond = 1;
+const timeoutSecond = 0.5;
 const sdkBase = {
     apiKey: "k",
     baseURL: "https://gateway.example/v1",
@@ -106,7 +106,7 @@ async function expectSilentTimeout(send: () => Promise<unknown>) {
     const started = Date.now();
     const error = await send().catch((e: unknown) => e);
     expect(Date.now() - started).toBeLessThan(5_000);
-    expect(String((error as Error).message)).toContain("no stream data for 1s");
+    expect(String((error as Error).message)).toContain(`no stream data for ${timeoutSecond}s`);
     expect(classifyModelError(error)).toBe("transient");
 }
 
@@ -130,7 +130,7 @@ describe("stream idle timeout", () => {
                 chatFrame({ content: "c" }),
                 chatFrame({}, "stop"),
             ];
-            const result = await sender(slowFetch(frames, 600, true)).send([{ role: "user", content: "hi" }], []);
+            const result = await sender(slowFetch(frames, 200, true)).send([{ role: "user", content: "hi" }], []);
             expect(result.message.content).toBe("abc");
         });
     });
@@ -146,7 +146,7 @@ describe("stream idle timeout", () => {
 
         test("a slow stream that keeps sending is not cut off", async () => {
             const frames = [responsesCreated(), responsesCreated(), responsesCreated(), responsesCompleted("abc")];
-            const result = await sender(slowFetch(frames, 600, true)).send([{ role: "user", content: "hi" }], []);
+            const result = await sender(slowFetch(frames, 200, true)).send([{ role: "user", content: "hi" }], []);
             expect(result.message.content).toBe("abc");
         });
     });
@@ -176,7 +176,7 @@ describe("stream idle timeout", () => {
         });
 
         test("a slow stream that keeps sending is not cut off", async () => {
-            const result = await sender(slowFetch(anthropicTextFrameList("abc"), 600, true)).send(
+            const result = await sender(slowFetch(anthropicTextFrameList("abc"), 200, true)).send(
                 [{ role: "user", content: "hi" }],
                 [],
             );
