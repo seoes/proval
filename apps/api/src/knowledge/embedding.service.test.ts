@@ -24,8 +24,11 @@ import {
 } from "./embedding.service.js";
 import { syncKnowledgeSource } from "./source-sync.service.js";
 
+const openSqliteList: Database[] = [];
+
 function createTestDb() {
     const sqlite = new Database(":memory:");
+    openSqliteList.push(sqlite);
     sqlite.run("PRAGMA foreign_keys = ON");
     sqlite.run(`
         CREATE TABLE model_provider (
@@ -146,7 +149,7 @@ function createTestDb() {
     sqlite.run("CREATE INDEX knowledge_chunk_source_id_idx ON knowledge_chunk(source_id)");
     ensureKnowledgeChunkFtsTable(sqlite);
 
-    const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" }) as unknown as typeof import("@proval/db").default;
+    const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" });
     return { sqlite, dbInstance };
 }
 
@@ -221,7 +224,16 @@ beforeAll(() => {
 
 afterEach(async () => {
     abortActiveKnowledgeReindex();
+    await Bun.sleep(20);
     clearQueryEmbeddingCache();
+    while (openSqliteList.length > 0) {
+        const sqlite = openSqliteList.pop();
+        try {
+            sqlite?.close();
+        } catch {
+            // Already closed in test
+        }
+    }
     while (tempDirList.length > 0) {
         const dir = tempDirList.pop();
         if (dir) await rm(dir, { recursive: true, force: true });
@@ -854,5 +866,53 @@ describe("embedding service", () => {
         ]);
 
         sqlite.close();
+    });
+
+    it("ignores closed database errors during shutdown in runReindexLoop and handles chained reindex rejection", async () => {
+        const { sqlite, dbInstance } = createTestDb();
+        await dbInstance.insert(schema.knowledgeEngineTable).values({
+            id: 1,
+            mode: "hybrid",
+            connectionType: "custom",
+            customBaseUrl: "http://embed.local/v1",
+            embeddingModel: "bge-m3",
+            batchSize: 1,
+        });
+
+        const sourceOne = await seedChunkList(sqlite, dbInstance, "CloseSourceOne", 1);
+        const sourceTwo = await seedChunkList(sqlite, dbInstance, "CloseSourceTwo", 1);
+
+        let releaseFirst!: () => void;
+        const firstGate = new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+        });
+        let started!: () => void;
+        const startedPromise = new Promise<void>((resolve) => {
+            started = resolve;
+        });
+
+        await startKnowledgeReindex(
+            { sourceId: sourceOne.source.id },
+            {
+                dbInstance,
+                sqliteClient: sqlite,
+                retryDelayBaseMs: 1,
+                embedBatchClient: async () => {
+                    started();
+                    await firstGate;
+                    throw new Error("Simulated failure after close");
+                },
+            },
+        );
+
+        await startedPromise;
+        enqueueSourceEmbedding(sourceTwo.source.id, {
+            dbInstance,
+            sqliteClient: sqlite,
+            embedBatchClient: async (inputList) => inputList.map(() => [1, 0]),
+        });
+        sqlite.close();
+        releaseFirst();
+        await Bun.sleep(40);
     });
 });

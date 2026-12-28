@@ -97,6 +97,11 @@ function getSafeErrorMessage(error: unknown, secret?: string | null): string {
     return redactSecret(raw, secret);
 }
 
+function isClosedDatabaseError(error: unknown): boolean {
+    if (!(error instanceof Error)) return false;
+    return /closed database/i.test(error.message) || (error.name === "RangeError" && /closed/i.test(error.message));
+}
+
 function isAbortError(error: unknown, signal?: AbortSignal): boolean {
     if (signal?.aborted) return true;
     if (error instanceof DOMException && error.name === "AbortError") return true;
@@ -485,7 +490,7 @@ export async function resolveActiveEmbeddingEndpoint(
         }
 
         let apiKey = "no-key";
-        if (provider.apiKey && provider.apiKey.trim()) {
+        if (provider.apiKey?.trim()) {
             try {
                 apiKey = decrypt(provider.apiKey);
             } catch {
@@ -518,7 +523,7 @@ export async function resolveActiveEmbeddingEndpoint(
     }
 
     let apiKey = "no-key";
-    if (engine.customApiKey && engine.customApiKey.trim()) {
+    if (engine.customApiKey?.trim()) {
         try {
             apiKey = decrypt(engine.customApiKey);
         } catch {
@@ -561,7 +566,7 @@ export async function getKnowledgeEngineResponse(deps: EmbeddingDeps = {}): Prom
     const { customApiKey, ...safeEngine } = engine;
     return {
         ...safeEngine,
-        hasCustomApiKey: Boolean(customApiKey && customApiKey.trim()),
+        hasCustomApiKey: Boolean(customApiKey?.trim()),
         totalChunkCount,
         embeddedChunkCount,
         needsReindex,
@@ -649,7 +654,7 @@ export async function testKnowledgeEmbedding(
                 error: "Selected model provider base URL is empty",
             };
         }
-        if (provider.apiKey && provider.apiKey.trim()) {
+        if (provider.apiKey?.trim()) {
             try {
                 apiKey = decrypt(provider.apiKey);
             } catch {
@@ -965,21 +970,25 @@ async function runReindexLoop(
             "Knowledge",
         );
     } catch (error) {
-        if (state.abortedByCaller || signal.aborted || isAbortError(error, signal)) {
+        if (state.abortedByCaller || signal.aborted || isAbortError(error, signal) || isClosedDatabaseError(error)) {
             return;
         }
         const safeMessage = getSafeErrorMessage(error, endpoint.apiKey);
         logError(`Knowledge reindex failed (${safeMessage})`, undefined, "Knowledge");
-        const nowUnix = Math.floor(Date.now() / 1000);
-        sqliteClient
-            .query(
-                `UPDATE knowledge_engine
-                 SET reindex_status = 'failed',
-                     reindex_error = ?,
-                     updated_at = ?
-                 WHERE id = 1`,
-            )
-            .run(safeMessage, nowUnix);
+        try {
+            const nowUnix = Math.floor(Date.now() / 1000);
+            sqliteClient
+                .query(
+                    `UPDATE knowledge_engine
+                     SET reindex_status = 'failed',
+                         reindex_error = ?,
+                         updated_at = ?
+                     WHERE id = 1`,
+                )
+                .run(safeMessage, nowUnix);
+        } catch {
+            // Ignore closed database errors during shutdown
+        }
     } finally {
         if (activeReindex === state) {
             activeReindex = null;
@@ -988,10 +997,14 @@ async function runReindexLoop(
             const next = pendingEnqueue;
             pendingEnqueue = null;
             if (next.runAll || next.sourceIdSet.size !== 1) {
-                void startKnowledgeReindex({ force: next.force }, next.deps);
+                void startKnowledgeReindex({ force: next.force }, next.deps).catch((err) =>
+                    logError("Failed to start chained knowledge reindex", err, "Knowledge"),
+                );
             } else {
                 const [nextSourceId] = next.sourceIdSet;
-                void startKnowledgeReindex({ force: next.force, sourceId: nextSourceId }, next.deps);
+                void startKnowledgeReindex({ force: next.force, sourceId: nextSourceId }, next.deps).catch((err) =>
+                    logError("Failed to start chained knowledge reindex", err, "Knowledge"),
+                );
             }
         }
     }

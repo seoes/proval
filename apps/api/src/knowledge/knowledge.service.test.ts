@@ -122,7 +122,7 @@ function createTestDb() {
     sqlite.run("CREATE INDEX knowledge_chunk_source_id_idx ON knowledge_chunk(source_id)");
     ensureKnowledgeChunkFtsTable(sqlite);
 
-    const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" }) as unknown as typeof import("@proval/db").default;
+    const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" });
     return { sqlite, dbInstance };
 }
 

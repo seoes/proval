@@ -90,7 +90,7 @@ export async function resolveRepositoryKnowledgeSourceList(
         .where(eq(repositoryTable.id, repositoryId))
         .limit(1);
 
-    if (!repository || !repository.knowledgeEnabled) {
+    if (!repository?.knowledgeEnabled) {
         return {
             sourceList: [],
             maxSearchResultCount: null,

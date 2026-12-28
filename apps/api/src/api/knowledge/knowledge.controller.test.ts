@@ -583,5 +583,157 @@ if (process.env.PROVAL_KNOWLEDGE_CONTROLLER_TEST_CHILD !== "1") {
             expect((newSecretRes.body as Record<string, unknown>).ok).toBe(true);
             expect(capturedRequestList[1]?.authorization).toBe("Bearer brand-new-secret");
         });
+
+        it("rejects cross URL extra header inheritance on PUT /knowledge/source/:id and POST /knowledge/source/test", async () => {
+            const rawSecret = "rag-extra-header-secret";
+            const extraHeaderJson = JSON.stringify({ "X-Tenant": "acme" });
+            const created = await sendJson("/knowledge/source", "POST", {
+                name: "Tenant Header RAG",
+                sourceType: "external_rag",
+                externalRagUrl: `${mockBaseUrl}/rag-tenant-a`,
+                externalRagAuthType: "bearer",
+                externalRagAuthSecret: rawSecret,
+                externalRagExtraHeaderJson: extraHeaderJson,
+            });
+            expect(created.status).toBe(201);
+            const sourceId = (created.body as Record<string, unknown>).id as number;
+
+            // PUT with URL change, authType none, and omitted extra headers must reject
+            const putNoneRes = await sendJson(`/knowledge/source/${sourceId}`, "PUT", {
+                externalRagUrl: `${mockBaseUrl}/rag-tenant-b`,
+                externalRagAuthType: "none",
+            });
+            expect(putNoneRes.status).toBe(400);
+
+            // PUT with URL change, new bearer secret, and omitted extra headers must reject
+            const putNewSecretRes = await sendJson(`/knowledge/source/${sourceId}`, "PUT", {
+                externalRagUrl: `${mockBaseUrl}/rag-tenant-b`,
+                externalRagAuthType: "bearer",
+                externalRagAuthSecret: "new-tenant-secret",
+            });
+            expect(putNewSecretRes.status).toBe(400);
+
+            // POST /test with URL change and omitted extra headers must reject without sending request
+            const testNoneRes = await sendJson("/knowledge/source/test", "POST", {
+                sourceId,
+                externalRagUrl: `${mockBaseUrl}/rag-tenant-b`,
+                externalRagAuthType: "none",
+            });
+            expect(testNoneRes.status).toBe(400);
+            expect(capturedRequestList.length).toBe(0);
+
+            const testNewSecretRes = await sendJson("/knowledge/source/test", "POST", {
+                sourceId,
+                externalRagUrl: `${mockBaseUrl}/rag-tenant-b`,
+                externalRagAuthType: "bearer",
+                externalRagAuthSecret: "new-tenant-secret",
+            });
+            expect(testNewSecretRes.status).toBe(400);
+            expect(capturedRequestList.length).toBe(0);
+
+            // Explicit null clears extra headers cleanly on URL change
+            const testClearRes = await sendJson("/knowledge/source/test", "POST", {
+                sourceId,
+                externalRagUrl: `${mockBaseUrl}/rag-tenant-b`,
+                externalRagAuthType: "none",
+                externalRagExtraHeaderJson: null,
+            });
+            expect(testClearRes.status).toBe(200);
+            expect((testClearRes.body as Record<string, unknown>).ok).toBe(true);
+
+            // Same URL preserves stored extra headers when omitted
+            const putSameUrlRes = await sendJson(`/knowledge/source/${sourceId}`, "PUT", {
+                name: "Tenant Header RAG Renamed",
+                externalRagUrl: `${mockBaseUrl}/rag-tenant-a`,
+            });
+            expect(putSameUrlRes.status).toBe(200);
+            expect((putSameUrlRes.body as Record<string, unknown>).externalRagExtraHeaderJson).toBe(extraHeaderJson);
+
+            // Explicit null allows PUT URL change without forwarding old extra headers
+            const putClearRes = await sendJson(`/knowledge/source/${sourceId}`, "PUT", {
+                externalRagUrl: `${mockBaseUrl}/rag-tenant-b`,
+                externalRagAuthType: "none",
+                externalRagExtraHeaderJson: null,
+            });
+            expect(putClearRes.status).toBe(200);
+            expect((putClearRes.body as Record<string, unknown>).externalRagExtraHeaderJson).toBeNull();
+        });
+
+        it("requires auth secret again when authType or authHeaderName changes on the same URL", async () => {
+            const rawSecret = "rag-binding-secret-777";
+            const created = await sendJson("/knowledge/source", "POST", {
+                name: "Binding RAG",
+                sourceType: "external_rag",
+                externalRagUrl: `${mockBaseUrl}/rag-binding`,
+                externalRagAuthType: "bearer",
+                externalRagAuthSecret: rawSecret,
+            });
+            expect(created.status).toBe(201);
+            const sourceId = (created.body as Record<string, unknown>).id as number;
+
+            // Switching bearer to header on same URL without secret must reject on PUT and test
+            const putBearerToHeader = await sendJson(`/knowledge/source/${sourceId}`, "PUT", {
+                externalRagAuthType: "header",
+                externalRagAuthHeaderName: "X-RAG-Key",
+            });
+            expect(putBearerToHeader.status).toBe(400);
+
+            const testBearerToHeader = await sendJson("/knowledge/source/test", "POST", {
+                sourceId,
+                externalRagUrl: `${mockBaseUrl}/rag-binding`,
+                externalRagAuthType: "header",
+                externalRagAuthHeaderName: "X-RAG-Key",
+            });
+            expect(testBearerToHeader.status).toBe(400);
+            expect(capturedRequestList.length).toBe(0);
+
+            // Providing new secret allows switching to header auth
+            const switchToHeader = await sendJson(`/knowledge/source/${sourceId}`, "PUT", {
+                externalRagAuthType: "header",
+                externalRagAuthHeaderName: "X-RAG-Key",
+                externalRagAuthSecret: rawSecret,
+            });
+            expect(switchToHeader.status).toBe(200);
+
+            // Changing header name on same URL without secret must reject on PUT and test
+            const putHeaderNameChange = await sendJson(`/knowledge/source/${sourceId}`, "PUT", {
+                externalRagAuthHeaderName: "X-Other-Key",
+            });
+            expect(putHeaderNameChange.status).toBe(400);
+
+            const testHeaderNameChange = await sendJson("/knowledge/source/test", "POST", {
+                sourceId,
+                externalRagUrl: `${mockBaseUrl}/rag-binding`,
+                externalRagAuthType: "header",
+                externalRagAuthHeaderName: "X-Other-Key",
+            });
+            expect(testHeaderNameChange.status).toBe(400);
+            expect(capturedRequestList.length).toBe(0);
+
+            // Switching header to bearer on same URL without secret must reject on PUT and test
+            const putHeaderToBearer = await sendJson(`/knowledge/source/${sourceId}`, "PUT", {
+                externalRagAuthType: "bearer",
+            });
+            expect(putHeaderToBearer.status).toBe(400);
+
+            const testHeaderToBearer = await sendJson("/knowledge/source/test", "POST", {
+                sourceId,
+                externalRagUrl: `${mockBaseUrl}/rag-binding`,
+                externalRagAuthType: "bearer",
+            });
+            expect(testHeaderToBearer.status).toBe(400);
+            expect(capturedRequestList.length).toBe(0);
+
+            // Case insensitive matching header name on same URL inherits secret
+            const testSameHeaderCase = await sendJson("/knowledge/source/test", "POST", {
+                sourceId,
+                externalRagUrl: `${mockBaseUrl}/rag-binding`,
+                externalRagAuthType: "header",
+                externalRagAuthHeaderName: "x-rag-key",
+            });
+            expect(testSameHeaderCase.status).toBe(200);
+            expect((testSameHeaderCase.body as Record<string, unknown>).ok).toBe(true);
+            expect(capturedRequestList[0]?.customHeader).toBe(rawSecret);
+        });
     });
 }

@@ -82,7 +82,7 @@ type RrfEntry = {
 };
 
 export function buildFtsQuery(rawQuery: string, mode: "and" | "or"): string | null {
-    const tokenMatchList = rawQuery.match(/[\p{L}\p{N}_\-]+/gu) ?? [];
+    const tokenMatchList = rawQuery.match(/[\p{L}\p{N}_-]+/gu) ?? [];
     const seen = new Set<string>();
     const tokenList: string[] = [];
 
@@ -119,7 +119,7 @@ export function parseLinkList(raw: unknown): string[] {
 }
 
 export function filterSourceByName(sourceList: KnowledgeSource[], sourceName?: string): KnowledgeSource[] {
-    if (!sourceName || !sourceName.trim()) return sourceList;
+    if (!sourceName?.trim()) return sourceList;
     const target = sourceName.trim().toLowerCase();
     return sourceList.filter((source) => source.name.toLowerCase() === target);
 }
@@ -268,9 +268,8 @@ async function queryInternalVector(
 
     const queryEmbedding = await embedQueryText(query, deps);
     if (
-        !queryEmbedding ||
-        queryEmbedding.configHash !== endpoint.configHash ||
-        queryEmbedding.dimension !== expectedDimension
+        queryEmbedding?.configHash !== endpoint.configHash ||
+        queryEmbedding?.dimension !== expectedDimension
     ) {
         return { hitList: [], attempted: false };
     }
@@ -394,13 +393,10 @@ function fuseInternalRrf(
 
     const fusedList = [...entryMap.values()]
         .sort((a, b) => b.score - a.score || a.bestRank - b.bestRank || a.order - b.order)
-        .map((entry) => ({
+        .map((entry): KnowledgeSearchResultResponse => ({
             ...entry.hit,
             score: entry.score,
-            matchType: (entry.hasFts && entry.hasVector ? "hybrid" : entry.hasFts ? "fts" : "vector") as
-                | "hybrid"
-                | "fts"
-                | "vector",
+            matchType: entry.hasFts && entry.hasVector ? "hybrid" : entry.hasFts ? "fts" : "vector",
         }));
 
     return applyPerNoteCap(fusedList, limit);

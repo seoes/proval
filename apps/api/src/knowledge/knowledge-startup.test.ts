@@ -113,7 +113,7 @@ function createLegacyTestDb() {
         )
     `);
 
-    const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" }) as unknown as typeof import("@proval/db").default;
+    const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" });
     return { sqlite, dbInstance };
 }
 

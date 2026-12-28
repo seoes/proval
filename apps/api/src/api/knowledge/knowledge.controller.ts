@@ -134,12 +134,12 @@ function toKnowledgeSourceResponse(source: KnowledgeSource): KnowledgeSourceResp
     const { externalRagAuthSecret, ...rest } = source;
     return {
         ...rest,
-        hasExternalRagAuthSecret: Boolean(externalRagAuthSecret && externalRagAuthSecret.trim()),
+        hasExternalRagAuthSecret: Boolean(externalRagAuthSecret?.trim()),
     };
 }
 
 function tryNormalizeEmbeddingUrl(rawUrl: string | null | undefined): string | null {
-    if (!rawUrl || !rawUrl.trim()) return null;
+    if (!rawUrl?.trim()) return null;
     try {
         return normalizeEmbeddingBaseUrl(rawUrl);
     } catch {
@@ -148,7 +148,7 @@ function tryNormalizeEmbeddingUrl(rawUrl: string | null | undefined): string | n
 }
 
 function tryNormalizeExternalRagUrl(rawUrl: string | null | undefined): string | null {
-    if (!rawUrl || !rawUrl.trim()) return null;
+    if (!rawUrl?.trim()) return null;
     try {
         return validateExternalRagUrl(rawUrl);
     } catch {
@@ -203,7 +203,7 @@ function validateSourceTarget(data: {
     externalRagUrl?: string | null;
 }): string | null {
     if (data.sourceType === "external_rag") {
-        if (!data.externalRagUrl || !data.externalRagUrl.trim()) {
+        if (!data.externalRagUrl?.trim()) {
             return "externalRagUrl is required for external_rag sources";
         }
         try {
@@ -214,7 +214,7 @@ function validateSourceTarget(data: {
         return null;
     }
     if (data.sourceType === "local_directory") {
-        if (!data.localPath || !data.localPath.trim()) {
+        if (!data.localPath?.trim()) {
             return "localPath is required for local_directory sources";
         }
         return null;
@@ -223,7 +223,7 @@ function validateSourceTarget(data: {
     if (!data.provider) {
         return "provider is required for git_repository sources";
     }
-    if (!data.repositoryPath || !data.repositoryPath.trim()) {
+    if (!data.repositoryPath?.trim()) {
         return "repositoryPath is required for git_repository sources";
     }
     if (data.provider === "github" && !data.githubInstallationId) {
@@ -233,6 +233,75 @@ function validateSourceTarget(data: {
         return "gitProviderAccessId is required for GitLab and Forgejo knowledge sources";
     }
     return null;
+}
+
+function resolveExternalRagCredentialBinding(input: {
+    existing: KnowledgeSource | null;
+    urlMatchesExisting: boolean;
+    authType: ExternalRagAuthType;
+    authHeaderName: string | null;
+    rawAuthSecret: string | null | undefined;
+    rawExtraHeaderJson: string | null | undefined;
+}):
+    | {
+          ok: true;
+          secretSource: "none" | "new" | "inherit";
+          newSecretPlain: string | null;
+          rawExtraHeaderCandidate: string | null;
+      }
+    | { ok: false; error: string } {
+    const existing = input.existing;
+    const urlChanged = Boolean(existing && !input.urlMatchesExisting);
+
+    let secretSource: "none" | "new" | "inherit" = "none";
+    let newSecretPlain: string | null = null;
+
+    if (input.authType !== "none") {
+        if (typeof input.rawAuthSecret === "string" && input.rawAuthSecret.length > 0) {
+            if (CONTROL_CHAR_PATTERN.test(input.rawAuthSecret)) {
+                return { ok: false, error: "externalRagAuthSecret contains invalid control characters" };
+            }
+            secretSource = "new";
+            newSecretPlain = input.rawAuthSecret;
+        } else if (input.rawAuthSecret === null) {
+            return { ok: false, error: "externalRagAuthSecret is required for bearer and header auth" };
+        } else if (urlChanged) {
+            return {
+                ok: false,
+                error: "externalRagAuthSecret must be provided again when externalRagUrl changes",
+            };
+        } else if (existing?.externalRagAuthSecret) {
+            const authBindingMatches =
+                existing.externalRagAuthType === input.authType &&
+                (input.authType !== "header" ||
+                    (existing.externalRagAuthHeaderName?.trim().toLowerCase() ?? "") ===
+                        (input.authHeaderName?.toLowerCase() ?? ""));
+            if (!authBindingMatches) {
+                return {
+                    ok: false,
+                    error: "externalRagAuthSecret must be provided again when auth type or header name changes",
+                };
+            }
+            secretSource = "inherit";
+        } else {
+            return { ok: false, error: "externalRagAuthSecret is required for bearer and header auth" };
+        }
+    }
+
+    let rawExtraHeaderCandidate: string | null;
+    if (input.rawExtraHeaderJson === undefined) {
+        if (urlChanged && existing?.externalRagExtraHeaderJson?.trim()) {
+            return {
+                ok: false,
+                error: "externalRagExtraHeaderJson must be provided again when externalRagUrl changes",
+            };
+        }
+        rawExtraHeaderCandidate = existing && !urlChanged ? (existing.externalRagExtraHeaderJson ?? null) : null;
+    } else {
+        rawExtraHeaderCandidate = input.rawExtraHeaderJson;
+    }
+
+    return { ok: true, secretSource, newSecretPlain, rawExtraHeaderCandidate };
 }
 
 function resolveExternalRagWriteConfig(input: {
@@ -272,40 +341,36 @@ function resolveExternalRagWriteConfig(input: {
         authHeaderName = headerCheck.name;
     }
 
+    const existingUrlNormalized = input.existing ? tryNormalizeExternalRagUrl(input.existing.externalRagUrl) : null;
+    const urlMatchesExisting = Boolean(input.existing && existingUrlNormalized && existingUrlNormalized === url);
+
+    const binding = resolveExternalRagCredentialBinding({
+        existing: input.existing,
+        urlMatchesExisting,
+        authType,
+        authHeaderName,
+        rawAuthSecret: input.rawAuthSecret,
+        rawExtraHeaderJson: input.rawExtraHeaderJson,
+    });
+    if (!binding.ok) {
+        return binding;
+    }
+
     let extraHeaderJson: string | null = null;
-    if (input.rawExtraHeaderJson !== null && input.rawExtraHeaderJson !== undefined && input.rawExtraHeaderJson.trim()) {
+    if (binding.rawExtraHeaderCandidate?.trim()) {
         try {
-            const parsedHeaderMap = parseExtraHeaderJson(input.rawExtraHeaderJson);
+            const parsedHeaderMap = parseExtraHeaderJson(binding.rawExtraHeaderCandidate);
             extraHeaderJson = Object.keys(parsedHeaderMap).length > 0 ? JSON.stringify(parsedHeaderMap) : null;
         } catch (error) {
             return { ok: false, error: error instanceof Error ? error.message : "External RAG extra headers are invalid" };
         }
     }
 
-    const existingUrlNormalized = input.existing ? tryNormalizeExternalRagUrl(input.existing.externalRagUrl) : null;
-    const urlChanged = Boolean(input.existing && existingUrlNormalized !== url);
-
     let authSecretEncrypted: string | null = null;
-    if (authType !== "none") {
-        const hasNewSecret = typeof input.rawAuthSecret === "string" && input.rawAuthSecret.length > 0;
-        if (hasNewSecret) {
-            const secretPlain = input.rawAuthSecret as string;
-            if (CONTROL_CHAR_PATTERN.test(secretPlain)) {
-                return { ok: false, error: "externalRagAuthSecret contains invalid control characters" };
-            }
-            authSecretEncrypted = encrypt(secretPlain);
-        } else if (input.rawAuthSecret === null) {
-            return { ok: false, error: "externalRagAuthSecret is required for bearer and header auth" };
-        } else if (urlChanged) {
-            return {
-                ok: false,
-                error: "externalRagAuthSecret must be provided again when externalRagUrl changes",
-            };
-        } else if (input.existing?.externalRagAuthSecret) {
-            authSecretEncrypted = input.existing.externalRagAuthSecret;
-        } else {
-            return { ok: false, error: "externalRagAuthSecret is required for bearer and header auth" };
-        }
+    if (binding.secretSource === "new" && binding.newSecretPlain !== null) {
+        authSecretEncrypted = encrypt(binding.newSecretPlain);
+    } else if (binding.secretSource === "inherit") {
+        authSecretEncrypted = input.existing?.externalRagAuthSecret ?? null;
     }
 
     return {
@@ -637,10 +702,7 @@ export const updateKnowledgeSource: Handler = async (c) => {
                     ? patch.externalRagAuthHeaderName
                     : existing.externalRagAuthHeaderName,
             rawAuthSecret: patch.externalRagAuthSecret,
-            rawExtraHeaderJson:
-                patch.externalRagExtraHeaderJson !== undefined
-                    ? patch.externalRagExtraHeaderJson
-                    : existing.externalRagExtraHeaderJson,
+            rawExtraHeaderJson: patch.externalRagExtraHeaderJson,
             rawTimeoutSecond:
                 patch.externalRagTimeoutSecond !== undefined
                     ? patch.externalRagTimeoutSecond
@@ -775,29 +837,27 @@ export const testExternalRagCandidate: Handler = async (c) => {
         authHeaderName = headerCheck.name;
     }
 
-    let authSecretPlain: string | null = null;
-    if (authType !== "none") {
-        const hasNewSecret = typeof data.externalRagAuthSecret === "string" && data.externalRagAuthSecret.length > 0;
-        if (hasNewSecret) {
-            authSecretPlain = data.externalRagAuthSecret as string;
-        } else if (data.externalRagAuthSecret === null) {
-            return c.json({ error: "externalRagAuthSecret is required for bearer and header auth" }, 400);
-        } else if (savedSource && !urlMatchesSaved) {
-            // Never forward a saved secret to a changed URL.
-            return c.json(
-                { error: "externalRagAuthSecret must be provided again when externalRagUrl changes" },
-                400,
-            );
-        } else if (urlMatchesSaved && savedSource?.externalRagAuthSecret) {
-            try {
-                authSecretPlain = decrypt(savedSource.externalRagAuthSecret);
-            } catch {
-                return c.json({ error: "Failed to decrypt stored external RAG auth secret" }, 400);
-            }
-        } else {
-            return c.json({ error: "externalRagAuthSecret is required for bearer and header auth" }, 400);
-        }
+    const binding = resolveExternalRagCredentialBinding({
+        existing: savedSource,
+        urlMatchesExisting: urlMatchesSaved,
+        authType,
+        authHeaderName,
+        rawAuthSecret: data.externalRagAuthSecret,
+        rawExtraHeaderJson: data.externalRagExtraHeaderJson,
+    });
+    if (!binding.ok) {
+        return c.json({ error: binding.error }, 400);
+    }
 
+    let authSecretPlain: string | null = null;
+    if (binding.secretSource === "new") {
+        authSecretPlain = binding.newSecretPlain;
+    } else if (binding.secretSource === "inherit" && savedSource?.externalRagAuthSecret) {
+        try {
+            authSecretPlain = decrypt(savedSource.externalRagAuthSecret);
+        } catch {
+            return c.json({ error: "Failed to decrypt stored external RAG auth secret" }, 400);
+        }
         if (CONTROL_CHAR_PATTERN.test(authSecretPlain)) {
             return c.json({ error: "externalRagAuthSecret contains invalid control characters" }, 400);
         }
@@ -805,11 +865,7 @@ export const testExternalRagCandidate: Handler = async (c) => {
 
     let extraHeaderMap: Record<string, string>;
     try {
-        const rawHeaderJson =
-            data.externalRagExtraHeaderJson !== undefined
-                ? data.externalRagExtraHeaderJson
-                : savedSource?.externalRagExtraHeaderJson;
-        extraHeaderMap = parseExtraHeaderJson(rawHeaderJson);
+        extraHeaderMap = parseExtraHeaderJson(binding.rawExtraHeaderCandidate);
     } catch (error) {
         return c.json(
             { error: error instanceof Error ? error.message : "External RAG extra headers are invalid" },

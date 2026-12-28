@@ -15,7 +15,7 @@ function createFetchStub(
 ): typeof fetch {
     return Object.assign(handler, {
         preconnect: async () => undefined,
-    }) as typeof fetch;
+    });
 }
 
 function createExternalRagSource(override: Partial<KnowledgeSource> = {}): KnowledgeSource {

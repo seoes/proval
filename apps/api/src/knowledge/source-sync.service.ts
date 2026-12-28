@@ -102,7 +102,7 @@ export async function collectLocalDirectoryFileList(
         throw new Error(`Local knowledge path is not a directory: ${trimmedPath}`);
     }
 
-    if (localRootAllowlist && localRootAllowlist.trim()) {
+    if (localRootAllowlist?.trim()) {
         const allowedRootRealPath = await realpath(resolve(localRootAllowlist.trim()));
         if (!isPathInsideRoot(rootRealPath, allowedRootRealPath)) {
             throw new Error(`Local knowledge path is outside KNOWLEDGE_LOCAL_ROOT: ${trimmedPath}`);

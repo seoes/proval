@@ -139,7 +139,7 @@ describe("knowledge agent tools", () => {
         sqlite.run("CREATE INDEX knowledge_chunk_source_id_idx ON knowledge_chunk(source_id)");
         ensureKnowledgeChunkFtsTable(sqlite);
 
-        const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" }) as unknown as typeof import("@proval/db").default;
+        const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" });
         const [source] = await dbInstance
             .insert(schema.knowledgeSourceTable)
             .values({ name: "Company Wiki", sourceType: "local_directory", localPath: dir })
@@ -400,7 +400,7 @@ describe("knowledge agent tools", () => {
         sqlite.run("CREATE INDEX knowledge_chunk_source_id_idx ON knowledge_chunk(source_id)");
         ensureKnowledgeChunkFtsTable(sqlite);
 
-        const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" }) as unknown as typeof import("@proval/db").default;
+        const dbInstance = drizzle({ client: sqlite, schema, casing: "snake_case" });
         const [cappedSource] = await dbInstance
             .insert(schema.knowledgeSourceTable)
             .values({
