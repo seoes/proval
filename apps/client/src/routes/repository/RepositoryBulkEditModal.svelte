@@ -354,7 +354,7 @@
 <Modal
     bind:open
     closeOnOverlayClick={!isSaving}
-    class="flex max-h-[min(86dvh,46rem)] w-full max-w-2xl flex-col overflow-hidden p-0">
+    class="flex h-[min(82dvh,42rem)] max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden p-0">
     <!-- Header -->
     <div class="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-4">
         <div class="min-w-0">
@@ -400,7 +400,7 @@
     </div>
 
     <!-- Body -->
-    <div class="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-6 py-4">
+    <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-5">
         <p class="text-xs text-muted-foreground">
             Check only the settings you want to override. Unchecked rows stay unchanged on each repository.
         </p>
@@ -408,7 +408,7 @@
         {#if activeTab === "model"}
             <!-- Model provider & model -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyModel
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyModel
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -486,7 +486,7 @@
 
             <!-- Reasoning effort -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyReasoningEffort
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyReasoningEffort
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -511,7 +511,7 @@
 
             <!-- Auto retry -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyAutoRetry
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyAutoRetry
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -549,7 +549,7 @@
         {:else if activeTab === "language"}
             <!-- Language -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyLanguage
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyLanguage
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -580,7 +580,7 @@
 
             <!-- Custom prompt -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyUserPrompt
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyUserPrompt
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -617,7 +617,7 @@
         {:else if activeTab === "pr"}
             <!-- Auto review -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyPrReviewOnPush
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyPrReviewOnPush
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -654,7 +654,7 @@
 
             <!-- Inline review -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyPrInlineReview
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyPrInlineReview
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -676,7 +676,7 @@
 
             <!-- Ignore draft PRs -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyPrIgnoreDraft
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyPrIgnoreDraft
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -698,7 +698,7 @@
 
             <!-- Review on trigger comment -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyPrReviewOnTrigger
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyPrReviewOnTrigger
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -720,7 +720,7 @@
 
             <!-- Review when requested as reviewer -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyPrReviewOnReviewer
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyPrReviewOnReviewer
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -742,7 +742,7 @@
 
             <!-- PR reply policy -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyPrReply
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyPrReply
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -770,7 +770,7 @@
         {:else if activeTab === "knowledge"}
             <!-- Knowledge base enabled -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyKnowledgeEnabled
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyKnowledgeEnabled
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">
@@ -792,7 +792,7 @@
 
             <!-- Knowledge source selection -->
             <div
-                class="rounded-lg border px-4 py-3 transition-colors {applyKnowledgeSelectionMode
+                class="rounded-lg border px-4 py-3.5 transition-colors {applyKnowledgeSelectionMode
                     ? 'border-primary/40 bg-primary/[0.03]'
                     : 'border-border'}">
                 <div class="flex items-center justify-between gap-3">

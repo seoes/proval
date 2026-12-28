@@ -23,6 +23,23 @@
     let open = $state(false);
     let isFiltering = $state(false);
     let containerRef: HTMLDivElement | undefined = $state();
+    let menuStyle = $state("");
+
+    function updateMenuStyle() {
+        if (!containerRef) return;
+        const rect = containerRef.getBoundingClientRect();
+        const gap = 4;
+        const edgePadding = 12;
+        const spaceBelow = window.innerHeight - rect.bottom - gap - edgePadding;
+        const spaceAbove = rect.top - gap - edgePadding;
+        const openAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
+        const availableSpace = Math.max(0, openAbove ? spaceAbove : spaceBelow);
+        const maxHeight = availableSpace >= 120 ? Math.min(240, availableSpace) : Math.max(80, availableSpace);
+        const vertical = openAbove
+            ? `bottom: ${window.innerHeight - rect.top + gap}px;`
+            : `top: ${rect.bottom + gap}px;`;
+        menuStyle = `${vertical} left: ${rect.left}px; width: ${rect.width}px; max-height: ${maxHeight}px;`;
+    }
 
     const filteredList = $derived.by(() => {
         const query = (value ?? "").trim().toLowerCase();
@@ -47,8 +64,16 @@
 
     $effect(() => {
         if (!open) return;
+        updateMenuStyle();
+        const handleReposition = () => updateMenuStyle();
         document.addEventListener("click", handleClickOutside);
-        return () => document.removeEventListener("click", handleClickOutside);
+        window.addEventListener("resize", handleReposition);
+        window.addEventListener("scroll", handleReposition, { capture: true, passive: true });
+        return () => {
+            document.removeEventListener("click", handleClickOutside);
+            window.removeEventListener("resize", handleReposition);
+            window.removeEventListener("scroll", handleReposition, { capture: true });
+        };
     });
 </script>
 
@@ -59,18 +84,21 @@
         if (!disabled) {
             open = true;
             isFiltering = false;
+            updateMenuStyle();
         }
     }}
     oninput={() => {
         if (!disabled) {
             open = true;
             isFiltering = true;
+            updateMenuStyle();
         }
     }}>
     <InputText {id} {placeholder} {disabled} bind:value />
     {#if open && filteredList.length > 0}
         <ul
-            class="absolute top-full z-50 mt-1 max-h-60 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg"
+            style={menuStyle}
+            class="fixed z-50 overflow-x-hidden overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg"
             role="listbox">
             {#each filteredList as item (item)}
                 <li>

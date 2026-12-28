@@ -38,6 +38,23 @@
     let open = $state(false);
     let highlightedIndex = $state(0);
     let containerRef: HTMLDivElement | undefined = $state();
+    let menuStyle = $state("");
+
+    function updateMenuStyle() {
+        if (!containerRef) return;
+        const rect = containerRef.getBoundingClientRect();
+        const gap = 4;
+        const edgePadding = 12;
+        const spaceBelow = window.innerHeight - rect.bottom - gap - edgePadding;
+        const spaceAbove = rect.top - gap - edgePadding;
+        const openAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
+        const availableSpace = Math.max(0, openAbove ? spaceAbove : spaceBelow);
+        const maxHeight = availableSpace >= 120 ? Math.min(240, availableSpace) : Math.max(80, availableSpace);
+        const vertical = openAbove
+            ? `bottom: ${window.innerHeight - rect.top + gap}px;`
+            : `top: ${rect.bottom + gap}px;`;
+        menuStyle = `${vertical} left: ${rect.left}px; width: ${rect.width}px; max-height: ${maxHeight}px;`;
+    }
 
     const selectedOption = $derived(options.find((option) => option.value === value));
     const displayLabel = $derived(selectedOption?.label ?? (value ? value : placeholder));
@@ -59,7 +76,10 @@
     function toggle() {
         if (disabled) return;
         open = !open;
-        if (open) highlightedIndex = selectedIndex();
+        if (open) {
+            highlightedIndex = selectedIndex();
+            updateMenuStyle();
+        }
     }
 
     function selectOption(option: SelectOption) {
@@ -95,6 +115,7 @@
             if (!open) {
                 open = true;
                 highlightedIndex = selectedIndex();
+                updateMenuStyle();
             } else {
                 moveHighlight(1);
             }
@@ -106,6 +127,7 @@
             if (!open) {
                 open = true;
                 highlightedIndex = selectedIndex();
+                updateMenuStyle();
             } else {
                 moveHighlight(-1);
             }
@@ -131,6 +153,7 @@
             if (!open) {
                 open = true;
                 highlightedIndex = selectedIndex();
+                updateMenuStyle();
                 return;
             }
             const option = options[highlightedIndex];
@@ -140,8 +163,16 @@
 
     $effect(() => {
         if (!open) return;
+        updateMenuStyle();
+        const handleReposition = () => updateMenuStyle();
         document.addEventListener("click", handleClickOutside);
-        return () => document.removeEventListener("click", handleClickOutside);
+        window.addEventListener("resize", handleReposition);
+        window.addEventListener("scroll", handleReposition, { capture: true, passive: true });
+        return () => {
+            document.removeEventListener("click", handleClickOutside);
+            window.removeEventListener("resize", handleReposition);
+            window.removeEventListener("scroll", handleReposition, { capture: true });
+        };
     });
 
     $effect(() => {
@@ -189,8 +220,9 @@
             {#if open}
                 <ul
                     id={listboxId}
+                    style={menuStyle}
                     class={twMerge(
-                        "absolute top-full z-50 mt-1 max-h-60 w-full overflow-x-hidden overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg  ",
+                        "fixed z-50 overflow-x-hidden overflow-y-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg",
                         menuClass,
                     )}
                     role="listbox">
