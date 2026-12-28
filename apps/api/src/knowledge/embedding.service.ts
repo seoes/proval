@@ -340,8 +340,12 @@ export function normalizeEmbeddingBaseUrl(rawUrl: string): string {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
         throw new Error("Embedding base URL must use http or https protocol");
     }
+    const auth =
+        parsed.username || parsed.password
+            ? `${parsed.username}${parsed.password ? `:${parsed.password}` : ""}@`
+            : "";
     const cleanPath = parsed.pathname.replace(/\/+$/, "");
-    return cleanPath ? `${parsed.origin}${cleanPath}` : parsed.origin;
+    return `${parsed.protocol}//${auth}${parsed.host}${cleanPath}${parsed.search}${parsed.hash}`;
 }
 
 export function computeEmbeddingConfigHash(baseUrl: string, model: string): string {
@@ -839,7 +843,11 @@ async function runReindexLoop(
     try {
         const candidateList = queryCandidateChunkList(sqliteClient, endpoint, engine, options);
         let detectedDimension: number | null =
-            engine.indexedConfigHash === endpoint.configHash ? engine.indexedDimension : null;
+            options.force && options.sourceId === undefined
+                ? null
+                : engine.indexedConfigHash === endpoint.configHash
+                  ? engine.indexedDimension
+                  : null;
         let updatedEmbeddingDimension = false;
 
         const updateChunkStmt = sqliteClient.query(
@@ -1076,19 +1084,23 @@ export function abortActiveKnowledgeReindex(): void {
     }
 }
 
+function queuePendingSource(sourceId: number, deps: EmbeddingDeps): void {
+    if (!pendingEnqueue) {
+        pendingEnqueue = {
+            force: false,
+            runAll: false,
+            sourceIdSet: new Set([sourceId]),
+            deps,
+        };
+    } else {
+        pendingEnqueue.sourceIdSet.add(sourceId);
+        pendingEnqueue.deps = deps;
+    }
+}
+
 export function enqueueSourceEmbedding(sourceId: number, deps: EmbeddingDeps = {}): void {
     if (activeReindex !== null) {
-        if (!pendingEnqueue) {
-            pendingEnqueue = {
-                force: false,
-                runAll: false,
-                sourceIdSet: new Set([sourceId]),
-                deps,
-            };
-        } else {
-            pendingEnqueue.sourceIdSet.add(sourceId);
-            pendingEnqueue.deps = deps;
-        }
+        queuePendingSource(sourceId, deps);
         return;
     }
 
@@ -1108,7 +1120,21 @@ export function enqueueSourceEmbedding(sourceId: number, deps: EmbeddingDeps = {
             });
             if (candidateList.length === 0) return;
 
-            await startKnowledgeReindex({ sourceId }, deps);
+            let result = await startKnowledgeReindex({ sourceId }, deps);
+            while (!result.started && result.status === "running") {
+                queuePendingSource(sourceId, deps);
+                if (activeReindex !== null) {
+                    return;
+                }
+                const next = pendingEnqueue;
+                pendingEnqueue = null;
+                if (!next) {
+                    return;
+                }
+                const nextSourceId =
+                    next.runAll || next.sourceIdSet.size !== 1 ? undefined : [...next.sourceIdSet][0];
+                result = await startKnowledgeReindex({ force: next.force, sourceId: nextSourceId }, next.deps);
+            }
         } catch (error) {
             logError(`Failed to enqueue source embedding (${sourceId})`, error, "Knowledge");
         }

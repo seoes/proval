@@ -708,4 +708,151 @@ describe("embedding service", () => {
 
         sqlite.close();
     });
+
+    it("does not drop either source when concurrent enqueueSourceEmbedding calls race before activeReindex is set", async () => {
+        const { sqlite, dbInstance } = createTestDb();
+        await dbInstance.insert(schema.knowledgeEngineTable).values({
+            id: 1,
+            mode: "hybrid",
+            connectionType: "custom",
+            customBaseUrl: "http://embed.local/v1",
+            embeddingModel: "bge-m3",
+            batchSize: 10,
+        });
+
+        const sourceOne = await seedChunkList(sqlite, dbInstance, "RaceSourceOne", 1);
+        const sourceTwo = await seedChunkList(sqlite, dbInstance, "RaceSourceTwo", 1);
+
+        const embedBatchClient = async (inputList: string[]) => {
+            await Bun.sleep(20);
+            return inputList.map(() => [1, 2]);
+        };
+
+        // Fire both concurrently while activeReindex is null so both enter the async path
+        enqueueSourceEmbedding(sourceOne.source.id, { dbInstance, sqliteClient: sqlite, embedBatchClient });
+        enqueueSourceEmbedding(sourceTwo.source.id, { dbInstance, sqliteClient: sqlite, embedBatchClient });
+
+        const deadline = Date.now() + 2000;
+        let finalState = await getKnowledgeEngineResponse({ dbInstance, sqliteClient: sqlite });
+        while (Date.now() < deadline && (finalState.embeddedChunkCount < 2 || finalState.reindexStatus === "running")) {
+            await Bun.sleep(15);
+            finalState = await getKnowledgeEngineResponse({ dbInstance, sqliteClient: sqlite });
+        }
+
+        expect(finalState.reindexStatus).toBe("completed");
+        expect(finalState.embeddedChunkCount).toBe(2);
+        expect(finalState.totalChunkCount).toBe(2);
+        expect(finalState.needsReindex).toBe(false);
+
+        sqlite.close();
+    });
+
+    it("allows full forced reindex to change embedding dimension under the same configHash", async () => {
+        const { sqlite, dbInstance } = createTestDb();
+        await dbInstance.insert(schema.knowledgeEngineTable).values({
+            id: 1,
+            mode: "hybrid",
+            connectionType: "custom",
+            customBaseUrl: "http://embed.local/v1",
+            embeddingModel: "bge-m3",
+            batchSize: 2,
+        });
+        await seedChunkList(sqlite, dbInstance, "DimShift", 3);
+
+        await startKnowledgeReindex(
+            {},
+            {
+                dbInstance,
+                sqliteClient: sqlite,
+                embedBatchClient: async (inputList) => inputList.map(() => [1, 0]),
+            },
+        );
+        const firstState = await waitForReindexState(dbInstance, sqlite, ["completed"]);
+        expect(firstState.indexedDimension).toBe(2);
+        expect(firstState.embeddedChunkCount).toBe(3);
+
+        // Full forced reindex now receives 4 dimensional vectors with the exact same URL and model
+        await startKnowledgeReindex(
+            { force: true },
+            {
+                dbInstance,
+                sqliteClient: sqlite,
+                embedBatchClient: async (inputList) => inputList.map(() => [1, 0, 0, 0]),
+            },
+        );
+        const shiftedState = await waitForReindexState(dbInstance, sqlite, ["completed", "failed"]);
+        expect(shiftedState.reindexStatus).toBe("completed");
+        expect(shiftedState.reindexError).toBeNull();
+        expect(shiftedState.embeddingDimension).toBe(4);
+        expect(shiftedState.indexedDimension).toBe(4);
+        expect(shiftedState.embeddedChunkCount).toBe(3);
+        expect(shiftedState.needsReindex).toBe(false);
+
+        sqlite.close();
+    });
+
+    it("preserves query parameters and userinfo in normalizeEmbeddingBaseUrl and refuses saved key reuse when query or userinfo differs", async () => {
+        expect(normalizeEmbeddingBaseUrl("HTTP://Host.Local:8080/v1/?api-version=2024-02-01")).toBe(
+            "http://host.local:8080/v1?api-version=2024-02-01",
+        );
+        expect(normalizeEmbeddingBaseUrl("http://user:pass@host.local/v1/")).toBe("http://user:pass@host.local/v1");
+        expect(computeEmbeddingConfigHash("http://host.local/v1?tenant=a", "bge-m3")).not.toBe(
+            computeEmbeddingConfigHash("http://host.local/v1?tenant=b", "bge-m3"),
+        );
+
+        const { sqlite, dbInstance } = createTestDb();
+        const savedSecret = "sk-tenant-a-secret-key";
+        await dbInstance.insert(schema.knowledgeEngineTable).values({
+            id: 1,
+            mode: "hybrid",
+            connectionType: "custom",
+            customBaseUrl: "http://host.local/v1?tenant=a",
+            customApiKey: encrypt(savedSecret),
+            embeddingModel: "bge-m3",
+        });
+
+        const capturedCallList: { baseUrl: string; apiKey: string }[] = [];
+        const mockClient = async (_inputList: string[], config: ResolvedEmbeddingEndpoint) => {
+            capturedCallList.push({ baseUrl: config.baseUrl, apiKey: config.apiKey });
+            return [[1, 0]];
+        };
+
+        const matchingResult = await testKnowledgeEmbedding(
+            {
+                connectionType: "custom",
+                customBaseUrl: "http://host.local/v1/?tenant=a",
+                embeddingModel: "bge-m3",
+            },
+            { dbInstance, sqliteClient: sqlite, embedBatchClient: mockClient },
+        );
+        expect(matchingResult.ok).toBe(true);
+
+        const differentQueryResult = await testKnowledgeEmbedding(
+            {
+                connectionType: "custom",
+                customBaseUrl: "http://host.local/v1?tenant=b",
+                embeddingModel: "bge-m3",
+            },
+            { dbInstance, sqliteClient: sqlite, embedBatchClient: mockClient },
+        );
+        expect(differentQueryResult.ok).toBe(true);
+
+        const differentUserResult = await testKnowledgeEmbedding(
+            {
+                connectionType: "custom",
+                customBaseUrl: "http://other@host.local/v1?tenant=a",
+                embeddingModel: "bge-m3",
+            },
+            { dbInstance, sqliteClient: sqlite, embedBatchClient: mockClient },
+        );
+        expect(differentUserResult.ok).toBe(true);
+
+        expect(capturedCallList).toEqual([
+            { baseUrl: "http://host.local/v1?tenant=a", apiKey: savedSecret },
+            { baseUrl: "http://host.local/v1?tenant=b", apiKey: "no-key" },
+            { baseUrl: "http://other@host.local/v1?tenant=a", apiKey: "no-key" },
+        ]);
+
+        sqlite.close();
+    });
 });
