@@ -198,7 +198,7 @@
     }
 
     $effect(() => {
-        if (connectionType !== "custom") {
+        if (mode !== "hybrid" || connectionType !== "custom") {
             customApiKey = "";
         }
     });
@@ -333,21 +333,6 @@
                     return;
                 }
                 payload.customBaseUrl = trimmedUrl;
-                if (customApiKey.trim()) {
-                    payload.customApiKey = customApiKey.trim();
-                }
-            }
-        } else {
-            if (connectionType === "model_provider" && selectedModelProviderId) {
-                payload.modelProviderId = Number(selectedModelProviderId);
-            }
-            if (connectionType === "custom") {
-                const trimmedUrl = customBaseUrl.trim();
-                if (trimmedUrl && !normalizeBaseUrlForCompare(trimmedUrl)) {
-                    await openAlert("Enter a valid http or https embedding base URL");
-                    return;
-                }
-                payload.customBaseUrl = trimmedUrl || null;
                 if (customApiKey.trim()) {
                     payload.customApiKey = customApiKey.trim();
                 }

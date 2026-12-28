@@ -193,6 +193,12 @@
     );
 
     $effect(() => {
+        if (sourceType !== "external_rag") {
+            externalRagAuthSecret = "";
+        }
+    });
+
+    $effect(() => {
         if (sourceType !== "git_repository" || !selectedProviderOption) {
             return;
         }
