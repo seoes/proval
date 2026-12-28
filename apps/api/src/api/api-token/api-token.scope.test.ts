@@ -87,6 +87,8 @@ describe("findRequiredScope", () => {
             { method: "POST", path: "/access" },
             { method: "GET", path: "/settings" },
             { method: "PUT", path: "/settings" },
+            { method: "GET", path: "/knowledge/source" },
+            { method: "POST", path: "/knowledge/source" },
         ];
         const reachable = new Set(
             apiScopeValueList.filter((scope) =>
