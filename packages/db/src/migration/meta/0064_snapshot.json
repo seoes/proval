@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "185432e8-481b-4b41-9050-49020776b518",
+  "id": "f2da0e18-ba3f-4b2c-8140-59d3720c2ab0",
   "prevId": "11ae7b93-4a5b-4942-a8c5-a078d9d2e018",
   "tables": {
     "activity": {
@@ -100,13 +100,6 @@
         },
         "start_sha": {
           "name": "start_sha",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "approval_status": {
-          "name": "approval_status",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -932,6 +925,13 @@
           "autoincrement": false,
           "default": false
         },
+        "user_prompt": {
+          "name": "user_prompt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -1278,14 +1278,6 @@
         },
         "pr_triage_enabled": {
           "name": "pr_triage_enabled",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "pr_approval_enabled": {
-          "name": "pr_approval_enabled",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

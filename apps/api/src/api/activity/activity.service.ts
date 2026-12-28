@@ -39,6 +39,7 @@ import { Workspace } from "../../git-provider/workspace.js";
 import { logAgent, logError } from "../../util/log.js";
 import { ModelProviderService } from "../model/model.service.js";
 import { RepositoryService } from "../repository/repository.service.js";
+import { authService } from "../auth/auth.service.js";
 import { runWithActivity } from "./activity.runner.js";
 import { settlePullRequestApproval } from "./pull-request-approval.js";
 import { revokePreviousApproval } from "../../webhook/revoke-previous-approval.js";
@@ -974,6 +975,17 @@ export class ActivityService {
             const gitProvider = await repositoryService.createGitProvider(activity.repositoryId);
             const workspace = new Workspace(gitProvider);
             const llmSender = createModelProviderSender(modelProvider, activity.modelName, activity.reasoningEffort);
+            const instanceSetting = await authService.getOrCreateInstanceSetting();
+            const instancePrompt = instanceSetting.userPrompt?.trim();
+            const repositoryPrompt = repository.userPrompt?.trim();
+            const promptSectionList: string[] = [];
+            if (instancePrompt) {
+                promptSectionList.push(`## Instance instructions\n\n${instancePrompt}`);
+            }
+            if (repositoryPrompt) {
+                promptSectionList.push(`## Repository instructions\n\n${repositoryPrompt}`);
+            }
+            const userPrompt = promptSectionList.length > 0 ? promptSectionList.join("\n\n") : null;
 
             if (activity.type === "pr_review") {
                 const isManualReview = activity.targetCommentId != null;
@@ -1001,7 +1013,7 @@ export class ActivityService {
                             prIid: activity.targetIid,
                             isInlineReview: repository.prInlineReview,
                             language: repository.language,
-                            userPrompt: repository.userPrompt,
+                            userPrompt,
                             activityId,
                             isFollowUpReview: previous != null,
                             previousHeadSha: baseline?.headSha ?? null,
@@ -1077,7 +1089,7 @@ export class ActivityService {
                         commentId,
                         inlineReviewId: activity.targetInlineReviewId,
                         language: repository.language,
-                        userPrompt: repository.userPrompt,
+                        userPrompt,
                         activityId,
                     }),
                 );
@@ -1092,7 +1104,7 @@ export class ActivityService {
                     issueIid: activity.targetIid,
                     commentId,
                     language: repository.language,
-                    userPrompt: repository.userPrompt,
+                    userPrompt,
                     activityId,
                 }),
             );

@@ -6,6 +6,7 @@
     import FieldTitle from "$lib/components/atom/FieldTitle.svelte";
     import Description from "$lib/components/atom/Description.svelte";
     import Button from "$lib/components/atom/Button.svelte";
+    import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
     import fetchApi from "$lib/utils";
     import { openAlert, openConfirm } from "$lib/store/modal";
     import ApiTokenCard from "./ApiTokenCard.svelte";
@@ -17,11 +18,18 @@
     let isRegistrationEnabled = $state(data.setting.isRegistrationEnabled);
     let isRerunInterruptedActivity = $state(data.setting.isRerunInterruptedActivity);
     let isWaitForRunningActivityOnShutdown = $state(data.setting.isWaitForRunningActivityOnShutdown);
+    let userPrompt = $state(data.setting.userPrompt ?? "");
+    let savedUserPrompt = $state(data.setting.userPrompt ?? "");
     let isSaving = $state(false);
+    let isSavingUserPrompt = $state(false);
     let isLoggingOut = $state(false);
 
     const isLoggedIn = $derived(!!data.auth.user);
     const canEditSettings = $derived(data.auth.user?.role === "admin");
+    const canEditUserPrompt = $derived(!data.auth.isAuthEnabled || data.auth.user?.role === "admin");
+    const trimmedUserPrompt = $derived(userPrompt.trim());
+    const userPromptLength = $derived(userPrompt.length);
+    const isUserPromptDirty = $derived(trimmedUserPrompt !== savedUserPrompt);
     const isDirty = $derived(
         isAuthEnabled !== data.setting.isAuthEnabled ||
             isRegistrationEnabled !== data.setting.isRegistrationEnabled ||
@@ -55,8 +63,8 @@
         }
     }
 
-    async function putSettings(body: Record<string, boolean>) {
-        const response = await fetchApi("/settings", {
+    async function putSettings(path: string, body: Record<string, unknown>) {
+        const response = await fetchApi(path, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
@@ -91,7 +99,7 @@
         isSaving = true;
         try {
             const registrationEnabled = isAuthEnabled ? isRegistrationEnabled : false;
-            const updated = await putSettings({
+            const updated = await putSettings("/settings", {
                 isAuthEnabled,
                 isRegistrationEnabled: registrationEnabled,
                 isRerunInterruptedActivity,
@@ -105,6 +113,23 @@
             await invalidateAll();
         } finally {
             isSaving = false;
+        }
+    }
+
+    async function onSaveUserPrompt() {
+        if (!canEditUserPrompt || !isUserPromptDirty || isSavingUserPrompt) {
+            return;
+        }
+        isSavingUserPrompt = true;
+        try {
+            const updated = await putSettings("/settings/user-prompt", {
+                userPrompt: trimmedUserPrompt || null,
+            });
+            if (!updated) return;
+            userPrompt = updated.userPrompt ?? "";
+            savedUserPrompt = updated.userPrompt ?? "";
+        } finally {
+            isSavingUserPrompt = false;
         }
     }
 
@@ -159,6 +184,46 @@
                     {/if}
                 </div>
             {/if}
+        </Card>
+
+        <Card shadow title="Custom instruction">
+            <div class="space-y-3">
+                <div>
+                    <textarea
+                        aria-label="Instance custom prompt"
+                        bind:value={userPrompt}
+                        maxlength={USER_PROMPT_MAX_LENGTH}
+                        disabled={!canEditUserPrompt || isSavingUserPrompt}
+                        placeholder="Ignore the lack of test coverage."
+                        rows={4}
+                        class="w-full resize-y rounded-lg bg-input-background px-4 py-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50">
+                    </textarea>
+                    <Description>
+                        Applied to pull request reviews and to replies on pull requests and issues. Not applied to the
+                        initial comment on new issues.
+                    </Description>
+                </div>
+                <div class="mt-2 flex items-center justify-end gap-4">
+                    <div>
+                        <p class="text-xs text-muted-foreground">
+                            {#if !canEditUserPrompt}
+                                Only admins can change this.
+                            {/if}
+                        </p>
+                        <p class="text-right text-xs text-muted-foreground">
+                            {userPromptLength}/{USER_PROMPT_MAX_LENGTH}
+                        </p>
+                    </div>
+                    <Button
+                        primary
+                        disabled={!canEditUserPrompt || !isUserPromptDirty || isSavingUserPrompt}
+                        onclick={onSaveUserPrompt}>
+                        {isSavingUserPrompt ? "Saving…" : "Save"}
+                    </Button>
+                </div>
+                <!-- <div class="flex justify-end"> -->
+                <!-- </div> -->
+            </div>
         </Card>
 
         {#if isLoggedIn}
