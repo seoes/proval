@@ -1,5 +1,5 @@
-import { describe, expect, it } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { afterAll, describe, expect, it } from "bun:test";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { GitProvider } from "../../../git-provider/types.js";
@@ -42,6 +42,31 @@ if (process.env.PROVAL_TRIAGE_TEST_CHILD !== "1") {
     }
 
     // main: base -> moved. feature: base + change, then rebased onto moved.
+    async function createTemplate() {
+        const dir = await mkdtemp(join(tmpdir(), "provaltriage"));
+        await git(dir, ["init", "-q", "-b", "main"]);
+        const base = await commit(
+            dir,
+            { "a.sql": "select 1;\n-- keep\n", "b.ts": "export const b = 1;\n" },
+            "base",
+        );
+        await git(dir, ["checkout", "-q", "-b", "feature"]);
+        const head = await commit(dir, { "a.sql": "select 1;\n", "c.ts": "export const c = 1;\n" }, "change");
+        await git(dir, ["checkout", "-q", "main"]);
+        const moved = await commit(dir, { "b.ts": "export const b = 2;\n" }, "moved");
+        await git(dir, ["checkout", "-q", "feature"]);
+        await git(dir, ["rebase", "-q", "main"]);
+        const rebased = await git(dir, ["rev-parse", "HEAD"]);
+        return { dir, base, head, moved, rebased };
+    }
+
+    const templatePromise = createTemplate();
+
+    afterAll(async () => {
+        const template = await templatePromise;
+        await rm(template.dir, { recursive: true, force: true });
+    });
+
     async function withRebasedBranch(
         run: (sha: {
             dir: string;
@@ -52,25 +77,21 @@ if (process.env.PROVAL_TRIAGE_TEST_CHILD !== "1") {
             rebased: string;
         }) => Promise<void>,
     ) {
+        const template = await templatePromise;
         const dir = await mkdtemp(join(tmpdir(), "provaltriage"));
         try {
-            await git(dir, ["init", "-q", "-b", "main"]);
-            const base = await commit(
-                dir,
-                { "a.sql": "select 1;\n-- keep\n", "b.ts": "export const b = 1;\n" },
-                "base",
-            );
-            await git(dir, ["checkout", "-q", "-b", "feature"]);
-            const head = await commit(dir, { "a.sql": "select 1;\n", "c.ts": "export const c = 1;\n" }, "change");
-            await git(dir, ["checkout", "-q", "main"]);
-            const moved = await commit(dir, { "b.ts": "export const b = 2;\n" }, "moved");
-            await git(dir, ["checkout", "-q", "feature"]);
-            await git(dir, ["rebase", "-q", "main"]);
-            const rebased = await git(dir, ["rev-parse", "HEAD"]);
+            await cp(template.dir, dir, { recursive: true });
             const workspace = new Workspace({} as GitProvider);
             await workspace.adopt(dir);
-            await workspace.checkout(rebased);
-            await run({ dir, workspace, base, head, moved, rebased });
+            await workspace.checkout(template.rebased);
+            await run({
+                dir,
+                workspace,
+                base: template.base,
+                head: template.head,
+                moved: template.moved,
+                rebased: template.rebased,
+            });
         } finally {
             await rm(dir, { recursive: true, force: true });
         }
