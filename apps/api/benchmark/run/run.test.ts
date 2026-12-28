@@ -424,13 +424,16 @@ describe("batch resume with fake sender", () => {
         const resultList = (await readFile(join(batchDir, "result.jsonl"), "utf-8"))
             .trim()
             .split("\n")
-            .map((line) => JSON.parse(line) as {
-                type: string;
-                repeatIndex: number;
-                status?: string;
-                startedAt: string;
-                finishedAt: string;
-            })
+            .map(
+                (line) =>
+                    JSON.parse(line) as {
+                        type: string;
+                        repeatIndex: number;
+                        status?: string;
+                        startedAt: string;
+                        finishedAt: string;
+                    },
+            )
             .filter((line) => line.type === "result");
         expect(resultList.map((line) => line.repeatIndex).sort()).toEqual([1, 2]);
         expect(resultList.every((line) => line.status === "completed")).toBe(true);

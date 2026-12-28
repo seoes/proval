@@ -45,11 +45,7 @@ if (process.env.PROVAL_TRIAGE_TEST_CHILD !== "1") {
     async function createTemplate() {
         const dir = await mkdtemp(join(tmpdir(), "provaltriage"));
         await git(dir, ["init", "-q", "-b", "main"]);
-        const base = await commit(
-            dir,
-            { "a.sql": "select 1;\n-- keep\n", "b.ts": "export const b = 1;\n" },
-            "base",
-        );
+        const base = await commit(dir, { "a.sql": "select 1;\n-- keep\n", "b.ts": "export const b = 1;\n" }, "base");
         await git(dir, ["checkout", "-q", "-b", "feature"]);
         const head = await commit(dir, { "a.sql": "select 1;\n", "c.ts": "export const c = 1;\n" }, "change");
         await git(dir, ["checkout", "-q", "main"]);
