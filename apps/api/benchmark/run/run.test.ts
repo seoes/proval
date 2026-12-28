@@ -641,8 +641,29 @@ describe("run worker with fake sender", () => {
     test("slow sender keeps running until killed and leaves a non terminal record", async () => {
         const env = childEnv({ BENCHMARK_FAKE_SENDER: "slow" });
         const proc = spawnWorkerChild(env, 3, "slow");
-        // No benchmark deadline: the review stays alive while the model hangs.
-        await new Promise((resolvePromise) => setTimeout(resolvePromise, 8000));
+        const { Database } = await import("bun:sqlite");
+        const dbPath = join(dataDir, "output", "test-batch", "tmp", "fixture__1__r1a3__slow.db");
+        const deadline = Date.now() + 30_000;
+        let isStarted = false;
+        while (!isStarted && proc.exitCode === null && Date.now() < deadline) {
+            await Bun.sleep(50);
+            try {
+                const db = new Database(dbPath, { readonly: true });
+                try {
+                    const row = db.query("select count(*) as count from activity where status = 'started'").get() as {
+                        count: number;
+                    };
+                    isStarted = row.count > 0;
+                } finally {
+                    db.close();
+                }
+            } catch {
+                // Database or table not ready yet.
+            }
+        }
+        expect(isStarted).toBe(true);
+        // No benchmark deadline applies while the model hangs.
+        await Bun.sleep(500);
         expect(proc.exitCode).toBe(null);
         const running = await readRunJson("fixture__1__r1a3__slow");
         expect(running.status).toBe("running");
