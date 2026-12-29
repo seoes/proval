@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4f0a5257-5909-4d23-8df9-e6f6c60f866b",
+  "id": "e920f4f1-48e0-4ae7-a4ef-3137dc55a8b1",
   "prevId": "f2da0e18-ba3f-4b2c-8140-59d3720c2ab0",
   "tables": {
     "activity": {
@@ -100,6 +100,13 @@
         },
         "start_sha": {
           "name": "start_sha",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "approval_status": {
+          "name": "approval_status",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -370,83 +377,6 @@
           "tableTo": "user",
           "columnsFrom": [
             "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "artifact": {
-      "name": "artifact",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "activity_id": {
-          "name": "activity_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch())"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch())"
-        }
-      },
-      "indexes": {
-        "artifact_activityId_name_unique": {
-          "name": "artifact_activityId_name_unique",
-          "columns": [
-            "activity_id",
-            "name"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {
-        "artifact_activity_id_activity_id_fk": {
-          "name": "artifact_activity_id_activity_id_fk",
-          "tableFrom": "artifact",
-          "tableTo": "activity",
-          "columnsFrom": [
-            "activity_id"
           ],
           "columnsTo": [
             "id"
@@ -1361,8 +1291,8 @@
           "autoincrement": false,
           "default": false
         },
-        "pr_artifact_enabled": {
-          "name": "pr_artifact_enabled",
+        "pr_approval_enabled": {
+          "name": "pr_approval_enabled",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

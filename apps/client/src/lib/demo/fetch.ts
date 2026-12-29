@@ -198,6 +198,7 @@ function routeGet(pathname: string, searchParams: URLSearchParams): Response {
             inputToken: activity.inputToken,
             cachedInputToken: activity.cachedInputToken,
             outputToken: activity.outputToken,
+            approvalStatus: activity.approvalStatus,
         });
     }
 

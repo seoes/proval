@@ -82,7 +82,7 @@ export default {
                 { label: "Review on a trigger comment", competitor: true, proval: true },
                 { label: "Skip drafts, filter target branches", competitor: true, proval: true },
                 { label: "Comment on new issues", competitor: "Not documented", proval: true },
-                { label: "Auto approve clean pull requests", competitor: true, proval: false },
+                { label: "Auto approve clean pull requests", competitor: true, proval: "Optional, off by default" },
                 {
                     label: "Review depth settings",
                     competitor: "Base, Plus, Apex, Auto with tier rules",
@@ -127,7 +127,7 @@ export default {
         },
         {
             title: "Auto approve and Security Review",
-            body: "Greptile can approve low risk pull requests and runs a threat model Security Review. Proval has no approval in the product and no built in security scanner.",
+            body: "Greptile can approve low risk pull requests and runs a threat model Security Review. Proval has optional approval but no built in security scanner.",
         },
         {
             title: "Git provider breadth",

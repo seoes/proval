@@ -1,5 +1,5 @@
-import { describe, expect, it, spyOn } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { afterAll, describe, expect, it, spyOn } from "bun:test";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -37,6 +37,40 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
 } else {
     const { Workspace } = await import("./workspace.js");
 
+    async function createTemplate(branch: string | null, prRef: string) {
+        const dir = await mkdtemp(join(tmpdir(), "provalworkspace"));
+        if (!resolve(dir).startsWith(resolve(tmpdir()) + sep)) throw new Error("Unexpected fixture path");
+        await git(dir, ["init"]);
+        const targetBranch = branch ?? (await git(dir, ["symbolic-ref", "--short", "HEAD"]));
+        await git(dir, ["symbolic-ref", "HEAD", `refs/heads/${targetBranch}`]);
+        await git(dir, ["config", "user.name", "Test"]);
+        await git(dir, ["config", "user.email", "test@example.com"]);
+        await git(dir, ["config", "commit.gpgsign", "false"]);
+        await writeFile(join(dir, "sample.txt"), "start\n");
+        await git(dir, ["add", "sample.txt"]);
+        await git(dir, ["commit", "-m", "start"]);
+        const startSha = await git(dir, ["rev-parse", "HEAD"]);
+        await git(dir, ["checkout", "-b", "feature"]);
+        await writeFile(join(dir, "sample.txt"), "previous\n");
+        await git(dir, ["commit", "-am", "previous"]);
+        const previousSha = await git(dir, ["rev-parse", "HEAD"]);
+        await git(dir, ["update-ref", "refs/heads/previous", previousSha]);
+        await writeFile(join(dir, "sample.txt"), "head\n");
+        await git(dir, ["commit", "-am", "head"]);
+        const headSha = await git(dir, ["rev-parse", "HEAD"]);
+        await git(dir, ["update-ref", prRef, headSha]);
+        return { dir, targetBranch, startSha, previousSha, headSha };
+    }
+
+    const templateMap = new Map<string, ReturnType<typeof createTemplate>>();
+
+    afterAll(async () => {
+        const templateList = await Promise.all(templateMap.values());
+        for (const template of templateList) {
+            await rm(template.dir, { recursive: true, force: true });
+        }
+    });
+
     async function withFixture(
         branch: string | null,
         prRef: string,
@@ -50,6 +84,14 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
             headSha: string;
         }) => Promise<void>,
     ): Promise<void> {
+        const key = JSON.stringify([branch, prRef]);
+        let templatePromise = templateMap.get(key);
+        if (!templatePromise) {
+            templatePromise = createTemplate(branch, prRef);
+            templateMap.set(key, templatePromise);
+        }
+        const template = await templatePromise;
+
         const dir = await mkdtemp(join(tmpdir(), "provalworkspace"));
         if (!resolve(dir).startsWith(resolve(tmpdir()) + sep)) throw new Error("Unexpected fixture path");
         const provider = new MockProvider({
@@ -68,27 +110,16 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
         const workspace = new Workspace(provider);
 
         try {
-            await git(dir, ["init"]);
-            const targetBranch = branch ?? (await git(dir, ["symbolic-ref", "--short", "HEAD"]));
-            await git(dir, ["symbolic-ref", "HEAD", `refs/heads/${targetBranch}`]);
-            await git(dir, ["config", "user.name", "Test"]);
-            await git(dir, ["config", "user.email", "test@example.com"]);
-            await git(dir, ["config", "commit.gpgsign", "false"]);
-            await writeFile(join(dir, "sample.txt"), "start\n");
-            await git(dir, ["add", "sample.txt"]);
-            await git(dir, ["commit", "-m", "start"]);
-            const startSha = await git(dir, ["rev-parse", "HEAD"]);
-            await git(dir, ["checkout", "-b", "feature"]);
-            await writeFile(join(dir, "sample.txt"), "previous\n");
-            await git(dir, ["commit", "-am", "previous"]);
-            const previousSha = await git(dir, ["rev-parse", "HEAD"]);
-            await git(dir, ["update-ref", "refs/heads/previous", previousSha]);
-            await writeFile(join(dir, "sample.txt"), "head\n");
-            await git(dir, ["commit", "-am", "head"]);
-            const headSha = await git(dir, ["rev-parse", "HEAD"]);
-            await git(dir, ["update-ref", prRef, headSha]);
-
-            await run({ dir, targetBranch, workspace, provider, startSha, previousSha, headSha });
+            await cp(template.dir, dir, { recursive: true });
+            await run({
+                dir,
+                targetBranch: template.targetBranch,
+                workspace,
+                provider,
+                startSha: template.startSha,
+                previousSha: template.previousSha,
+                headSha: template.headSha,
+            });
         } finally {
             await workspace.clean();
             await rm(dir, { recursive: true, force: true });

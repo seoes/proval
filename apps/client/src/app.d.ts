@@ -9,7 +9,10 @@ declare global {
         // interface Platform {}
     }
 
-    const __PROVAL_DEMO_BUILD__: boolean;
+    interface ImportMetaEnv {
+        readonly PROVAL_DEMO_BUILD: boolean;
+    }
+
     const __PROVAL_VERSION__: string;
 }
 

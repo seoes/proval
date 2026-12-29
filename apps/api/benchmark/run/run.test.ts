@@ -408,7 +408,11 @@ describe("batch resume with fake sender", () => {
             {
                 stdout: "pipe",
                 stderr: "pipe",
-                env: childEnv({ BENCHMARK_FAKE_SENDER: "scripted", BENCHMARK_CASE_CONCURRENCY: "2" }),
+                env: childEnv({
+                    BENCHMARK_FAKE_SENDER: "scripted",
+                    BENCHMARK_CASE_CONCURRENCY: "2",
+                    BENCHMARK_FAKE_SUB_DELAY_MS: "400",
+                }),
             },
         );
         expect(await proc.exited).toBe(0);
@@ -420,10 +424,22 @@ describe("batch resume with fake sender", () => {
         const resultList = (await readFile(join(batchDir, "result.jsonl"), "utf-8"))
             .trim()
             .split("\n")
-            .map((line) => JSON.parse(line) as { type: string; repeatIndex: number; status?: string })
+            .map(
+                (line) =>
+                    JSON.parse(line) as {
+                        type: string;
+                        repeatIndex: number;
+                        status?: string;
+                        startedAt: string;
+                        finishedAt: string;
+                    },
+            )
             .filter((line) => line.type === "result");
         expect(resultList.map((line) => line.repeatIndex).sort()).toEqual([1, 2]);
         expect(resultList.every((line) => line.status === "completed")).toBe(true);
+        const lastStart = Math.max(...resultList.map((line) => Date.parse(line.startedAt)));
+        const firstFinish = Math.min(...resultList.map((line) => Date.parse(line.finishedAt)));
+        expect(lastStart).toBeLessThan(firstFinish);
     }, 120_000);
 });
 
@@ -438,7 +454,7 @@ describe("--repeat", () => {
             expect(exitCode).toBe(1);
             expect(stderr).toContain("--repeat must be a positive integer");
         }
-    });
+    }, 30_000);
 });
 
 describe("run worker with fake sender", () => {
@@ -574,15 +590,6 @@ describe("run worker with fake sender", () => {
         expect(record.status).toBe("incomplete");
         expect(record.statusReason).toBe("max-steps");
         expect(record.coverageMissList).toEqual(["src/c.ts"]);
-    }, 120_000);
-
-    test("forced step exhaustion is recorded as incomplete", async () => {
-        const env = childEnv({ BENCHMARK_FAKE_SENDER: "plan-loop-forever" });
-        const { exitCode, stdout, stderr, record } = await runWorkerChild(env, 5, "maxsteps");
-        if (exitCode !== 0) console.log(stdout, stderr);
-        expect(exitCode).toBe(0);
-        expect(record.status).toBe("incomplete");
-        expect(record.statusReason).toBe("max-steps");
         expect(record.reviewUnitCount).toBe(0);
     }, 120_000);
 
@@ -641,8 +648,29 @@ describe("run worker with fake sender", () => {
     test("slow sender keeps running until killed and leaves a non terminal record", async () => {
         const env = childEnv({ BENCHMARK_FAKE_SENDER: "slow" });
         const proc = spawnWorkerChild(env, 3, "slow");
-        // No benchmark deadline: the review stays alive while the model hangs.
-        await new Promise((resolvePromise) => setTimeout(resolvePromise, 8000));
+        const { Database } = await import("bun:sqlite");
+        const dbPath = join(dataDir, "output", "test-batch", "tmp", "fixture__1__r1a3__slow.db");
+        const deadline = Date.now() + 30_000;
+        let isStarted = false;
+        while (!isStarted && proc.exitCode === null && Date.now() < deadline) {
+            await Bun.sleep(50);
+            try {
+                const db = new Database(dbPath, { readonly: true });
+                try {
+                    const row = db.query("select count(*) as count from activity where status = 'started'").get() as {
+                        count: number;
+                    };
+                    isStarted = row.count > 0;
+                } finally {
+                    db.close();
+                }
+            } catch {
+                // Database or table not ready yet.
+            }
+        }
+        expect(isStarted).toBe(true);
+        // No benchmark deadline applies while the model hangs.
+        await Bun.sleep(500);
         expect(proc.exitCode).toBe(null);
         const running = await readRunJson("fixture__1__r1a3__slow");
         expect(running.status).toBe("running");

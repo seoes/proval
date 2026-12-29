@@ -91,6 +91,56 @@ if (process.env.PROVAL_CONCURRENCY_TEST_CHILD !== "1") {
             gate.resolve();
             await Promise.all(runList);
         });
+
+        it.each([0, -1, 0.5, NaN])("rejects constructor maximum %p", (max) => {
+            expect(() => new Limiter(max)).toThrow("Limiter max must be at least 1 or null");
+        });
+
+        it.each([0, -1, 0.5, NaN])("rejects setMax(%p) without changing the active limiter", async (max) => {
+            const limiter = new Limiter(1);
+            const gate = createDeferred();
+            const orderList: string[] = [];
+
+            const first = limiter.run(async () => {
+                orderList.push("first");
+                await gate.promise;
+            });
+            const second = limiter.run(async () => {
+                orderList.push("second");
+            });
+
+            await Bun.sleep(0);
+            expect(() => limiter.setMax(max)).toThrow("Limiter max must be at least 1 or null");
+            expect(orderList).toEqual(["first"]);
+
+            gate.resolve();
+            await Promise.all([first, second]);
+            expect(orderList).toEqual(["first", "second"]);
+        });
+
+        it("starts a waiting task when the maximum becomes unbounded", async () => {
+            const limiter = new Limiter(1);
+            const gate = createDeferred();
+            const orderList: string[] = [];
+
+            const first = limiter.run(async () => {
+                orderList.push("first");
+                await gate.promise;
+            });
+            const second = limiter.run(async () => {
+                orderList.push("second");
+            });
+
+            await Bun.sleep(0);
+            expect(orderList).toEqual(["first"]);
+
+            limiter.setMax(null);
+            await Bun.sleep(0);
+            expect(orderList).toEqual(["first", "second"]);
+
+            gate.resolve();
+            await Promise.all([first, second]);
+        });
     });
 
     describe("loadLimit", () => {
@@ -144,6 +194,20 @@ if (process.env.PROVAL_CONCURRENCY_TEST_CHILD !== "1") {
             expect(peak).toBe(2);
             gate.resolve();
             await Promise.all(runList);
+        });
+
+        it("does not register a limiter when creation rejects an invalid maximum", () => {
+            const providerId = 8;
+            expect(() => loadLimiter(providerId, 0)).toThrow("Limiter max must be at least 1 or null");
+            const limiter = loadLimiter(providerId, 1);
+            expect(loadLimiter(providerId, 1)).toBe(limiter);
+        });
+
+        it("keeps a shared limiter usable after rejecting an invalid maximum", () => {
+            const providerId = 9;
+            const limiter = loadLimiter(providerId, 1);
+            expect(() => loadLimiter(providerId, 0)).toThrow("Limiter max must be at least 1 or null");
+            expect(loadLimiter(providerId, 1)).toBe(limiter);
         });
     });
 

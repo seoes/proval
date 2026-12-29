@@ -11,7 +11,7 @@ const version =
 
 export default defineConfig({
     define: {
-        __PROVAL_DEMO_BUILD__: JSON.stringify(isDemoBuild),
+        "import.meta.env.PROVAL_DEMO_BUILD": JSON.stringify(isDemoBuild),
         __PROVAL_VERSION__: JSON.stringify(version),
     },
     plugins: [assetPlugin(), tailwindcss(), sveltekit()],

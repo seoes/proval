@@ -91,7 +91,7 @@ export default {
             title: "Beyond review",
             rowList: [
                 { label: "Committable code suggestions", competitor: true, proval: false },
-                { label: "Gated auto approval on the host", competitor: true, proval: false },
+                { label: "Gated auto approval on the host", competitor: true, proval: "Optional, off by default" },
                 { label: "Question answering on a pull request", competitor: true, proval: true },
                 {
                     label: "Model provider breadth",
@@ -119,7 +119,7 @@ export default {
         },
         {
             title: "Committable fixes and approval",
-            body: "PR-Agent findings can carry a fix the host offers as a committable suggestion, and it has gated auto approval that is off by default. Proval never pushes commits or approves pull requests.",
+            body: "PR-Agent findings can carry a fix the host offers as a committable suggestion, and it has gated auto approval that is off by default. Proval has optional approval but never pushes commits.",
         },
         {
             title: "Wider model routing",

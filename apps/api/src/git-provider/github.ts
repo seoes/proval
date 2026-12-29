@@ -631,29 +631,43 @@ export class GitHubProvider implements GitProvider {
         };
     }
 
-    public async approvePullRequest(prNumber: number): Promise<void> {
+    public async approvePullRequest(prNumber: number, headSha: string): Promise<void> {
         await this.octokit.pulls.createReview({
             owner: this.owner,
             repo: this.repo,
             pull_number: prNumber,
             event: "APPROVE",
+            commit_id: headSha,
         });
     }
 
     public async unapprovePullRequest(prNumber: number): Promise<void> {
-        const { data: pullReviewList } = await this.octokit.pulls.listReviews({
-            owner: this.owner,
-            repo: this.repo,
-            pull_number: prNumber,
-        });
+        const pullReviewList: Array<{ id: number; state: string; user?: { login?: string } | null }> = [];
+        for (let page = 1; ; page++) {
+            const response = await this.octokit.pulls.listReviews({
+                owner: this.owner,
+                repo: this.repo,
+                pull_number: prNumber,
+                page,
+                per_page: 100,
+            });
+            pullReviewList.push(...response.data);
+            if (!response.headers.link?.includes('rel="next"')) {
+                break;
+            }
+        }
 
-        const userReview = pullReviewList.find((r) => r.state === "APPROVED");
-        if (userReview) {
+        const bot = (await this.fetchCurrentUser()).username.toLowerCase();
+        const botReviewList = pullReviewList.filter(
+            (r) => r.state === "APPROVED" && typeof r.user?.login === "string" && r.user.login.toLowerCase() === bot,
+        );
+
+        for (const review of botReviewList) {
             await this.octokit.pulls.dismissReview({
                 owner: this.owner,
                 repo: this.repo,
                 pull_number: prNumber,
-                review_id: userReview.id,
+                review_id: review.id,
                 message: "Dismissed by bot",
             });
         }

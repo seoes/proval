@@ -188,6 +188,7 @@
                     prIgnoreDraft: true,
                     prTriageEnabled: false,
                     prArtifactEnabled: false,
+                    prApprovalEnabled: false,
                     prAllowedTargetBranchList: [],
                     userPrompt: null,
                     prReplyEnabled: true,

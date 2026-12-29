@@ -132,6 +132,7 @@ async function runRepositoryServiceTests() {
             prIgnoreDraft: true,
             prTriageEnabled: false,
             prArtifactEnabled: false,
+            prApprovalEnabled: false,
             autoRetry: false,
             maxRetries: 1,
             prAllowedTargetBranchList: [],
@@ -239,6 +240,7 @@ async function runRepositoryServiceTests() {
                         provider: "gitlab",
                         gitProviderRepositoryId: 100,
                         lastUsedAt: null,
+                        prApprovalEnabled: false,
                     }),
                 );
                 expect(result).not.toHaveProperty("accessToken");
@@ -329,6 +331,18 @@ async function runRepositoryServiceTests() {
                     100,
                     42,
                 );
+            });
+
+            it("preserves prApprovalEnabled on partial update", async () => {
+                updateReturningMock.mockImplementation(() =>
+                    Promise.resolve([makeRepositoryRow({ prApprovalEnabled: true })]),
+                );
+
+                const result = await repositoryService.update(1, { prApprovalEnabled: true });
+
+                expect(updateSetMock).toHaveBeenCalledTimes(1);
+                expect(updateSetMock.mock.calls[0][0]).toMatchObject({ prApprovalEnabled: true });
+                expect(result.prApprovalEnabled).toBe(true);
             });
         });
 
@@ -517,6 +531,16 @@ async function runRepositoryServiceTests() {
                     prReviewOnReviewer: "yes" as unknown as boolean,
                 }),
             ).rejects.toThrow("prReviewOnReviewer must be a boolean");
+        });
+    });
+
+    describe("prApprovalEnabled in GET responses", () => {
+        const repositoryService = new RepositoryService();
+
+        it("toResponse includes the stored value", () => {
+            const result = repositoryService.toResponse(makeRepositoryRow({ prApprovalEnabled: true }), null);
+
+            expect(result.prApprovalEnabled).toBe(true);
         });
     });
 }

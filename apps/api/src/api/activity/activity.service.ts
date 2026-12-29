@@ -22,6 +22,7 @@ import type {
     ActivityLogEntry,
     ActivityLogResponse,
     ActivityStatusResponse,
+    ApprovalStatus,
     CommonLogEntry,
     ActivityResponse,
     ActivityStats,
@@ -42,6 +43,8 @@ import { ModelProviderService } from "../model/model.service.js";
 import { RepositoryService } from "../repository/repository.service.js";
 import { authService } from "../auth/auth.service.js";
 import { runWithActivity } from "./activity.runner.js";
+import { settlePullRequestApproval } from "./pull-request-approval.js";
+import { revokePreviousApproval } from "../../webhook/revoke-previous-approval.js";
 import { activityQueue } from "./activity.queue.js";
 
 const RETRY_TYPES = ["pr_review", "pr_reply", "issue_open", "issue_reply"] as const;
@@ -548,6 +551,7 @@ export class ActivityService {
                 inputToken: activityTable.inputToken,
                 cachedInputToken: activityTable.cachedInputToken,
                 outputToken: activityTable.outputToken,
+                approvalStatus: activityTable.approvalStatus,
             })
             .from(activityTable)
             .where(eq(activityTable.id, id))
@@ -584,6 +588,26 @@ export class ActivityService {
             .orderBy(desc(activityTable.completedAt), desc(activityTable.id))
             .limit(1);
         return rows[0]?.headSha ? { headSha: rows[0].headSha, startSha: rows[0].startSha } : null;
+    }
+
+    public async findLastApprovedPullRequestReview(
+        repositoryId: number,
+        targetIid: number,
+    ): Promise<{ id: number; headSha: string | null } | null> {
+        const rows = await db
+            .select({ id: activityTable.id, headSha: activityTable.headSha })
+            .from(activityTable)
+            .where(
+                and(
+                    eq(activityTable.repositoryId, repositoryId),
+                    eq(activityTable.targetIid, targetIid),
+                    eq(activityTable.type, "pr_review"),
+                    eq(activityTable.approvalStatus, "approved"),
+                ),
+            )
+            .orderBy(desc(activityTable.id))
+            .limit(1);
+        return rows[0] ?? null;
     }
 
     public async hasCompletedPullRequestReview(repositoryId: number, targetIid: number): Promise<boolean> {
@@ -677,6 +701,11 @@ export class ActivityService {
                     eq(activityTable.headSha, pullRequestHeadSha),
                 ),
             );
+    }
+
+    public async updateApprovalStatus(id: number, approvalStatus: ApprovalStatus): Promise<void> {
+        if (id <= 0) return;
+        await db.update(activityTable).set({ approvalStatus }).where(eq(activityTable.id, id));
     }
 
     public async findLogListById(id: number, from?: number): Promise<ActivityLogResponse | null> {
@@ -993,24 +1022,62 @@ export class ActivityService {
                     await this.complete(id, { inputToken: 0, cachedInputToken: 0, outputToken: 0 });
                     return;
                 }
-                await runWithActivity(id, (activityId) =>
-                    runPullRequestReview({
-                        provider: gitProvider,
-                        workspace,
-                        llmSender,
-                        prIid: activity.targetIid,
-                        isInlineReview: repository.prInlineReview,
-                        language: repository.language,
-                        userPrompt,
-                        activityId,
-                        isFollowUpReview: previous != null,
-                        previousHeadSha: baseline?.headSha ?? null,
-                        previousStartSha: baseline?.startSha ?? null,
-                        triageEnabled: repository.prTriageEnabled,
-                        artifactEnabled: repository.prArtifactEnabled,
-                        reviewUnitCap: modelProvider.reviewUnitCap,
-                    }),
-                );
+                await runWithActivity(id, async (activityId) => {
+                    let result;
+                    try {
+                        result = await runPullRequestReview({
+                            provider: gitProvider,
+                            workspace,
+                            llmSender,
+                            prIid: activity.targetIid,
+                            isInlineReview: repository.prInlineReview,
+                            language: repository.language,
+                            userPrompt,
+                            activityId,
+                            isFollowUpReview: previous != null,
+                            previousHeadSha: baseline?.headSha ?? null,
+                            previousStartSha: baseline?.startSha ?? null,
+                            triageEnabled: repository.prTriageEnabled,
+                            artifactEnabled: repository.prArtifactEnabled,
+                            reviewUnitCap: modelProvider.reviewUnitCap,
+                            approvalEnabled: repository.prApprovalEnabled,
+                        });
+                    } catch (error) {
+                        const revoked = await revokePreviousApproval({
+                            repositoryId: repository.id,
+                            targetIid: activity.targetIid,
+                            label:
+                                repository.provider === "github"
+                                    ? "Github"
+                                    : repository.provider === "gitlab"
+                                      ? "GitLab"
+                                      : "Forgejo",
+                            activityService: this,
+                            createProvider: () => gitProvider,
+                        });
+                        if (!revoked) {
+                            await this.appendLog(id, {
+                                type: "common",
+                                timestamp: new Date().toISOString(),
+                                level: "error",
+                                label: "Result",
+                                message: "Failed to revoke previous approval after review failure",
+                            }).catch(() => {});
+                        }
+                        throw error;
+                    }
+                    if (result.approvalEvidence) {
+                        await settlePullRequestApproval({
+                            provider: gitProvider,
+                            activityService: this,
+                            activityId,
+                            repositoryId: repository.id,
+                            prIid: activity.targetIid,
+                            evidence: result.approvalEvidence,
+                        });
+                    }
+                    return result;
+                });
                 return;
             }
 

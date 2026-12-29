@@ -18,6 +18,7 @@ import {
     isPullRequestReopenAction,
     skipPullRequestReviewBeforeQueue,
 } from "../pull-request-review-guard.js";
+import { revokePreviousApproval } from "../revoke-previous-approval.js";
 
 interface ForgejoPullRequestPayload {
     action: string;
@@ -154,23 +155,38 @@ const handleForgejoPullRequestWebhook = async (
     const action = payload.action;
     const pr = payload.pull_request;
     const prInfo = `[#${pr.number}]: ${pr.title}`;
+    let revocationFailed = false;
+    if (action === "synchronized" || action === "synchronize" || isPullRequestReopenAction(action, "forgejo")) {
+        revocationFailed = !(await revokePreviousApproval({
+            repositoryId: repository.id,
+            targetIid: pr.number,
+            label: "Forgejo",
+            activityService: new ActivityService(),
+            createProvider: () => {
+                const token = access.accessToken;
+                if (!token) throw new Error("Repository has no access token");
+                const [owner, repo] = payload.repository.full_name.split("/");
+                return new ForgejoProvider(access.baseUrl, token, owner, repo);
+            },
+        }));
+    }
+    const revocationFailure = () =>
+        new Response(JSON.stringify({ error: "Failed to revoke previous approval" }), { status: 500 });
+    const skipped = (message: string) =>
+        revocationFailed ? revocationFailure() : new Response(JSON.stringify({ message }), { status: 200 });
     if (!repository.prEnabled || (repository.prReviewOnPush === "off" && !repository.prReviewOnReviewer)) {
         log(`Skipped: automatic review is off - ${prInfo}`, "Forgejo");
-        return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
+        return skipped("Skipped: automatic review is off");
     }
 
     if (action === "review_requested") {
         if (!repository.prReviewOnReviewer) {
             log(`Skipped: review on reviewer request is off - ${prInfo}`, "Forgejo");
-            return new Response(JSON.stringify({ message: "Skipped: review on reviewer request is off" }), {
-                status: 200,
-            });
+            return skipped("Skipped: review on reviewer request is off");
         }
         if (!payload.requested_reviewer?.login) {
             log(`Skipped: requested reviewer is not a user - ${prInfo}`, "Forgejo");
-            return new Response(JSON.stringify({ message: "Skipped: requested reviewer is not a user" }), {
-                status: 200,
-            });
+            return skipped("Skipped: requested reviewer is not a user");
         }
         const token = access.accessToken;
         if (!token) {
@@ -183,12 +199,11 @@ const handleForgejoPullRequestWebhook = async (
         const botUsername = (await forgejoProvider.fetchCurrentUser()).username;
         if (!isSameUsername(payload.requested_reviewer.login, botUsername)) {
             log(`Skipped: requested reviewer is not the bot - ${prInfo}`, "Forgejo");
-            return new Response(JSON.stringify({ message: "Skipped: requested reviewer is not the bot" }), {
-                status: 200,
-            });
+            return skipped("Skipped: requested reviewer is not the bot");
         }
+        if (revocationFailed && !repository.prApprovalEnabled) return revocationFailure();
         const requesterLogin = payload.sender?.login ?? pr.user?.login;
-        return await queueTriggeredPullRequestReview(
+        const response = await queueTriggeredPullRequestReview(
             forgejoProvider,
             repository,
             modelProvider,
@@ -196,6 +211,7 @@ const handleForgejoPullRequestWebhook = async (
             null,
             requesterLogin ? { login: requesterLogin } : null,
         );
+        return revocationFailed && response.status !== 202 ? revocationFailure() : response;
     }
 
     if (repository.prReviewOnPush === "off") {
@@ -211,7 +227,8 @@ const handleForgejoPullRequestWebhook = async (
             const botUsername = (await forgejoProvider.fetchCurrentUser()).username;
             const reviewerList = await forgejoProvider.fetchPullRequestReviewerList(pr.number);
             if (reviewerList.some((login) => isSameUsername(login, botUsername))) {
-                return await queueTriggeredPullRequestReview(
+                if (revocationFailed && !repository.prApprovalEnabled) return revocationFailure();
+                const response = await queueTriggeredPullRequestReview(
                     forgejoProvider,
                     repository,
                     modelProvider,
@@ -219,14 +236,13 @@ const handleForgejoPullRequestWebhook = async (
                     null,
                     pr.user?.login ? { login: pr.user.login } : null,
                 );
+                return revocationFailed && response.status !== 202 ? revocationFailure() : response;
             }
             log(`Skipped: bot is not assigned as reviewer - ${prInfo}`, "Forgejo");
-            return new Response(JSON.stringify({ message: "Skipped: bot is not assigned as reviewer" }), {
-                status: 200,
-            });
+            return skipped("Skipped: bot is not assigned as reviewer");
         }
         log(`Skipped: automatic review is off - ${prInfo}`, "Forgejo");
-        return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
+        return skipped("Skipped: automatic review is off");
     }
 
     const reviewMode = repository.prReviewOnPush;
@@ -239,21 +255,19 @@ const handleForgejoPullRequestWebhook = async (
         action === "ready_for_review";
     if (!allowedAction) {
         log(`Skipped: action '${action}' - ${prInfo}`, "Forgejo");
-        return new Response(JSON.stringify({ message: `Skipped: action '${action}'` }), {
-            status: 200,
-        });
+        return skipped(`Skipped: action '${action}'`);
     }
 
     if (repository.prIgnoreDraft && pr.draft === true && action !== "ready_for_review") {
         log(`Skipped: draft pull request - ${prInfo}`, "Forgejo");
-        return new Response(JSON.stringify({ message: "Skipped: draft pull request" }), { status: 200 });
+        return skipped("Skipped: draft pull request");
     }
 
     const targetBranch = pr.base?.ref ?? "";
     if (!isAllowedTargetBranch(repository.prAllowedTargetBranchList, targetBranch)) {
         const message = `Skipped: target branch '${targetBranch}' is not allowed`;
         log(`${message} - ${prInfo}`, "Forgejo");
-        return new Response(JSON.stringify({ message }), { status: 200 });
+        return skipped(message);
     }
 
     const token = access.accessToken;
@@ -272,7 +286,7 @@ const handleForgejoPullRequestWebhook = async (
         "Skipped: missing author",
         "Forgejo",
     );
-    if (accessSkip) return accessSkip;
+    if (accessSkip) return revocationFailed ? revocationFailure() : accessSkip;
 
     const isReopen = isPullRequestReopenAction(action, "forgejo");
     if (
@@ -283,7 +297,7 @@ const handleForgejoPullRequestWebhook = async (
         })
     ) {
         log(`Skipped: pull request is closed - ${prInfo}`, "Forgejo");
-        return new Response(JSON.stringify({ message: "Skipped: pull request is closed" }), { status: 200 });
+        return skipped("Skipped: pull request is closed");
     }
 
     const activityService = new ActivityService();
@@ -301,12 +315,16 @@ const handleForgejoPullRequestWebhook = async (
     });
     if (skipMessage) {
         log(`${skipMessage} - ${prInfo}`, "Forgejo");
-        return new Response(JSON.stringify({ message: skipMessage }), { status: 200 });
+        return skipped(skipMessage);
     }
 
     if ((await forgejoProvider.fetchPullRequestChangedFileCount(prNumber)) === 0) {
         log(`Skipped: no changed files - ${prInfo}`, "Forgejo");
-        return new Response(JSON.stringify({ message: "Skipped: no changed files" }), { status: 200 });
+        return skipped("Skipped: no changed files");
+    }
+
+    if (revocationFailed && !repository.prApprovalEnabled) {
+        return revocationFailure();
     }
 
     await activityQueue.push({

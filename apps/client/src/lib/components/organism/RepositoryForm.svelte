@@ -25,6 +25,7 @@
     import Button from "../atom/Button.svelte";
     import Modal from "../atom/Modal.svelte";
     import { openAlert, openConfirm } from "$lib/store/modal";
+    import { approvalNotice } from "$lib/utils/label";
     import Description from "../atom/Description.svelte";
     import ToggleSwitch from "../atom/ToggleSwitch.svelte";
     import FieldTitle from "../atom/FieldTitle.svelte";
@@ -49,6 +50,7 @@
         prIgnoreDraft: boolean;
         prTriageEnabled: boolean;
         prArtifactEnabled: boolean;
+        prApprovalEnabled: boolean;
         prAllowedTargetBranchList: string[];
         userPrompt: string | null;
         prReplyEnabled: boolean;
@@ -198,6 +200,8 @@
     let prIgnoreDraft = $state<boolean>(config.prIgnoreDraft);
     let prTriageEnabled = $state<boolean>(config.prTriageEnabled);
     let prArtifactEnabled = $state<boolean>(config.prArtifactEnabled);
+    let prApprovalEnabled = $state<boolean>(config.prApprovalEnabled);
+    const approvalNoticeText = $derived(approvalNotice(prApprovalEnabled, prReviewOnPush));
     let allowedTargetBranchText = $state(config.prAllowedTargetBranchList.join(", "));
     let userPrompt = $state<string>(config.userPrompt ?? "");
     let prReplyEnabled = $state<boolean>(config.prReplyEnabled);
@@ -420,6 +424,7 @@
             prIgnoreDraft,
             prTriageEnabled,
             prArtifactEnabled,
+            prApprovalEnabled,
             prAllowedTargetBranchList: allowedTargetBranchText
                 .split(",")
                 .map((branch) => branch.trim())
@@ -532,7 +537,7 @@
                     {/snippet}
                 </FormField>
             {/if}
-        {:else if provider.type === "forgejo"}
+        {:else if provider.type === "forgejo" && !editRepositoryId}
             <!-- forgejo -->
             <FormField
                 label="Webhook secret"
@@ -542,57 +547,59 @@
                 {/snippet}
             </FormField>
         {/if}
-        <FormField
-            label="Webhook URL"
-            description="You MUST configure webhook in your {provider.type === 'gitlab'
-                ? 'GitLab'
-                : 'Forgejo'} settings.">
-            {#snippet children({ id })}
-                <InputText
-                    {id}
-                    disabled
-                    class="font-mono"
-                    placeholder={`<your-ip-or-url-7902>/webhook/${provider.type}`} />
-            {/snippet}
-        </FormField>
-        <div>
-            {#if editRepositoryId}
-                <div>
-                    {#if provider.type === "gitlab"}
+        {#if provider.type !== "github"}
+            <FormField
+                label="Webhook URL"
+                description="You MUST configure webhook in your {provider.type === 'gitlab'
+                    ? 'GitLab'
+                    : 'Forgejo'} settings.">
+                {#snippet children({ id })}
+                    <InputText
+                        {id}
+                        disabled
+                        class="font-mono"
+                        placeholder={`<your-ip-or-url-7901>/webhook/${provider.type}`} />
+                {/snippet}
+            </FormField>
+            <div>
+                {#if editRepositoryId}
+                    <div>
+                        {#if provider.type === "gitlab"}
+                            <div class="flex flex-wrap justify-end">
+                                <Button
+                                    text
+                                    onclick={() => (webhookSigningTokenModalOpen = true)}
+                                    type="button"
+                                    class="w-auto text-xs">
+                                    Update Signing Token
+                                </Button>
+                            </div>
+                        {/if}
                         <div class="flex flex-wrap justify-end">
                             <Button
                                 text
-                                onclick={() => (webhookSigningTokenModalOpen = true)}
+                                onclick={() => (webhookSecretModalOpen = true)}
                                 type="button"
                                 class="w-auto text-xs">
-                                Update Signing Token
+                                Update Webhook Secret
                             </Button>
                         </div>
-                    {/if}
+                    </div>
+                {/if}
+                {#if webhookSettingUrl}
                     <div class="flex flex-wrap justify-end">
                         <Button
                             text
-                            onclick={() => (webhookSecretModalOpen = true)}
-                            type="button"
+                            href={webhookSettingUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             class="w-auto text-xs">
-                            Update Webhook Secret
+                            Open webhook settings in {provider.type === "gitlab" ? "GitLab" : "Forgejo"}
                         </Button>
                     </div>
-                </div>
-            {/if}
-            {#if webhookSettingUrl}
-                <div class="flex flex-wrap justify-end">
-                    <Button
-                        text
-                        href={webhookSettingUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="w-auto text-xs">
-                        Open webhook settings in {provider.type === "gitlab" ? "GitLab" : "Forgejo"}
-                    </Button>
-                </div>
-            {/if}
-        </div>
+                {/if}
+            </div>
+        {/if}
     </Card>
     <Card title="Review Agent" spaceY>
         <FormField label="Description" description="Optional note for your team (not shown on the Git host)">
@@ -762,6 +769,23 @@
                         <FieldTitle>Inline review</FieldTitle>
                         <ToggleSwitch bind:checked={prInlineReview} />
                     </div>
+                    <div
+                        class="flex items-center justify-between gap-2"
+                        class:opacity-40={prEnabled && reviewOff}
+                        inert={reviewOff}>
+                        <div class="min-w-0">
+                            <FieldTitle>Allow approval</FieldTitle>
+                            <Description class="mb-0">
+                                Approves if no major issues remain. Removed when a new commit is pushed
+                            </Description>
+                        </div>
+                        <div class="shrink-0">
+                            <ToggleSwitch label="Allow approval" bind:checked={prApprovalEnabled} />
+                        </div>
+                    </div>
+                    {#if approvalNoticeText}
+                        <p class="text-sm text-warning">{approvalNoticeText}</p>
+                    {/if}
                 </div>
             </div>
 

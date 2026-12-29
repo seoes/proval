@@ -15,6 +15,7 @@ import {
     isPullRequestReopenAction,
     skipPullRequestReviewBeforeQueue,
 } from "../pull-request-review-guard.js";
+import { revokePreviousApproval } from "../revoke-previous-approval.js";
 
 type PullRequestWebhookPayload = {
     action?: string;
@@ -129,27 +130,39 @@ async function handlePullRequestWebhook(
     installationId: number,
 ): Promise<Response> {
     const action = payload.action ?? "";
+    const prNumber = payload.pull_request?.number;
+    let revocationFailed = false;
+    if ((action === "synchronize" || isPullRequestReopenAction(action, "github")) && prNumber !== undefined) {
+        revocationFailed = !(await revokePreviousApproval({
+            repositoryId: repository.id,
+            targetIid: prNumber,
+            label: "Github",
+            activityService: new ActivityService(),
+            createProvider: () => createGitHubProvider(repository, githubApp, installationId),
+        }));
+    }
+    const revocationFailure = () =>
+        new Response(JSON.stringify({ error: "Failed to revoke previous approval" }), { status: 500 });
+    const skipped = (message: string) =>
+        revocationFailed ? revocationFailure() : new Response(JSON.stringify({ message }), { status: 200 });
     if (!repository.prEnabled || repository.prReviewOnPush === "off") {
-        return new Response(JSON.stringify({ message: "Skipped: automatic review is off" }), { status: 200 });
+        return skipped("Skipped: automatic review is off");
     }
     const reviewMode = repository.prReviewOnPush;
 
     const allowedAction =
         action === "opened" || action === "synchronize" || action === "ready_for_review" || action === "reopened";
     if (!allowedAction) {
-        return new Response(JSON.stringify({ message: `Skipped: action '${action}'` }), {
-            status: 200,
-        });
+        return skipped(`Skipped: action '${action}'`);
     }
 
     const isDraft = payload.pull_request?.draft === true;
     if (repository.prIgnoreDraft && isDraft && action !== "ready_for_review") {
-        return new Response(JSON.stringify({ message: "Skipped: draft pull request" }), { status: 200 });
+        return skipped("Skipped: draft pull request");
     }
 
-    const prNumber = payload.pull_request?.number;
     if (prNumber === undefined) {
-        return new Response(JSON.stringify({ message: "No pull request number" }), { status: 200 });
+        return skipped("No pull request number");
     }
 
     const prInfo = `[#${prNumber}]: ${payload.pull_request?.title ?? ""}`;
@@ -158,7 +171,7 @@ async function handlePullRequestWebhook(
     if (!isAllowedTargetBranch(repository.prAllowedTargetBranchList, targetBranch)) {
         const message = `Skipped: target branch '${targetBranch}' is not allowed`;
         log(`${message} - ${prInfo}`, "Github");
-        return new Response(JSON.stringify({ message }), { status: 200 });
+        return skipped(message);
     }
 
     const gitHubProvider = await createGitHubProvider(repository, githubApp, installationId);
@@ -169,7 +182,7 @@ async function handlePullRequestWebhook(
         repository.prMinAccessLevel,
         "Skipped: missing author",
     );
-    if (accessSkip) return accessSkip;
+    if (accessSkip) return revocationFailed ? revocationFailure() : accessSkip;
 
     const isReopen = isPullRequestReopenAction(action, "github");
     if (
@@ -179,7 +192,7 @@ async function handlePullRequestWebhook(
             pullRequestState: payload.pull_request?.state,
         })
     ) {
-        return new Response(JSON.stringify({ message: "Skipped: pull request is closed" }), { status: 200 });
+        return skipped("Skipped: pull request is closed");
     }
 
     const activityService = new ActivityService();
@@ -194,12 +207,16 @@ async function handlePullRequestWebhook(
         event: isReopen ? "reopen" : "push",
     });
     if (skipMessage) {
-        return new Response(JSON.stringify({ message: skipMessage }), { status: 200 });
+        return skipped(skipMessage);
     }
 
     const changedFileCount = await gitHubProvider.fetchPullRequestChangedFileCount(prNumber);
     if (changedFileCount === 0) {
-        return new Response(JSON.stringify({ message: "Skipped: no changed files" }), { status: 200 });
+        return skipped("Skipped: no changed files");
+    }
+
+    if (revocationFailed && !repository.prApprovalEnabled) {
+        return revocationFailure();
     }
 
     await activityQueue.push({

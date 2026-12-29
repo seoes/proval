@@ -8,13 +8,15 @@ function formatMax(max: number | null): string {
 export class Limiter {
     private active: number = 0;
     private queue: Array<() => void> = [];
-    private max: number;
+    private max: number = Infinity;
 
     constructor(max: number | null) {
-        this.max = max ?? Infinity;
+        this.setMax(max);
     }
 
     public setMax(max: number | null) {
+        // The negated comparison also rejects NaN.
+        if (max != null && !(max >= 1)) throw new Error("Limiter max must be at least 1 or null");
         this.max = max ?? Infinity;
         this.drain();
     }

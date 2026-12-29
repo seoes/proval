@@ -79,7 +79,11 @@ export default {
                     competitor: "Branch rules in YAML. Draft skipping not documented",
                     proval: true,
                 },
-                { label: "Approve or request changes", competitor: "Beta in the Flow", proval: false },
+                {
+                    label: "Approve or request changes",
+                    competitor: "Beta in the Flow",
+                    proval: "Optional approval, no change requests",
+                },
                 { label: "Review levels and sessions", competitor: "Lite and Standard in the Flow", proval: false },
                 {
                     label: "Configuration",
@@ -116,7 +120,7 @@ export default {
         },
         {
             title: "Follow-ups and approvals",
-            body: "The Flow reads earlier Duo threads on follow-up reviews and can approve or request changes in beta. Proval replies in threads but does not approve pull requests.",
+            body: "The Flow reads earlier Duo threads on follow-up reviews and can approve or request changes in beta. Proval replies in threads and can approve pull requests, but it cannot request changes.",
         },
         {
             title: "Review levels and sessions",

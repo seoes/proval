@@ -127,6 +127,7 @@
             prIgnoreDraft: data.repository.prIgnoreDraft,
             prTriageEnabled: data.repository.prTriageEnabled,
             prArtifactEnabled: data.repository.prArtifactEnabled,
+            prApprovalEnabled: data.repository.prApprovalEnabled,
             prAllowedTargetBranchList: data.repository.prAllowedTargetBranchList,
             userPrompt: data.repository.userPrompt,
             prReplyEnabled: data.repository.prReplyEnabled,

@@ -25,6 +25,7 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
     const xaiBaseUrl = oauthProviderMap.xai_oauth.baseUrl;
     const openAiOAuthBaseUrl = oauthProviderMap.openai_oauth.baseUrl;
     const { ModelProviderService, createModelProviderSender } = await import("./model.service.js");
+    const { APIClient } = await import("openai/core");
     const controller = await import("./model.controller.js");
     const { RepositoryService } = await import("../repository/repository.service.js");
     const migrationPath = resolve(import.meta.dir, "../../../../../packages/db/src/migration");
@@ -85,9 +86,23 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
     api.get("/oauth/:attemptId", controller.getOAuth);
     api.delete("/oauth/:attemptId", controller.cancelOAuth);
     let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, "fetch">> | undefined;
+    let retryDelaySpy: ReturnType<typeof spyOn> | undefined;
+
+    // The SDK keeps this method private, so an SDK upgrade can require a change here.
+    function skipRetryDelay() {
+        const spy = spyOn(
+            APIClient.prototype as unknown as { calculateDefaultRetryTimeoutMillis: () => number },
+            "calculateDefaultRetryTimeoutMillis",
+        ).mockReturnValue(0);
+        retryDelaySpy = spy;
+        return spy;
+    }
+
     afterEach(() => {
         fetchSpy?.mockRestore();
         fetchSpy = undefined;
+        retryDelaySpy?.mockRestore();
+        retryDelaySpy = undefined;
     });
 
     async function completed(service: InstanceType<typeof OAuthService>, id: string, owner = "browser") {
@@ -440,11 +455,15 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
 
         it("reauthorizes the same provider and preserves repository association", async () => {
             const row = saved();
-            const repository = db
-                .insert(repositoryTable)
-                .values({ provider: "github", path: "team/oauth", modelProviderId: row.id })
-                .returning()
-                .get();
+            const repositoryService = new RepositoryService();
+            const repository = await repositoryService.create({
+                provider: "github",
+                path: "team/oauth",
+                modelProviderId: row.id,
+                reasoningEffort: "none",
+            });
+            expect(repository.reasoningEffort).toBe("none");
+            expect(repository.modelProviderId).toBe(row.id);
             const service = new OAuthService(
                 async (url) => Response.json(String(url).endsWith("device/code") ? device : token),
                 fastWait,
@@ -455,22 +474,7 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
                 db.select().from(repositoryTable).where(eq(repositoryTable.id, repository.id)).get()?.modelProviderId,
             ).toBe(row.id);
             await expect(new ModelProviderService().remove(row.id)).rejects.toThrow("repositories");
-            const updated = await new RepositoryService().update(repository.id, { reasoningEffort: "none" });
-            expect(updated.reasoningEffort).toBe("none");
-        });
-
-        it("saves repository reasoning without a provider specific restriction", async () => {
-            const row = saved();
-            const service = new RepositoryService();
-            const repository = await service.create({
-                provider: "github",
-                path: "team/reasoning-default",
-                modelProviderId: row.id,
-                reasoningEffort: "none",
-            });
-            expect(repository.reasoningEffort).toBe("none");
-            expect(repository.modelProviderId).toBe(row.id);
-            const updated = await service.update(repository.id, { reasoningEffort: "minimal" });
+            const updated = await new RepositoryService().update(repository.id, { reasoningEffort: "minimal" });
             expect(updated.reasoningEffort).toBe("minimal");
         });
 
@@ -502,6 +506,7 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
         });
 
         it("returns no models when xAI cannot be reached and still surfaces reconnect errors", async () => {
+            const retryDelay = skipRetryDelay();
             expect(
                 await getOAuthModelList({
                     method: "xai_oauth",
@@ -521,6 +526,7 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
                     },
                 }),
             ).rejects.toThrow(OAuthError);
+            expect(retryDelay).toHaveBeenCalled();
         });
 
         it("respects cancellation while a shared refresh is pending", async () => {
@@ -549,6 +555,7 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
         });
 
         it("does not refresh on permission or quota errors and surfaces reconnect instructions", async () => {
+            const retryDelay = skipRetryDelay();
             const row = saved();
             let count = 0;
             const fetch = async () => {
@@ -570,6 +577,7 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
             await expect(
                 createModelProviderSender(row, "grok-test").send([{ role: "user", content: "Hi" }], []),
             ).rejects.toThrow("Reconnect");
+            expect(retryDelay).toHaveBeenCalled();
         });
 
         it("allows pending reauthorization to complete after the old credential refreshes", async () => {

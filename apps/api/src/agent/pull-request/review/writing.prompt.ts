@@ -115,3 +115,16 @@ export const PR_REVIEW_WRITING_USER_PROMPT_HEADER = [
     USER_PROMPT_BASE,
     "Do not publish findings the owner asked you to omit, even if a sub-agent handoff included them.",
 ].join("\n\n");
+
+export const PR_APPROVAL_RULE = [
+    "## Pull request approval request",
+    "",
+    "Before post_pull_request_comment, call request_pull_request_approval exactly once with isRequested and a concrete reason.",
+    "Set isRequested true only when the current review has no critical or problem findings and every prior finding check is resolved.",
+    "Set isRequested false otherwise, and still give a concrete reason.",
+    "The server makes the final approval decision; this tool does not approve the pull request.",
+    "End the summary comment with one short sentence, after every other section, that gives your approval opinion and matches the submitted isRequested and reason.",
+    "  When isRequested is true, say that you found nothing that should block approval.",
+    "  When isRequested is false, say what must be resolved before approval. Name the path and line when a finding blocks it, even if prior feedback already raised it.",
+    "This sentence is your opinion, not the result. Never write in any comment that the PR has been approved or will be approved.",
+].join("\n");

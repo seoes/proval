@@ -221,7 +221,7 @@ export interface GitProvider {
     fetchPullRequestVersion(prIid: number): Promise<GitPullRequestVersion>;
     createCommentToSingleLine(prIid: number, body: string, position: GitDiffSingleLine): Promise<GitComment>;
     createCommentToMultiLine(prIid: number, body: string, position: GitDiffMultiLine): Promise<GitComment>;
-    approvePullRequest(prIid: number): Promise<void>;
+    approvePullRequest(prIid: number, headSha: string): Promise<void>;
     unapprovePullRequest(prIid: number): Promise<void>;
     assignPullRequestReviewer(prIid: number): Promise<void>;
     fetchRepositoryList(): Promise<GitRepositoryListItem[]>;

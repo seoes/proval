@@ -26,7 +26,7 @@ function call(name: string, args: Record<string, unknown>): ToolCall {
     return { id: crypto.randomUUID(), name, arguments: JSON.stringify(args) };
 }
 
-function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop-forever" | "no-handoff"): LlmSender {
+function createScriptedSender(variant: "scripted" | "compress-once" | "no-handoff"): LlmSender {
     let planRequestCount = 0;
     let compressThrown = false;
     const subDelayMs = Number.parseInt(process.env.BENCHMARK_FAKE_SUB_DELAY_MS ?? "0", 10) || 0;
@@ -34,9 +34,6 @@ function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop
         async send(_messageList: Message[], toolList: AgentTool[]): Promise<LlmResponse> {
             const nameList = toolList.map((tool) => tool.name);
             if (nameList.includes("append_review_unit")) {
-                if (variant === "plan-loop-forever") {
-                    return response(null, [call("list_directory", { path: "." })]);
-                }
                 if (variant === "compress-once" && !compressThrown && planRequestCount === 1) {
                     compressThrown = true;
                     throw new Error("context length exceeded (fake)");
@@ -94,7 +91,7 @@ function createScriptedSender(variant: "scripted" | "compress-once" | "plan-loop
 }
 
 export function createFakeSender(kind: string): LlmSender {
-    if (kind === "scripted" || kind === "compress-once" || kind === "plan-loop-forever" || kind === "no-handoff") {
+    if (kind === "scripted" || kind === "compress-once" || kind === "no-handoff") {
         return createScriptedSender(kind);
     }
     if (kind === "slow") {
