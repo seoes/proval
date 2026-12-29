@@ -123,5 +123,8 @@ export const PR_APPROVAL_RULE = [
     "Set isRequested true only when the current review has no critical or problem findings and every prior finding check is resolved.",
     "Set isRequested false otherwise, and still give a concrete reason.",
     "The server makes the final approval decision; this tool does not approve the pull request.",
-    "Never write in any comment that the PR has been approved or will be approved.",
+    "End the summary comment with one short sentence, after every other section, that gives your approval opinion and matches the submitted isRequested and reason.",
+    "  When isRequested is true, say that you found nothing that should block approval.",
+    "  When isRequested is false, say what must be resolved before approval. Name the path and line when a finding blocks it, even if prior feedback already raised it.",
+    "This sentence is your opinion, not the result. Never write in any comment that the PR has been approved or will be approved.",
 ].join("\n");
