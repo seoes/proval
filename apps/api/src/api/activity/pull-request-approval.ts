@@ -23,7 +23,7 @@ export async function settlePullRequestApproval(input: {
     evidence: ApprovalEvidence;
 }): Promise<void> {
     const { provider, activityService, activityId, repositoryId, prIid, evidence } = input;
-    const label = `[PR #${prIid}] Approval`;
+    const label = `[PR #${prIid}] Result`;
     const shortSha = evidence.reviewedHeadSha.slice(0, 12);
     const requestReason = evidence.approvalRequest?.reason ?? "";
 

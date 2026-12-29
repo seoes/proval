@@ -55,7 +55,18 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         onEvent,
     } = params;
     const emit = (event: ReviewMeasureEvent) => onEvent?.(event);
-    const emitLoop = (agent: string) => (event: AgentLoopEvent) => emit({ type: "agent", agent, event });
+    const startedAt = performance.now();
+    let stepCount = 0;
+    const toolCallCount: Record<string, number> = {};
+    const emitLoop = (agent: string) => (event: AgentLoopEvent) => {
+        if (event.type === "loop-end") {
+            stepCount += event.stepCount;
+            for (const [name, count] of Object.entries(event.toolCallCount)) {
+                toolCallCount[name] = (toolCallCount[name] ?? 0) + count;
+            }
+        }
+        emit({ type: "agent", agent, event });
+    };
     const label = `[PR #${prIid}] Setup`;
     const activityService = new ActivityService();
     emit({ type: "phase-start", phase: "setup" });
@@ -346,6 +357,43 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                 "Push Scope": usePushScope,
             },
         });
+
+        const resultLabel = `[PR #${prIid}] Result`;
+        const reviewedFileCount = new Set(sortedHandoffList.flatMap((handoff) => handoff.files)).size;
+        logAgent(
+            activityId,
+            `reviewed ${reviewedFileCount} files in ${total} units, skipped ${planResult.skippedFileList.length} files`,
+            resultLabel,
+        );
+        const findingCount = { critical: 0, problem: 0, suggestion: 0 };
+        for (const finding of sortedHandoffList.flatMap((handoff) => handoff.findingList)) {
+            findingCount[finding.severity]++;
+        }
+        logAgent(
+            activityId,
+            `found ${findingCount.critical} critical, ${findingCount.problem} problem, ${findingCount.suggestion} suggestion`,
+            resultLabel,
+        );
+        const priorFindingCheckList = planResult.priorFindingCheckList ?? [];
+        if (priorFindingCheckList.length > 0) {
+            const resolvedCount = priorFindingCheckList.filter((check) => check.status === "resolved").length;
+            logAgent(
+                activityId,
+                `prior findings: ${resolvedCount} resolved, ${priorFindingCheckList.length - resolvedCount} unresolved`,
+                resultLabel,
+            );
+        }
+        const toolCallList = Object.entries(toolCallCount).sort((a, b) => b[1] - a[1]);
+        logAgent(
+            activityId,
+            `tools: ${toolCallList.reduce((sum, [, count]) => sum + count, 0)} calls (${toolCallList.map(([name, count]) => `${name}×${count}`).join(", ")})`,
+            resultLabel,
+        );
+        logAgent(
+            activityId,
+            `completed in ${((performance.now() - startedAt) / 1000).toFixed(1)}s · ${stepCount} steps · in=${usage.inputToken} cached=${usage.cachedInputToken} out=${usage.outputToken}`,
+            resultLabel,
+        );
 
         emit({ type: "phase-end", phase: "finalize" });
         return {

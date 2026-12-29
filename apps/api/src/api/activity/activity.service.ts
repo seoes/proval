@@ -1040,7 +1040,7 @@ export class ActivityService {
                                 type: "common",
                                 timestamp: new Date().toISOString(),
                                 level: "error",
-                                label: "Approval",
+                                label: "Result",
                                 message: "Failed to revoke previous approval after review failure",
                             }).catch(() => {});
                         }

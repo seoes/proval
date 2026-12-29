@@ -283,6 +283,35 @@ describe("approval flow through runPullRequestReview", () => {
         expect(provider.posted.filter((a) => a.type === "approve" || a.type === "unapprove")).toHaveLength(0);
     });
 
+    it("logs result statistics summed over every agent", async () => {
+        const appendLogSpy = spyOn(ActivityService.prototype, "appendLog").mockResolvedValue(undefined);
+        try {
+            await runPullRequestReview({
+                provider: createProvider(),
+                workspace: fakeWorkspace,
+                llmSender: createSender().sender,
+                prIid: 7,
+                isInlineReview: false,
+                language: "en",
+                activityId: 1,
+                approvalEnabled: true,
+            });
+            const messageList = appendLogSpy.mock.calls
+                .map(([, entry]) => entry)
+                .filter((entry) => entry.label === "[PR #7] Result")
+                .map((entry) => entry.message);
+            expect(messageList).toEqual([
+                "reviewed 1 files in 1 units, skipped 0 files",
+                "found 0 critical, 0 problem, 0 suggestion",
+                "prior findings: 1 resolved, 0 unresolved",
+                "tools: 6 calls (append_review_unit×1, submit_prior_finding_check×1, submit_summary×1, submit_review_handoff×1, request_pull_request_approval×1, post_pull_request_comment×1)",
+                expect.stringMatching(/^completed in \d+\.\ds · 3 steps · in=3 cached=0 out=3$/),
+            ]);
+        } finally {
+            appendLogSpy.mockRestore();
+        }
+    });
+
     it("distinguishes a prior finding load failure from zero findings and keeps the review running", async () => {
         const provider = createProvider();
         provider.fetchPullRequestCommentList = async () => {
