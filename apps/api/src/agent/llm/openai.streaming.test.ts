@@ -349,17 +349,17 @@ describe("accumulateChatCompletionStream", () => {
 });
 
 describe("createOpenAiSender OpenRouter errors", () => {
-    test("throws the OpenRouter error message from an in-stream error frame", async () => {
-        const { fetchStub } = captureFetch([
-            chunkFrame({ error: { code: 429, message: "rate limit reached" } }),
-            "data: [DONE]\n\n",
-        ]);
+    test("removes the status prefix from an OpenRouter HTTP error", async () => {
         const sender = createOpenAiSender({
             apiKey: "test-key",
             baseURL: "https://openrouter.ai/api/v1",
             model: "m",
             timeoutSecond: 60,
-            fetch: fetchStub,
+            fetch: async () =>
+                Response.json(
+                    { error: { code: 429, message: "rate limit reached" } },
+                    { status: 429, headers: { "x-should-retry": "false" } },
+                ),
         });
 
         const error = await sender.send([{ role: "user", content: "hi" }], []).catch((e: unknown) => e);

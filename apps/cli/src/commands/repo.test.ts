@@ -14,18 +14,21 @@ function makeRepository(override: Partial<RepositoryResponse> = {}): RepositoryR
 }
 
 describe("runRepoCommand", () => {
-    test("sets prReviewOnReviewer to true and prints the updated value", async () => {
+    test.each([
+        [true, "yes"],
+        [false, "no"],
+    ] as const)("sets prReviewOnReviewer to %s and prints the updated value", async (value, label) => {
         const putCallList: Array<{ path: string; body: unknown }> = [];
         const outputList: string[] = [];
 
         const client = {
             get: async (path: string) => {
                 expect(path).toBe("/repository");
-                return [makeRepository({ prReviewOnReviewer: false })];
+                return [makeRepository({ prReviewOnReviewer: !value })];
             },
             put: async (path: string, body: unknown) => {
                 putCallList.push({ path, body });
-                return makeRepository({ prReviewOnReviewer: true });
+                return makeRepository({ prReviewOnReviewer: value });
             },
         } as unknown as ApiClient;
 
@@ -33,43 +36,14 @@ describe("runRepoCommand", () => {
             client,
             mode: "table",
             flagMap: {},
-            argumentList: ["set", "group/repo", "prReviewOnReviewer", "true"],
+            argumentList: ["set", "group/repo", "prReviewOnReviewer", String(value)],
             write: (line) => outputList.push(line),
         };
 
         await runRepoCommand(context);
 
-        expect(putCallList).toEqual([{ path: "/repository/7", body: { prReviewOnReviewer: true } }]);
-        expect(outputList.join("\n")).toContain("prReviewOnReviewer: yes");
-    });
-
-    test("sets prReviewOnReviewer to false and prints the updated value", async () => {
-        const putCallList: Array<{ path: string; body: unknown }> = [];
-        const outputList: string[] = [];
-
-        const client = {
-            get: async (path: string) => {
-                expect(path).toBe("/repository");
-                return [makeRepository({ prReviewOnReviewer: true })];
-            },
-            put: async (path: string, body: unknown) => {
-                putCallList.push({ path, body });
-                return makeRepository({ prReviewOnReviewer: false });
-            },
-        } as unknown as ApiClient;
-
-        const context: CommandContext = {
-            client,
-            mode: "table",
-            flagMap: {},
-            argumentList: ["set", "group/repo", "prReviewOnReviewer", "false"],
-            write: (line) => outputList.push(line),
-        };
-
-        await runRepoCommand(context);
-
-        expect(putCallList).toEqual([{ path: "/repository/7", body: { prReviewOnReviewer: false } }]);
-        expect(outputList.join("\n")).toContain("prReviewOnReviewer: no");
+        expect(putCallList).toEqual([{ path: "/repository/7", body: { prReviewOnReviewer: value } }]);
+        expect(outputList.join("\n")).toContain(`prReviewOnReviewer: ${label}`);
     });
 
     test("sets prApprovalEnabled to true and prints the updated value", async () => {

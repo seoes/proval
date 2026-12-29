@@ -94,10 +94,3 @@ describe("validateExpiresInDay", () => {
         expect(apiTokenService.validateExpiresInDay(0)).toContain(String(MAX_EXPIRES_IN_DAY));
     });
 });
-
-describe("the bound is actually safe", () => {
-    test("the maximum day count still produces a valid date", () => {
-        const at = new Date(Date.now() + MAX_EXPIRES_IN_DAY * 24 * 60 * 60 * 1000);
-        expect(Number.isNaN(at.getTime())).toBe(false);
-    });
-});

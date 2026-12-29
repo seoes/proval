@@ -40,11 +40,6 @@ describe("validateManifest", () => {
 
     test("rejects duplicate entries", () => {
         expect(() => validateManifest(manifest([entry(), entry()]))).toThrow("duplicate caseId");
-        expect(() =>
-            validateManifest(
-                manifest([entry({ caseId: "proj__2", prNumber: 2 }), entry({ caseId: "proj__2", prNumber: 2 })]),
-            ),
-        ).toThrow("duplicate caseId");
     });
 
     test("rejects missing commit identifiers", () => {

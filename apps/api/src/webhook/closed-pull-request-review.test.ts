@@ -184,14 +184,6 @@ if (process.env.PROVAL_CLOSED_PR_REVIEW_TEST_CHILD !== "1") {
         expect(cancelSpy.mock.calls.length).toBe(0);
     });
 
-    it("does not reach the controller on close", async () => {
-        const response = await postGitLabMergeRequest({
-            object_attributes: { action: "merge", iid: 3 },
-        });
-        expect(response.status).toBe(200);
-        expect(controllerReached).toBe(false);
-    });
-
     it("continue_if_started keeps queued reviews when one has started", async () => {
         await db
             .update(repositoryTable)
@@ -233,6 +225,7 @@ if (process.env.PROVAL_CLOSED_PR_REVIEW_TEST_CHILD !== "1") {
         });
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ message: "Canceled in-flight review" });
+        expect(controllerReached).toBe(false);
         expect(cancelOrderSpy.mock.calls.map((call) => call[0])).toEqual([queued.id, started.id]);
         expect(cancelOrderSpy.mock.calls[0]?.[1]).toBe("Canceled because the pull request was merged");
         cancelOrderSpy.mockRestore();
@@ -250,14 +243,16 @@ if (process.env.PROVAL_CLOSED_PR_REVIEW_TEST_CHILD !== "1") {
         expect(replyRow.status).toBe("started");
     });
 
-    it("ignores cancel errors for finished activities", async () => {
+    it("leaves a completed review unchanged on close", async () => {
         cancelSpy.mockRestore();
-        await insertActivity("pr_review", "completed", 13);
+        const completed = await insertActivity("pr_review", "completed", 13);
         const response = await postGitLabMergeRequest({
             object_attributes: { action: "close", iid: 13 },
         });
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ message: "Skipped: no review to cancel" });
+        const [completedRow] = await db.select().from(activityTable).where(eq(activityTable.id, completed.id));
+        expect(completedRow.status).toBe("completed");
     });
 
     it("cancel without reason leaves errorMessage empty", async () => {

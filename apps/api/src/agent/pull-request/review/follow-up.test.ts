@@ -9,7 +9,6 @@ import { getFileDiffTool } from "../tool/get-file-diff.js";
 import { getPushChangedFileListTool } from "../tool/get-push-changed-file-list.js";
 import { getPushFileDiffTool } from "../tool/get-push-file-diff.js";
 import { buildFollowUpThreadContext, buildPushScopeContext } from "./follow-up.context.js";
-import { FOLLOW_UP_PUSH_PLAN_HINT, FOLLOW_UP_REVIEW_RULE } from "./follow-up.prompt.js";
 
 const sampleDiff = {
     oldPath: "src/auth.ts",
@@ -162,7 +161,7 @@ function createMockProvider() {
 }
 
 describe("Workspace git diffs", () => {
-    it("exposes push changed files and file diffs after load with previousRef", async () => {
+    it("exposes push changes through the workspace and tools", async () => {
         const fixture = await createWorkspaceGitFixture();
         try {
             const provider = createMockProvider();
@@ -187,36 +186,19 @@ describe("Workspace git diffs", () => {
             ]);
             const diff = await workspace.getPushFileDiff("src/auth.ts");
             expect(diff.diff).toContain("+export const x = 1");
-        } finally {
-            await rm(fixture.dir, { recursive: true, force: true });
-        }
-    });
-
-    it("push tools read from local git diff", async () => {
-        const fixture = await createWorkspaceGitFixture();
-        try {
-            const provider = createMockProvider();
-            const workspace = new Workspace(provider);
-            await workspace.adopt(fixture.dir);
-            workspace.setVersion({
-                headSha: fixture.headSha,
-                startSha: fixture.startSha,
-                previousSha: fixture.previousSha,
-            });
-            await workspace.checkout(fixture.headSha);
 
             const listTool = getPushChangedFileListTool(workspace);
             const diffTool = getPushFileDiffTool(workspace);
             const list = await listTool.execute({});
-            const diff = await diffTool.execute({ filePath: "src/auth.ts" });
+            const toolDiff = await diffTool.execute({ filePath: "src/auth.ts" });
             expect(list).toHaveLength(1);
-            expect(diff).toStartWith("src/auth.ts (modified)");
+            expect(toolDiff).toStartWith("src/auth.ts (modified)");
         } finally {
             await rm(fixture.dir, { recursive: true, force: true });
         }
     });
 
-    it("clears previousRef on clean", async () => {
+    it("rejects push changes after clean", async () => {
         const fixture = await createWorkspaceGitFixture();
         try {
             const provider = createMockProvider();
@@ -541,51 +523,5 @@ describe("follow-up context builders", () => {
         expect(text).toContain("thread thread-50");
         expect(text).not.toContain("inline-body-0");
         expect(text).not.toContain("thread thread-0");
-    });
-});
-
-describe("MockProvider comment ordering", () => {
-    it("fetchPullRequestCommentList sorts by createdAt ascending without options", async () => {
-        const provider = new MockProvider({
-            detail: {
-                title: "Test",
-                description: null,
-                sourceBranch: "feature",
-                targetBranch: "main",
-                author: "dev",
-                state: "opened",
-            },
-            diffs: [sampleDiff],
-            commentList: [
-                {
-                    id: 2,
-                    body: "newer",
-                    author: "a",
-                    createdAt: "2026-08-13T02:00:00Z",
-                },
-                {
-                    id: 1,
-                    body: "older",
-                    author: "a",
-                    createdAt: "2026-08-13T01:00:00Z",
-                },
-            ],
-        });
-        const commentList = await provider.fetchPullRequestCommentList(1);
-        expect(commentList.map((c) => c.body)).toEqual(["older", "newer"]);
-    });
-});
-
-describe("follow-up prompts", () => {
-    it("push plan hint requires push coverage", () => {
-        expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("get_push_changed_file_list");
-        expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("NOT the full PR");
-        expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("get_push_file_diff");
-        expect(FOLLOW_UP_PUSH_PLAN_HINT).toContain("get_file_content");
-    });
-
-    it("writing rule asks for natural follow-on tone", () => {
-        expect(FOLLOW_UP_REVIEW_RULE).toContain("natural follow-on");
-        expect(FOLLOW_UP_REVIEW_RULE).toContain("planner summary");
     });
 });

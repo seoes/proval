@@ -192,7 +192,7 @@ time.
 
 Ordinary `bun test` verifies the runner without a model. A deterministic fake
 sender (`BENCHMARK_FAKE_SENDER=scripted|slow|fail|compress-once|
-plan-loop-forever|no-handoff`) drives the production flow against a small
+no-handoff`) drives the production flow against a small
 local git fixture and checks phase ordering, parallel wall time, compression
 accounting, failure records, cancellation, and preparation failure. Report
 and compare logic is verified with a deterministic result fixture.
