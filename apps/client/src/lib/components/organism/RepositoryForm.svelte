@@ -761,13 +761,13 @@
                         class:opacity-40={prEnabled && reviewOff}
                         inert={reviewOff}>
                         <div class="min-w-0">
-                            <FieldTitle>Approve pull requests</FieldTitle>
+                            <FieldTitle>Allow approval</FieldTitle>
                             <Description class="mb-0">
-                                Approve when no blocking findings remain. A new push removes the approval
+                                Approves if no major issues remain. Removed when a new commit is pushed
                             </Description>
                         </div>
                         <div class="shrink-0">
-                            <ToggleSwitch label="Approve pull requests" bind:checked={prApprovalEnabled} />
+                            <ToggleSwitch label="Allow approval" bind:checked={prApprovalEnabled} />
                         </div>
                     </div>
                     {#if approvalNoticeText}
