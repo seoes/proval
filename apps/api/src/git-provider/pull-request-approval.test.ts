@@ -233,7 +233,7 @@ describe("ForgejoProvider approval", () => {
         expect(calls[0].body).toEqual({ body: "", event: "APPROVED", commit_id: "abc123" });
     });
 
-    it("dismisses only active bot approvals across pages", async () => {
+    it("deletes only active bot approvals across pages", async () => {
         const pages: Record<string, unknown[]> = {
             "1": [
                 { id: 1, state: "APPROVED", user: { login: "ProvalBot" }, dismissed: true },
@@ -252,7 +252,7 @@ describe("ForgejoProvider approval", () => {
             if (call.method === "GET") {
                 return jsonResponse(pages[url.searchParams.get("page") ?? "1"] ?? []);
             }
-            return jsonResponse({}, 200);
+            return new Response(null, { status: 204 });
         });
         restore = () => spy.mockRestore();
         const provider = new ForgejoProvider("https://forgejo.test", "token", "team", "repo");
@@ -265,12 +265,11 @@ describe("ForgejoProvider approval", () => {
             "https://forgejo.test/api/v1/repos/team/repo/pulls/7/reviews?page=2&limit=50",
             "https://forgejo.test/api/v1/repos/team/repo/pulls/7/reviews?page=3&limit=50",
         ]);
-        const dismissals = calls.filter((call) => call.method === "POST" && call.url.includes("/dismissals"));
-        expect(dismissals.map((call) => call.url)).toEqual([
-            "https://forgejo.test/api/v1/repos/team/repo/pulls/7/reviews/4/dismissals",
-            "https://forgejo.test/api/v1/repos/team/repo/pulls/7/reviews/5/dismissals",
+        const deletions = calls.filter((call) => call.method === "DELETE");
+        expect(deletions.map((call) => call.url)).toEqual([
+            "https://forgejo.test/api/v1/repos/team/repo/pulls/7/reviews/4",
+            "https://forgejo.test/api/v1/repos/team/repo/pulls/7/reviews/5",
         ]);
-        expect(dismissals[0].body).toEqual({ message: "Dismissed by bot" });
     });
 
     it("accepts reviewer/type review shape", async () => {
@@ -280,16 +279,16 @@ describe("ForgejoProvider approval", () => {
                 return jsonResponse([{ id: 12, type: "approved", reviewer: { login: "PROVALBOT" } }]);
             }
             if (call.method === "GET") return jsonResponse([]);
-            return jsonResponse({}, 200);
+            return new Response(null, { status: 204 });
         });
         restore = () => spy.mockRestore();
         const provider = new ForgejoProvider("https://forgejo.test", "token", "team", "repo");
 
         await provider.unapprovePullRequest(7);
 
-        const dismissals = calls.filter((call) => call.method === "POST" && call.url.includes("/dismissals"));
-        expect(dismissals.map((call) => call.url)).toEqual([
-            "https://forgejo.test/api/v1/repos/team/repo/pulls/7/reviews/12/dismissals",
+        const deletions = calls.filter((call) => call.method === "DELETE");
+        expect(deletions.map((call) => call.url)).toEqual([
+            "https://forgejo.test/api/v1/repos/team/repo/pulls/7/reviews/12",
         ]);
     });
 
@@ -306,10 +305,10 @@ describe("ForgejoProvider approval", () => {
 
         await provider.unapprovePullRequest(7);
 
-        expect(calls.some((call) => call.method === "POST")).toBe(false);
+        expect(calls.some((call) => call.method === "DELETE")).toBe(false);
     });
 
-    it("propagates 403 from dismissals", async () => {
+    it("propagates 403 from review deletion", async () => {
         const { spy } = mockFetch((call, url) => {
             if (url.pathname.endsWith("/user")) return jsonResponse({ login: "provalbot" });
             if (call.method === "GET" && url.searchParams.get("page") === "1") {

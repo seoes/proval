@@ -866,12 +866,8 @@ export class ForgejoProvider implements GitProvider {
         });
 
         for (const review of botReviewList) {
-            await this.requestJson(`${reviewPath}/${review.id}/dismissals`, {
-                method: "POST",
-                body: JSON.stringify({
-                    message: "Dismissed by bot",
-                }),
-            });
+            // Dismissing needs repo admin, while a reviewer can always delete their own review.
+            await this.requestJson(`${reviewPath}/${review.id}`, { method: "DELETE" });
         }
     }
 

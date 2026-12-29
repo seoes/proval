@@ -764,10 +764,6 @@
                             <FieldTitle>Approve pull requests</FieldTitle>
                             <Description class="mb-0">
                                 Approve when no blocking findings remain. A new push removes the approval
-                                {#if provider.type === "forgejo"}
-                                    <br />
-                                    The bot needs admin access to remove an approval
-                                {/if}
                             </Description>
                         </div>
                         <div class="shrink-0">
