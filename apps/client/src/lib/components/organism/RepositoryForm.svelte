@@ -25,6 +25,7 @@
     import Button from "../atom/Button.svelte";
     import Modal from "../atom/Modal.svelte";
     import { openAlert, openConfirm } from "$lib/store/modal";
+    import { approvalNotice } from "$lib/utils/label";
     import Description from "../atom/Description.svelte";
     import ToggleSwitch from "../atom/ToggleSwitch.svelte";
     import FieldTitle from "../atom/FieldTitle.svelte";
@@ -48,6 +49,7 @@
         prReviewOnClose: PrReviewOnClose;
         prIgnoreDraft: boolean;
         prTriageEnabled: boolean;
+        prApprovalEnabled: boolean;
         prAllowedTargetBranchList: string[];
         userPrompt: string | null;
         prReplyEnabled: boolean;
@@ -196,6 +198,8 @@
     let prReviewOnClose = $state<PrReviewOnClose>(config.prReviewOnClose);
     let prIgnoreDraft = $state<boolean>(config.prIgnoreDraft);
     let prTriageEnabled = $state<boolean>(config.prTriageEnabled);
+    let prApprovalEnabled = $state<boolean>(config.prApprovalEnabled);
+    const approvalNoticeText = $derived(approvalNotice(prApprovalEnabled, prReviewOnPush));
     let allowedTargetBranchText = $state(config.prAllowedTargetBranchList.join(", "));
     let userPrompt = $state<string>(config.userPrompt ?? "");
     let prReplyEnabled = $state<boolean>(config.prReplyEnabled);
@@ -409,6 +413,7 @@
             prReviewOnClose,
             prIgnoreDraft,
             prTriageEnabled,
+            prApprovalEnabled,
             prAllowedTargetBranchList: allowedTargetBranchText
                 .split(",")
                 .map((branch) => branch.trim())
@@ -751,6 +756,23 @@
                         <FieldTitle>Inline review</FieldTitle>
                         <ToggleSwitch bind:checked={prInlineReview} />
                     </div>
+                    <div
+                        class="flex items-center justify-between gap-2"
+                        class:opacity-40={prEnabled && reviewOff}
+                        inert={reviewOff}>
+                        <div class="min-w-0">
+                            <FieldTitle>Allow approval</FieldTitle>
+                            <Description class="mb-0">
+                                Approves if no major issues remain. Removed when a new commit is pushed
+                            </Description>
+                        </div>
+                        <div class="shrink-0">
+                            <ToggleSwitch label="Allow approval" bind:checked={prApprovalEnabled} />
+                        </div>
+                    </div>
+                    {#if approvalNoticeText}
+                        <p class="text-sm text-warning">{approvalNoticeText}</p>
+                    {/if}
                 </div>
             </div>
 

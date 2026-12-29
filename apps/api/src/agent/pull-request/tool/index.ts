@@ -12,11 +12,11 @@ export { getPullRequestInlineReviewCommentTool } from "./get-pull-request-inline
 export { getPullRequestInlineReviewListTool } from "./get-pull-request-inline-review-list.js";
 export { createSingleLineCommentTool } from "./create-single-line-comment.js";
 export { createMultiLineCommentTool } from "./create-multi-line-comment.js";
-export { approvePullRequestTool } from "./approve-pull-request.js";
-export { unapprovePullRequestTool } from "./unapprove-pull-request.js";
 export { appendReviewUnitTool } from "./append-review-unit.js";
 export { skipFileTool } from "./skip-file.js";
 export { submitSummaryTool } from "./submit-summary.js";
+export { submitPriorFindingCheckTool } from "./submit-prior-finding-check.js";
+export { requestPullRequestApprovalTool } from "./request-pull-request-approval.js";
 export { submitReviewHandoffTool } from "./submit-review-handoff.js";
 export { getReviewFindingTool } from "./get-review-finding.js";
 export { findCodeReferenceTool } from "./find-code-reference.js";

@@ -84,7 +84,7 @@ export default {
                     competitor: "Draft review toggle, rulesets set triggers",
                     proval: true,
                 },
-                { label: "Approving review for required checks", competitor: true, proval: false },
+                { label: "Approving review for required checks", competitor: true, proval: "Optional, off by default" },
                 { label: "Comment on new issues", competitor: false, proval: true },
                 {
                     label: "Review effort levels",
@@ -123,7 +123,7 @@ export default {
     shortfallList: [
         {
             title: "Native GitHub experience",
-            body: "Copilot appears as a reviewer in the pull request UI, posts severity labelled comments with applyable suggestions, and can leave an approving review. Proval posts comments but has no PR approval.",
+            body: "Copilot appears as a reviewer in the pull request UI, posts severity labelled comments with applyable suggestions, and can leave an approving review. Proval posts comments and has optional PR approval.",
         },
         {
             title: "Agentic context",

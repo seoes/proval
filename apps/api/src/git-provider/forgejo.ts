@@ -232,7 +232,7 @@ export class ForgejoProvider implements GitProvider {
                     user: { login: string } | null;
                     created_at: string;
                 }>
-            >(`${path}?page=${options.page}&limit=${options.limit}`);
+            >(path);
             commentList.push(
                 ...data.map((comment) => ({
                     id: comment.id,
@@ -242,29 +242,28 @@ export class ForgejoProvider implements GitProvider {
                 })),
             );
         } else {
-            for (let page = 1; ; page++) {
-                const data = await this.requestJson<
-                    Array<{
-                        id: number;
-                        body: string;
-                        user: { login: string } | null;
-                        created_at: string;
-                    }>
-                >(`${path}?page=${page}&limit=50`);
-                commentList.push(
-                    ...data.map((comment) => ({
-                        id: comment.id,
-                        body: comment.body,
-                        author: comment.user?.login ?? "",
-                        createdAt: comment.created_at,
-                    })),
-                );
-                if (data.length < 50) {
-                    break;
-                }
-            }
+            const data = await this.requestJson<
+                Array<{
+                    id: number;
+                    body: string;
+                    user: { login: string } | null;
+                    created_at: string;
+                }>
+            >(path);
+            commentList.push(
+                ...data.map((comment) => ({
+                    id: comment.id,
+                    body: comment.body,
+                    author: comment.user?.login ?? "",
+                    createdAt: comment.created_at,
+                })),
+            );
         }
         commentList.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+        if (options) {
+            const start = (options.page - 1) * options.limit;
+            return commentList.slice(start, start + options.limit);
+        }
         return commentList;
     }
 
@@ -356,7 +355,7 @@ export class ForgejoProvider implements GitProvider {
                     user: { login: string } | null;
                     created_at: string;
                 }>
-            >(`${path}?page=${options.page}&limit=${options.limit}`);
+            >(path);
             commentList.push(
                 ...data.map((comment) => ({
                     id: comment.id,
@@ -366,29 +365,28 @@ export class ForgejoProvider implements GitProvider {
                 })),
             );
         } else {
-            for (let page = 1; ; page++) {
-                const data = await this.requestJson<
-                    Array<{
-                        id: number;
-                        body: string;
-                        user: { login: string } | null;
-                        created_at: string;
-                    }>
-                >(`${path}?page=${page}&limit=50`);
-                commentList.push(
-                    ...data.map((comment) => ({
-                        id: comment.id,
-                        body: comment.body,
-                        author: comment.user?.login ?? "",
-                        createdAt: comment.created_at,
-                    })),
-                );
-                if (data.length < 50) {
-                    break;
-                }
-            }
+            const data = await this.requestJson<
+                Array<{
+                    id: number;
+                    body: string;
+                    user: { login: string } | null;
+                    created_at: string;
+                }>
+            >(path);
+            commentList.push(
+                ...data.map((comment) => ({
+                    id: comment.id,
+                    body: comment.body,
+                    author: comment.user?.login ?? "",
+                    createdAt: comment.created_at,
+                })),
+            );
         }
         commentList.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+        if (options) {
+            const start = (options.page - 1) * options.limit;
+            return commentList.slice(start, start + options.limit);
+        }
         return commentList;
     }
 
@@ -830,38 +828,46 @@ export class ForgejoProvider implements GitProvider {
         }
     }
 
-    public async approvePullRequest(prIid: number): Promise<void> {
+    public async approvePullRequest(prIid: number, headSha: string): Promise<void> {
         await this.requestJson(`/repos/${this.owner}/${this.repo}/pulls/${prIid}/reviews`, {
             method: "POST",
             body: JSON.stringify({
                 body: "",
                 event: "APPROVED",
+                commit_id: headSha,
             }),
         });
     }
 
     public async unapprovePullRequest(prIid: number): Promise<void> {
-        const pullReviewList = await this.requestJson<
-            Array<{
-                id: number;
-                state: string;
-                user: { login: string };
-            }>
-        >(`/repos/${this.owner}/${this.repo}/pulls/${prIid}/reviews`);
+        const reviewPath = `/repos/${this.owner}/${this.repo}/pulls/${prIid}/reviews`;
+        type PullReview = {
+            id: number;
+            state?: string;
+            type?: string;
+            dismissed?: boolean;
+            user?: { login?: string } | null;
+            reviewer?: { login?: string } | null;
+        };
+        const pullReviewList: PullReview[] = [];
+        for (let page = 1; ; page++) {
+            const pageList = await this.requestJson<PullReview[]>(`${reviewPath}?page=${page}&limit=50`);
+            if (pageList.length === 0) {
+                break;
+            }
+            pullReviewList.push(...pageList);
+        }
 
-        const currentUser = await this.fetchCurrentUser();
-        const userReview = pullReviewList.find((r) => r.user.login === currentUser.username && r.state === "APPROVED");
+        const currentUser = (await this.fetchCurrentUser()).username.toLowerCase();
+        const botReviewList = pullReviewList.filter((r) => {
+            const author = (r.reviewer?.login ?? r.user?.login)?.toLowerCase();
+            const state = (r.state ?? r.type)?.toLowerCase();
+            return author === currentUser && state === "approved" && r.dismissed !== true;
+        });
 
-        if (userReview) {
-            await this.requestJson(
-                `/repos/${this.owner}/${this.repo}/pulls/${prIid}/reviews/${userReview.id}/dismissals`,
-                {
-                    method: "POST",
-                    body: JSON.stringify({
-                        message: "Dismissed by bot",
-                    }),
-                },
-            );
+        for (const review of botReviewList) {
+            // Dismissing needs repo admin, while a reviewer can always delete their own review.
+            await this.requestJson(`${reviewPath}/${review.id}`, { method: "DELETE" });
         }
     }
 
@@ -1076,7 +1082,7 @@ export class ForgejoProvider implements GitProvider {
         for (let page = 1; ; page++) {
             const data = await this.requestJson<typeof reviewList>(`${reviewPath}?page=${page}&limit=50`);
             reviewList.push(...data);
-            if (data.length < 50) {
+            if (data.length === 0) {
                 break;
             }
         }
@@ -1108,8 +1114,9 @@ export class ForgejoProvider implements GitProvider {
                         pull_request_review_id?: number | null;
                     }>
                 >(path);
+                const commentBatch = Array.isArray(data) ? data : [];
                 inlineReviewCommentList.push(
-                    ...(Array.isArray(data) ? data : []).map((raw) => {
+                    ...commentBatch.map((raw) => {
                         const line = raw.line ?? raw.new_position ?? raw.position ?? null;
                         const originalLine = raw.original_line ?? raw.old_position ?? raw.original_position ?? null;
                         return {

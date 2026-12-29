@@ -12,6 +12,8 @@ import { logAgent, logAgentError } from "../../../util/log.js";
 import { ActivityService } from "../../../api/activity/activity.service.js";
 import { triagePullRequestReview } from "../triage/triage.service.js";
 import { SymbolGraph } from "../../../git-provider/symbol-graph.js";
+import { loadPriorFindingList } from "./prior-finding.js";
+import type { ApprovalEvidence, PriorFinding } from "./approval.js";
 
 async function loadPriorBotSummary(
     provider: Parameters<PullRequestReview>[0]["provider"],
@@ -48,11 +50,23 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         previousHeadSha = null,
         previousStartSha = null,
         triageEnabled = false,
+        approvalEnabled = false,
         reviewUnitCap = null,
         onEvent,
     } = params;
     const emit = (event: ReviewMeasureEvent) => onEvent?.(event);
-    const emitLoop = (agent: string) => (event: AgentLoopEvent) => emit({ type: "agent", agent, event });
+    const startedAt = performance.now();
+    let stepCount = 0;
+    const toolCallCount: Record<string, number> = {};
+    const emitLoop = (agent: string) => (event: AgentLoopEvent) => {
+        if (event.type === "loop-end") {
+            stepCount += event.stepCount;
+            for (const [name, count] of Object.entries(event.toolCallCount)) {
+                toolCallCount[name] = (toolCallCount[name] ?? 0) + count;
+            }
+        }
+        emit({ type: "agent", agent, event });
+    };
     const label = `[PR #${prIid}] Setup`;
     const activityService = new ActivityService();
     emit({ type: "phase-start", phase: "setup" });
@@ -95,6 +109,16 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         );
         if (triage.depth === "skip") {
             emit({ type: "phase-end", phase: "setup" });
+            const approvalEvidence: ApprovalEvidence | null = approvalEnabled
+                ? {
+                      reviewedHeadSha: headSha,
+                      isPlanCompleted: false,
+                      reviewHandoffList: [],
+                      priorFindingList: null,
+                      priorFindingCheckList: null,
+                      approvalRequest: null,
+                  }
+                : null;
             return {
                 inputToken: 0,
                 outputToken: 0,
@@ -102,7 +126,20 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                 reviewUnitList: [],
                 skippedFileList: [],
                 subAgentList: [],
+                approvalEvidence,
             };
+        }
+
+        let priorFindingList: PriorFinding[] | null = null;
+        if (approvalEnabled) {
+            logAgent(activityId, "loading prior Proval findings", label);
+            try {
+                priorFindingList = await loadPriorFindingList(provider, prIid, activityId);
+                logAgent(activityId, `prior findings ready (${priorFindingList.length})`, label);
+            } catch (error) {
+                priorFindingList = null;
+                logAgentError(activityId, "prior finding list load failed, continuing without checks", error, label);
+            }
         }
 
         let usePushScope = false;
@@ -179,6 +216,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             emitLoop("plan"),
             triage.unitBudget,
             symbolGraph,
+            priorFindingList,
         );
         emit({ type: "phase-end", phase: "plan" });
         const plannerSummary = planResult.plannerSummary;
@@ -276,9 +314,22 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             userPrompt,
             agentInstructionPrompt,
             emitLoop("writing"),
+            approvalEnabled,
+            planResult.priorFindingCheckList,
         );
         emit({ type: "phase-end", phase: "writing" });
         emit({ type: "phase-start", phase: "finalize" });
+
+        const approvalEvidence: ApprovalEvidence | null = approvalEnabled
+            ? {
+                  reviewedHeadSha: headSha,
+                  isPlanCompleted: plannerSummary !== null,
+                  reviewHandoffList: sortedHandoffList,
+                  priorFindingList,
+                  priorFindingCheckList: planResult.priorFindingCheckList,
+                  approvalRequest: writingResult.approvalRequest,
+              }
+            : null;
 
         const usage = {
             inputToken:
@@ -307,6 +358,43 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
             },
         });
 
+        const resultLabel = `[PR #${prIid}] Result`;
+        const reviewedFileCount = new Set(sortedHandoffList.flatMap((handoff) => handoff.files)).size;
+        logAgent(
+            activityId,
+            `reviewed ${reviewedFileCount} files in ${total} units, skipped ${planResult.skippedFileList.length} files`,
+            resultLabel,
+        );
+        const findingCount = { critical: 0, problem: 0, suggestion: 0 };
+        for (const finding of sortedHandoffList.flatMap((handoff) => handoff.findingList)) {
+            findingCount[finding.severity]++;
+        }
+        logAgent(
+            activityId,
+            `found ${findingCount.critical} critical, ${findingCount.problem} problem, ${findingCount.suggestion} suggestion`,
+            resultLabel,
+        );
+        const priorFindingCheckList = planResult.priorFindingCheckList ?? [];
+        if (priorFindingCheckList.length > 0) {
+            const resolvedCount = priorFindingCheckList.filter((check) => check.status === "resolved").length;
+            logAgent(
+                activityId,
+                `prior findings: ${resolvedCount} resolved, ${priorFindingCheckList.length - resolvedCount} unresolved`,
+                resultLabel,
+            );
+        }
+        const toolCallList = Object.entries(toolCallCount).sort((a, b) => b[1] - a[1]);
+        logAgent(
+            activityId,
+            `tools: ${toolCallList.reduce((sum, [, count]) => sum + count, 0)} calls (${toolCallList.map(([name, count]) => `${name}×${count}`).join(", ")})`,
+            resultLabel,
+        );
+        logAgent(
+            activityId,
+            `completed in ${((performance.now() - startedAt) / 1000).toFixed(1)}s · ${stepCount} steps · in=${usage.inputToken} cached=${usage.cachedInputToken} out=${usage.outputToken}`,
+            resultLabel,
+        );
+
         emit({ type: "phase-end", phase: "finalize" });
         return {
             ...usage,
@@ -321,6 +409,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
                 outputToken: result.outputToken,
                 cachedInputToken: result.cachedInputToken,
             })),
+            approvalEvidence,
         };
     } finally {
         await workspace.clean();

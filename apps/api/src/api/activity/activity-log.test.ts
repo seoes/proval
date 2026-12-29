@@ -22,7 +22,7 @@ if (process.env.PROVAL_ACTIVITY_LOG_TEST_CHILD !== "1") {
     const { default: db, migrate, eq, activityTable, repositoryTable, modelProviderTable } = await import("@proval/db");
     const { logAgent, logAgentError } = await import("../../util/log.js");
     const { ActivityService } = await import("./activity.service.js");
-    const { findActivityLogById, findActivityStatusById } = await import("./activity.controller.js");
+    const { findActivityById, findActivityLogById, findActivityStatusById } = await import("./activity.controller.js");
     const { runAgentLoop } = await import("../../agent/llm/loop.js");
     const { wrapUntrustedToolContent } = await import("../../agent/shared/prompt/untrusted-warning.prompt.js");
 
@@ -31,6 +31,7 @@ if (process.env.PROVAL_ACTIVITY_LOG_TEST_CHILD !== "1") {
     const app = new Hono();
     app.get("/activity/:id/log", findActivityLogById);
     app.get("/activity/:id/status", findActivityStatusById);
+    app.get("/activity/:id", findActivityById);
     let activityId: number;
     let consoleLog: ReturnType<typeof spyOn>;
     let consoleError: ReturnType<typeof spyOn>;
@@ -301,6 +302,7 @@ if (process.env.PROVAL_ACTIVITY_LOG_TEST_CHILD !== "1") {
                 inputToken: 3,
                 cachedInputToken: 1,
                 outputToken: 2,
+                approvalStatus: null,
             });
 
             const full = await app.request(`/activity/${activityId}/log`);
@@ -461,6 +463,144 @@ if (process.env.PROVAL_ACTIVITY_LOG_TEST_CHILD !== "1") {
             expect(result.messages.find((message) => message.role === "tool")?.content).toBe(
                 wrapUntrustedToolContent(content),
             );
+        });
+    });
+
+    describe("approval status", () => {
+        async function createRepository(path: string): Promise<number> {
+            const [repository] = await db
+                .insert(repositoryTable)
+                .values({ path, provider: "github" })
+                .returning({ id: repositoryTable.id });
+            return repository.id;
+        }
+
+        async function insertActivity(input: {
+            repositoryId: number;
+            targetIid: number;
+            type?: "pr_review" | "pr_reply";
+            status?: "completed" | "failed" | "canceled";
+            approvalStatus?: "approved" | "held" | null;
+            headSha?: string | null;
+        }): Promise<number> {
+            const [row] = await db
+                .insert(activityTable)
+                .values({
+                    repositoryId: input.repositoryId,
+                    repositoryPath: "group/repo",
+                    provider: "github",
+                    modelName: "test",
+                    type: input.type ?? "pr_review",
+                    status: input.status ?? "completed",
+                    targetIid: input.targetIid,
+                    headSha: input.headSha ?? null,
+                    approvalStatus: input.approvalStatus ?? null,
+                    logVersion: "1",
+                })
+                .returning({ id: activityTable.id });
+            return row.id;
+        }
+
+        it("persists approvalStatus and exposes it in detail, list, and status responses", async () => {
+            await service.updateApprovalStatus(activityId, "approved");
+            expect((await service.findById(activityId))?.approvalStatus).toBe("approved");
+
+            const detail = await app.request(`/activity/${activityId}`);
+            expect(detail.status).toBe(200);
+            expect(((await detail.json()) as { approvalStatus: unknown }).approvalStatus).toBe("approved");
+
+            const status = await app.request(`/activity/${activityId}/status`);
+            expect(status.status).toBe(200);
+            expect(await status.json()).toEqual(expect.objectContaining({ approvalStatus: "approved" }));
+
+            const list = await service.findAll({ page: 1, limit: 50 });
+            expect(list.itemList.find((item) => item.id === activityId)?.approvalStatus).toBe("approved");
+
+            await service.updateApprovalStatus(activityId, "held");
+            expect((await service.findById(activityId))?.approvalStatus).toBe("held");
+            const heldStatus = await app.request(`/activity/${activityId}/status`);
+            expect(((await heldStatus.json()) as { approvalStatus: unknown }).approvalStatus).toBe("held");
+
+            await service.updateApprovalStatus(0, "approved");
+            expect((await service.findById(activityId))?.approvalStatus).toBe("held");
+        });
+
+        it("finds the last approved review even when later reviews are held or null", async () => {
+            const repositoryId = await createRepository("group/approval-later");
+            const approvedId = await insertActivity({
+                repositoryId,
+                targetIid: 42,
+                approvalStatus: "approved",
+                headSha: "sha-approved",
+            });
+            await insertActivity({ repositoryId, targetIid: 42, approvalStatus: "held", headSha: "sha-held" });
+            await insertActivity({ repositoryId, targetIid: 42, approvalStatus: null, headSha: "sha-null" });
+
+            expect(await service.findLastApprovedPullRequestReview(repositoryId, 42)).toEqual({
+                id: approvedId,
+                headSha: "sha-approved",
+            });
+        });
+
+        it("returns the most recent of two approved reviews", async () => {
+            const repositoryId = await createRepository("group/approval-two");
+            await insertActivity({
+                repositoryId,
+                targetIid: 42,
+                approvalStatus: "approved",
+                headSha: "sha-old",
+            });
+            const latestId = await insertActivity({
+                repositoryId,
+                targetIid: 42,
+                approvalStatus: "approved",
+                headSha: "sha-new",
+            });
+
+            expect(await service.findLastApprovedPullRequestReview(repositoryId, 42)).toEqual({
+                id: latestId,
+                headSha: "sha-new",
+            });
+        });
+
+        it("does not require the activity status to be completed", async () => {
+            const repositoryId = await createRepository("group/approval-failed");
+            const approvedId = await insertActivity({
+                repositoryId,
+                targetIid: 43,
+                status: "failed",
+                approvalStatus: "approved",
+                headSha: "sha-failed",
+            });
+
+            expect(await service.findLastApprovedPullRequestReview(repositoryId, 43)).toEqual({
+                id: approvedId,
+                headSha: "sha-failed",
+            });
+        });
+
+        it("ignores other repositories, pull requests, and activity types", async () => {
+            const repositoryId = await createRepository("group/approval-scope");
+            const otherRepositoryId = await createRepository("group/approval-other");
+            await insertActivity({ repositoryId: otherRepositoryId, targetIid: 44, approvalStatus: "approved" });
+            await insertActivity({ repositoryId, targetIid: 45, approvalStatus: "approved" });
+            await insertActivity({
+                repositoryId,
+                targetIid: 44,
+                type: "pr_reply",
+                approvalStatus: "approved",
+            });
+
+            expect(await service.findLastApprovedPullRequestReview(repositoryId, 44)).toBeNull();
+        });
+
+        it("returns null when there is no approved review", async () => {
+            const repositoryId = await createRepository("group/approval-none");
+            await insertActivity({ repositoryId, targetIid: 46, approvalStatus: "held" });
+            await insertActivity({ repositoryId, targetIid: 46, approvalStatus: null });
+
+            expect(await service.findLastApprovedPullRequestReview(repositoryId, 46)).toBeNull();
+            expect(await service.findLastApprovedPullRequestReview(repositoryId, 99)).toBeNull();
         });
     });
 }

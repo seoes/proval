@@ -18,7 +18,6 @@ import {
     StackPlusIcon,
     TagIcon,
     WrenchIcon,
-    XCircleIcon,
 } from "phosphor-svelte";
 
 export const toolIconRecord: Record<string, typeof WrenchIcon> = {
@@ -41,8 +40,8 @@ export const toolIconRecord: Record<string, typeof WrenchIcon> = {
     create_single_line_comment: NotePencilIcon,
     create_multi_line_comment: NotePencilIcon,
     evaluate_pull_request: ScalesIcon,
-    approve_pull_request: CheckCircleIcon,
-    unapprove_pull_request: XCircleIcon,
+    request_pull_request_approval: CheckCircleIcon,
+    submit_prior_finding_check: PaperPlaneTiltIcon,
     append_review_unit: StackPlusIcon,
     skip_file: FileXIcon,
     submit_review_handoff: PaperPlaneTiltIcon,

@@ -40,10 +40,19 @@ export type ActivityLogResponse = {
     entryList: ActivityLogEntry[];
 };
 
+export type ApprovalStatus = NonNullable<Activity["approvalStatus"]>;
+
 /** Fields that change while a review is running. The detail poll reads only these. */
 export type ActivityStatusResponse = Pick<
     Activity,
-    "status" | "startedAt" | "completedAt" | "errorMessage" | "inputToken" | "cachedInputToken" | "outputToken"
+    | "status"
+    | "startedAt"
+    | "completedAt"
+    | "errorMessage"
+    | "inputToken"
+    | "cachedInputToken"
+    | "outputToken"
+    | "approvalStatus"
 >;
 
 /** Activity row as returned by list/detail APIs (logs loaded separately). */

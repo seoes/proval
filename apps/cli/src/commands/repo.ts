@@ -23,6 +23,7 @@ const settableFieldMap: Record<string, (raw: string) => unknown> = {
     prReviewOnReviewer: parseBoolean,
     prInlineReview: parseBoolean,
     prIgnoreDraft: parseBoolean,
+    prApprovalEnabled: parseBoolean,
     prReplyEnabled: parseBoolean,
     prMentionOnly: parseBoolean,
     issueEnabled: parseBoolean,

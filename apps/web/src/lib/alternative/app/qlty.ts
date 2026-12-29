@@ -104,7 +104,7 @@ export default {
                 {
                     label: "Quality gates and PR approval",
                     competitor: true,
-                    proval: false,
+                    proval: "Optional approval, no quality gates",
                 },
                 { label: "Trends, hotspots, churn", competitor: true, proval: false },
                 {

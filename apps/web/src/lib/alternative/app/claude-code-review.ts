@@ -213,7 +213,7 @@ export default {
         },
         {
             question: "Does Claude Code Review approve or block pull requests?",
-            answer: "No. A review posts inline comments, a summary, and a check run but does not approve or block. A Claude Approvals policy can use the result to decide who must approve. Proval does not approve pull requests either.",
+            answer: "No. A review posts inline comments, a summary, and a check run but does not approve or block. A Claude Approvals policy can use the result to decide who must approve. Proval can approve pull requests when you turn it on.",
         },
     ],
 } satisfies Omit<Competitor, "slug">;
