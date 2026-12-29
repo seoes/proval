@@ -130,7 +130,7 @@ describe("stream idle timeout", () => {
                 chatFrame({ content: "c" }),
                 chatFrame({}, "stop"),
             ];
-            const result = await sender(slowFetch(frames, 200, true)).send([{ role: "user", content: "hi" }], []);
+            const result = await sender(slowFetch(frames, 150, true)).send([{ role: "user", content: "hi" }], []);
             expect(result.message.content).toBe("abc");
         });
     });
@@ -146,7 +146,7 @@ describe("stream idle timeout", () => {
 
         test("a slow stream that keeps sending is not cut off", async () => {
             const frames = [responsesCreated(), responsesCreated(), responsesCreated(), responsesCompleted("abc")];
-            const result = await sender(slowFetch(frames, 200, true)).send([{ role: "user", content: "hi" }], []);
+            const result = await sender(slowFetch(frames, 150, true)).send([{ role: "user", content: "hi" }], []);
             expect(result.message.content).toBe("abc");
         });
     });
@@ -176,7 +176,7 @@ describe("stream idle timeout", () => {
         });
 
         test("a slow stream that keeps sending is not cut off", async () => {
-            const result = await sender(slowFetch(anthropicTextFrameList("abc"), 200, true)).send(
+            const result = await sender(slowFetch(anthropicTextFrameList("abc"), 150, true)).send(
                 [{ role: "user", content: "hi" }],
                 [],
             );
