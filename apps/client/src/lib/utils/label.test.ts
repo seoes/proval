@@ -31,7 +31,7 @@ describe("approvalStatusBadge", () => {
         {
             name: "completed and held",
             activity: { status: "completed", approvalStatus: "held" },
-            expected: { variant: "warning", label: "Approval held" },
+            expected: { variant: "warning", label: "Not approved" },
         },
         {
             name: "completed with null approval",

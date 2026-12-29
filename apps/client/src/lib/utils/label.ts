@@ -71,7 +71,7 @@ export function approvalNotice(isApprovalEnabled: boolean, reviewOnPush: PrRevie
 export function approvalStatusBadge(activity: Pick<ActivityResponse, "status" | "approvalStatus">): OptionBadge | null {
     if (!activity.approvalStatus || activity.status === "queued" || activity.status === "started") return null;
     if (activity.approvalStatus === "approved") return { variant: "success", label: "Approved" };
-    return { variant: "warning", label: "Approval held" };
+    return { variant: "warning", label: "Not approved" };
 }
 
 export function truncateUrl(url: string, max = 40): string {

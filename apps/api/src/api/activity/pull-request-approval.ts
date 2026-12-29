@@ -30,7 +30,7 @@ export async function settlePullRequestApproval(input: {
     const logHeld = (reasonList: ApprovalHoldReason[]) => {
         const [primary, ...rest] = reasonList;
         const detail = [...rest, ...findApprovalHoldFindingIdList(evidence).map((id) => `finding=${id}`)];
-        logAgent(activityId, `held: ${primary}${detail.length > 0 ? ` (${detail.join(", ")})` : ""}`, label);
+        logAgent(activityId, `not approved: ${primary}${detail.length > 0 ? ` (${detail.join(", ")})` : ""}`, label);
     };
 
     const saveStatus = async (status: "approved" | "held") => {

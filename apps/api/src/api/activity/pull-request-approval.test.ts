@@ -180,7 +180,7 @@ describe("settlePullRequestApproval", () => {
         await h.settle(evidence({ approvalRequest: { isRequested: false, reason: "Not safe" } }));
         expect(h.callList).toEqual(["isCanceledOrFailed", "findLastApproved", "status:held"]);
         expect(h.statusList).toEqual(["held"]);
-        expect(logMessages.join("\n")).toContain("held: approval_not_requested");
+        expect(logMessages.join("\n")).toContain("not approved: approval_not_requested");
     });
 
     it("puts the primary hold reason first and lists related finding IDs and other reasons", async () => {
@@ -203,7 +203,7 @@ describe("settlePullRequestApproval", () => {
                 priorFindingCheckList: [],
             }),
         );
-        const heldLine = logMessages.find((line) => line.includes("held:")) ?? "";
+        const heldLine = logMessages.find((line) => line.includes("not approved:")) ?? "";
         expect(heldLine.indexOf("review_incomplete")).toBeLessThan(heldLine.indexOf("prior_finding_missing"));
         expect(heldLine).toContain("p-1");
     });
