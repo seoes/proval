@@ -856,9 +856,9 @@
                         <div>
                             <FieldTitle class="ml-1">Artifact (experimental)</FieldTitle>
                             <Description class="mb-0 ml-1">
-                                Also build two visual pages that explain the change, one on the product and one on the
-                                code. Uses extra tokens and skips follow up pushes. On GitHub they also appear in the
-                                Artifacts tab of the pull request, which each reader turns on in Feature preview
+                                Also build three pages on the change: the product, the code, and a list of everything
+                                that changed. Uses extra tokens and skips follow up pushes. On GitHub they also appear
+                                in the Artifacts tab of the pull request, which each reader turns on in Feature preview
                             </Description>
                         </div>
                         <ToggleSwitch bind:checked={prArtifactEnabled} />

@@ -11,14 +11,14 @@ const FORBIDDEN_TAG_SET = new Set(
 );
 
 export function submitArtifactTool(
-    name: "product" | "code",
+    name: "product" | "code" | "change",
     language: string,
     save: (body: string) => Promise<void>,
 ): AgentTool {
     return {
         name: `submit_${name}_artifact`,
         description: [
-            `Submit the finished ${name} page of this pull request. It can succeed only once. Your work ends when both pages are submitted.`,
+            `Submit the finished ${name} page of this pull request. It can succeed only once. Your work ends when the product, code, and change pages are all submitted.`,
             "The server rejects invalid HTML and lists every problem. Fix them all and submit the whole page again.",
         ].join(" "),
         parameters: {
@@ -26,7 +26,7 @@ export function submitArtifactTool(
             properties: {
                 body: {
                     type: "string",
-                    description: `Inner body HTML with every tag closed. All visible text MUST be in ${language}. Code identifiers and file paths stay unchanged. Aim for at most 10000 characters, or 18000 with a mock.`,
+                    description: `Inner body HTML with every tag closed. All visible text MUST be in ${language}. Code identifiers and file paths stay unchanged. Aim for at most ${name === "change" ? "20000 characters" : "10000 characters, or 18000 with a mock"}.`,
                 },
             },
             required: ["body"],

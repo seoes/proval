@@ -322,13 +322,14 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                             message: {
                                                 role: "assistant",
                                                 content: null,
-                                                toolCalls: (isFailureMode ? ["product"] : ["product", "code"]).map(
-                                                    (name) => ({
-                                                        id: name,
-                                                        name: `submit_${name}_artifact`,
-                                                        arguments: JSON.stringify({ body: "<p>Sample</p>" }),
-                                                    }),
-                                                ),
+                                                toolCalls: (isFailureMode
+                                                    ? ["product"]
+                                                    : ["product", "code", "change"]
+                                                ).map((name) => ({
+                                                    id: name,
+                                                    name: `submit_${name}_artifact`,
+                                                    arguments: JSON.stringify({ body: "<p>Sample</p>" }),
+                                                })),
                                             },
                                             finishReason: "tool_calls",
                                             requestId: null,
@@ -432,16 +433,18 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                     : ["plan", "sub", "writing"],
                             );
                         }
-                        // The initial review submits both pages, and a failure after the first page keeps that page.
+                        // The initial review submits all three pages, and a failure after the first page keeps that page.
                         expect(artifactSpy.mock.calls).toEqual([
                             [0, "product", "<p>Sample</p>"],
                             [0, "code", "<p>Sample</p>"],
+                            [0, "change", "<p>Sample</p>"],
                             [0, "product", "<p>Sample</p>"],
                         ]);
                         // A failed upload is not retried, because the page is already saved.
                         expect(uploadList).toEqual([
                             "initial 21 Proval - Product",
                             "initial 21 Proval - Code",
+                            "initial 21 Proval - Change",
                             "artifact failure 21 Proval - Product",
                         ]);
                     } finally {

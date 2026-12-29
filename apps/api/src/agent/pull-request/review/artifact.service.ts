@@ -27,13 +27,13 @@ export async function runReviewArtifactAgent(
 ): Promise<ActivityTokenUsage> {
     const label = `[PR #${prIid}] Artifact`;
     const activityService = new ActivityService();
-    const submitToolList = (["product", "code"] as const).map((name) =>
+    const submitToolList = (["product", "code", "change"] as const).map((name) =>
         submitArtifactTool(name, language, async (body) => {
             await activityService.saveArtifact(activityId, name, body);
             try {
                 await provider.uploadArtifact?.(
                     prIid,
-                    name === "product" ? "Proval - Product" : "Proval - Code",
+                    name === "product" ? "Proval - Product" : name === "code" ? "Proval - Code" : "Proval - Change",
                     buildArtifactDocument(body, tokenCss),
                 );
             } catch (error) {
@@ -77,7 +77,7 @@ export async function runReviewArtifactAgent(
         const missingToolList = submitToolList.filter((tool) => !result.toolCallCount[tool.name]);
         if (missingToolList.length > 0) {
             throw new Error(
-                `${missingToolList.map((tool) => tool.name).join(" and ")} did not succeed within the step limit`,
+                `${missingToolList.map((tool) => tool.name).join(", ")} did not succeed within the step limit`,
             );
         }
     } catch (error) {

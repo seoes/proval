@@ -282,6 +282,7 @@
 
     const systemDark = new MediaQuery("(prefers-color-scheme: dark)");
     const isDark = $derived($theme === "dark" || ($theme === "system" && systemDark.current));
+    const ARTIFACT_NAME_ORDER = ["product", "code", "change"];
     let artifactList = $state<ArtifactResponse[]>([]);
     let selectedArtifactId = $state<number>();
     const shownArtifact = $derived(artifactList.find((artifact) => artifact.id === selectedArtifactId));
@@ -300,7 +301,9 @@
             if (!response.ok) return;
             const next = (await response.json()) as ArtifactResponse[];
             if (id !== data.review.id) return;
-            artifactList = next.sort((a, b) => Number(b.name === "product") - Number(a.name === "product"));
+            artifactList = next.sort(
+                (a, b) => ARTIFACT_NAME_ORDER.indexOf(a.name) - ARTIFACT_NAME_ORDER.indexOf(b.name),
+            );
             // Keeps the page on screen when another one arrives later
             selectedArtifactId ??= artifactList[0]?.id;
         });
