@@ -6,7 +6,7 @@ export type FormatTimeAgoOptions = {
 };
 
 const fetchApi = async (path: string, options: RequestInit = {}) => {
-    if (__PROVAL_DEMO_BUILD__) {
+    if (import.meta.env.PROVAL_DEMO_BUILD) {
         const { demoFetch } = await import("./demo/fetch.js");
         return demoFetch(path, options);
     }
