@@ -131,6 +131,7 @@ figure > .diagram + h3 { margin-top: 1.75rem; }
 .diagram > svg { display: block; height: auto; min-width: 38rem; overflow: visible; width: 100%; }
 .zone { fill: var(--surface); rx: 20px; }
 .node { fill: color-mix(in srgb, var(--foreground) 5%, var(--card)); rx: 14px; }
+.zone ~ :where(g) > .node { fill: var(--card); }
 .new > .node { fill: var(--cover); }
 .old > .node { fill: none; stroke: var(--muted-foreground); stroke-dasharray: 6 5; stroke-width: 1.5; }
 .edge { fill: none; stroke: var(--edge); stroke-linejoin: round; stroke-width: 2; marker-end: url(#arrow); }
