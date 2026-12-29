@@ -30,11 +30,17 @@
     import { MediaQuery, SvelteSet } from "svelte/reactivity";
     import { CaretRightIcon, WrenchIcon } from "phosphor-svelte";
     import { CODE_HIGHLIGHT_CLASS, messageHtml, serializeActivityLogList } from "./activity-log.js";
-    import { buildArtifactDocument } from "./artifact-document.js";
+    import { buildArtifactDocument } from "@proval/asset/artifact";
+    import regularFont from "@proval/asset/font/WantedSansStd-Regular.woff2?inline";
+    import semiBoldFont from "@proval/asset/font/WantedSansStd-SemiBold.woff2?inline";
+    import tokenCss from "@proval/asset/token.css?raw";
     import { theme } from "$lib/store/theme.js";
     import { toolIconRecord, transformToolName } from "$lib/utils/tool.js";
 
     const POLL_MS = 1000;
+    const ARTIFACT_BASE_CSS = `${tokenCss}
+@font-face { font-family: "Wanted Sans Std"; font-weight: 400; src: url("${regularFont}") format("woff2"); }
+@font-face { font-family: "Wanted Sans Std"; font-weight: 600 800; src: url("${semiBoldFont}") format("woff2"); }`;
 
     const { data }: PageProps = $props();
     let review = $derived<ActivityResponse>(data.review);
@@ -618,7 +624,7 @@
             <iframe
                 title="Artifact"
                 sandbox=""
-                srcdoc={buildArtifactDocument(shownArtifact.body, isDark)}
+                srcdoc={buildArtifactDocument(shownArtifact.body, ARTIFACT_BASE_CSS, isDark)}
                 class="h-[80vh] w-full rounded-xl border border-border">
             </iframe>
         </div>

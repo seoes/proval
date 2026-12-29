@@ -1,3 +1,6 @@
+import { buildArtifactDocument } from "@proval/asset/artifact";
+import tokenCss from "@proval/asset/token.css" with { type: "text" };
+import type { GitProvider } from "../../../git-provider/types.js";
 import type { Workspace } from "../../../git-provider/workspace.js";
 import type { ReviewUnit } from "./plan.schema.js";
 import { JobCanceledError, runAgentLoop } from "../../llm/loop.js";
@@ -10,6 +13,7 @@ import { logAgentError } from "../../../util/log.js";
 
 /** Rejects only when the job is canceled. Any other failure is logged and the review goes on with the pages submitted so far. */
 export async function runReviewArtifactAgent(
+    provider: GitProvider,
     workspace: Workspace,
     sender: LlmSender,
     pullRequestContextPrompt: string,
@@ -24,7 +28,19 @@ export async function runReviewArtifactAgent(
     const label = `[PR #${prIid}] Artifact`;
     const activityService = new ActivityService();
     const submitToolList = (["product", "code"] as const).map((name) =>
-        submitArtifactTool(name, language, (body) => activityService.saveArtifact(activityId, name, body)),
+        submitArtifactTool(name, language, async (body) => {
+            await activityService.saveArtifact(activityId, name, body);
+            try {
+                await provider.uploadArtifact?.(
+                    prIid,
+                    name === "product" ? "Proval - Product" : "Proval - Code",
+                    buildArtifactDocument(body, tokenCss),
+                );
+            } catch (error) {
+                // The page is already saved. Failing here would make the model submit it again, and a second save is rejected.
+                logAgentError(activityId, `${name} artifact upload failed`, error, label);
+            }
+        }),
     );
     // Summed here because a failed loop returns no usage, and its tokens still count.
     const usage: ActivityTokenUsage = { inputToken: 0, cachedInputToken: 0, outputToken: 0 };

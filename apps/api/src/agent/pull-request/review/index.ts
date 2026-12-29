@@ -232,6 +232,7 @@ export const runPullRequestReview: PullRequestReview = async (params) => {
         const subPrompt = [pullRequestPrompt, plannerSummaryPrompt].filter(Boolean).join("\n\n");
         if (artifactEnabled && !previousHeadSha) {
             const artifactPromise = runReviewArtifactAgent(
+                provider,
                 workspace,
                 llmSender,
                 subPrompt,

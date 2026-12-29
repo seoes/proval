@@ -5,7 +5,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { MockProvider } from "../../mock/provider.js";
 import type { Workspace } from "./workspace.js";
-import type { GitChangedFile } from "./types.js";
+import type { GitChangedFile, GitProvider } from "./types.js";
 import type { LlmSender, ToolCall } from "../agent/llm/loop.js";
 
 async function git(dir: string, argList: string[]): Promise<string> {
@@ -258,8 +258,15 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                     const commentSpy = spyOn(CommentService.prototype, "create").mockResolvedValue(undefined);
                     const artifactSpy = spyOn(ActivityService.prototype, "saveArtifact").mockResolvedValue(undefined);
                     const loadSpy = spyOn(workspace, "loadAgentInstructionList");
+                    const uploadList: string[] = [];
                     try {
                         for (const mode of ["initial", "artifact failure", "push", "manual"]) {
+                            (provider as GitProvider).uploadArtifact = async (prIid, name, html) => {
+                                expect(html).toContain("--primary: #3b82f6");
+                                expect(html).toContain("<body><p>Sample</p>");
+                                uploadList.push(`${mode} ${prIid} ${name}`);
+                                if (mode === "artifact failure") throw new Error("upload failed");
+                            };
                             if (source === "adopted") await workspace.adopt(dir);
                             loadSpy.mockClear();
                             const stageSet = new Set<string>();
@@ -430,6 +437,12 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                             [0, "product", "<p>Sample</p>"],
                             [0, "code", "<p>Sample</p>"],
                             [0, "product", "<p>Sample</p>"],
+                        ]);
+                        // A failed upload is not retried, because the page is already saved.
+                        expect(uploadList).toEqual([
+                            "initial 21 Proval - Product",
+                            "initial 21 Proval - Code",
+                            "artifact failure 21 Proval - Product",
                         ]);
                     } finally {
                         canceledSpy.mockRestore();

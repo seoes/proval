@@ -486,6 +486,19 @@ export class GitHubProvider implements GitProvider {
         return [];
     }
 
+    public async uploadArtifact(prNumber: number, name: string, html: string): Promise<void> {
+        // The endpoint is in public preview, so octokit has no typed method for it yet.
+        await this.octokit.request("PUT /repos/{owner}/{repo}/pulls/{pull_number}/artifacts/{identifier}", {
+            owner: this.owner,
+            repo: this.repo,
+            pull_number: prNumber,
+            identifier: name,
+            type: "embedded_html",
+            body: html,
+            headers: { "x-github-api-version": "2026-03-10" },
+        });
+    }
+
     public async fetchPullRequestInlineReviewList(
         prNumber: number,
         options?: ListPaginationOptions,

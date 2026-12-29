@@ -1,12 +1,5 @@
-import regularFont from "@proval/asset/font/WantedSansStd-Regular.woff2?inline";
-import semiBoldFont from "@proval/asset/font/WantedSansStd-SemiBold.woff2?inline";
-import tokenCss from "@proval/asset/token.css?raw";
-
 // The model learns these class names from apps/api/src/agent/pull-request/review/artifact.prompt.ts. Keep both in sync.
 const ARTIFACT_CSS = `
-@font-face { font-family: "Wanted Sans Std"; font-weight: 400; src: url("${regularFont}") format("woff2"); }
-@font-face { font-family: "Wanted Sans Std"; font-weight: 600 800; src: url("${semiBoldFont}") format("woff2"); }
-
 * { box-sizing: border-box; }
 
 :root {
@@ -183,7 +176,8 @@ const ARROW_SVG = `<svg aria-hidden="true" style="position:absolute;width:0;heig
     )
     .join("")}</defs></svg>`;
 
-export function buildArtifactDocument(body: string, isDark: boolean): string {
+/** baseCss holds token.css and optional font faces. The caller passes it because Vite and Bun import CSS text differently. */
+export function buildArtifactDocument(body: string, baseCss: string, isDark = false): string {
     // Korean breaks at spaces. Japanese and Chinese have none, so the rule cannot apply to every page.
     const wordBreakCss = /[가-힣]/.test(body) ? "body { word-break: keep-all; }" : "";
     return `<!doctype html>
@@ -191,7 +185,7 @@ export function buildArtifactDocument(body: string, isDark: boolean): string {
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">
-<style>${tokenCss}${ARTIFACT_CSS}${wordBreakCss}</style>
+<style>${baseCss}${ARTIFACT_CSS}${wordBreakCss}</style>
 </head>
 <body>${body}${ARROW_SVG}</body>
 </html>`;

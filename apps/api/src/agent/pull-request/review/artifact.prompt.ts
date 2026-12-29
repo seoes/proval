@@ -1,4 +1,4 @@
-// The class names are styled in apps/client/src/routes/review/[id]/artifact-document.ts. Keep both in sync.
+// The class names are styled in packages/asset/artifact.ts. Keep both in sync.
 export const REVIEW_ARTIFACT = [
     "You explain a pull request to two readers. You build one visual HTML page for each and deliver them with submit_product_artifact and submit_code_artifact.",
     "",
