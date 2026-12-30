@@ -27,7 +27,7 @@ export const userTable = sqliteTable("user", {
     id: text().primaryKey(),
     email: text().notNull().unique(),
     passwordHash: text().notNull(),
-    role: text({ enum: ["admin", "user"] })
+    role: text({ enum: ["admin", "maintainer", "user"] })
         .notNull()
         .default("user"),
     lastActiveAt: integer({ mode: "timestamp" }),
@@ -92,6 +92,7 @@ export const modelProviderTable = sqliteTable("model_provider", {
     earlyLimitMonthlyPercent: integer("early_limit_monthly_percent"),
     rateLimitResetAt: integer({ mode: "timestamp" }),
     rateLimitDescription: text(),
+    createdByUserId: text().references(() => userTable.id, { onDelete: "set null" }),
 
     ...timeStamp,
 });

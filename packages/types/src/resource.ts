@@ -40,9 +40,10 @@ export type ModelProviderResponse = Pick<
     | "oauthStatus"
     | "rateLimitResetAt"
     | "rateLimitDescription"
+    | "createdByUserId"
     | "createdAt"
     | "updatedAt"
->;
+> & { canEdit: boolean };
 export type ModelProviderCreateInput = Pick<ModelProvider, "provider" | "label" | "baseUrl"> & {
     apiKey: string;
     timeoutSecond?: number;
@@ -168,6 +169,10 @@ export type ModelProviderModelListResponse = {
     models: { id: string }[];
     source: "openai_compatible" | "unavailable";
 };
+
+export const userRoleValueList = ["admin", "maintainer", "user"] as const;
+export type UserRole = (typeof userRoleValueList)[number];
+export type UserRoleUpdateInput = { role: UserRole };
 
 export type UserResponse = Omit<User, "passwordHash">;
 
