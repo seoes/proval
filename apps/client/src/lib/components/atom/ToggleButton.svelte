@@ -10,15 +10,26 @@
         onclick: () => void;
         children?: Snippet;
         icon?: SimpleIcon;
+        disabled?: boolean;
         class?: string;
     }
-    let { label, description, selected, onclick, children, icon, class: className }: Props = $props();
+    let {
+        label,
+        description,
+        selected,
+        onclick,
+        children,
+        icon,
+        disabled = false,
+        class: className,
+    }: Props = $props();
 </script>
 
 <button
     type="button"
+    {disabled}
     class={twMerge(
-        `flex aspect-square cursor-pointer flex-col items-center justify-center rounded-lg border px-4 py-3 text-center transition-colors ${
+        `flex aspect-square cursor-pointer flex-col items-center justify-center rounded-lg border px-4 py-3 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
             selected
                 ? "border-primary bg-primary/5 text-primary-text"
                 : "border-border text-secondary-foreground hover:border-border-strong"

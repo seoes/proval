@@ -74,6 +74,7 @@ async function runRepositoryServiceTests() {
     const schema = await import("@proval/db/schema");
     mock.module("@proval/db", () => ({
         ...schema,
+        ensureKnowledgeChunkFtsTable: mock(() => undefined),
         default: {
             insert: insertMock,
             select: selectMock,
