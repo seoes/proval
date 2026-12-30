@@ -29,12 +29,13 @@
         initialEngine: KnowledgeEngineResponse;
         modelProviderList: ModelProviderResponse[];
         expanded?: boolean;
+        canManage?: boolean;
         onUpdated?: (engine: KnowledgeEngineResponse) => void;
     }
 
     const REINDEX_POLL_INTERVAL_MS = 2000;
 
-    const { initialEngine, modelProviderList, expanded = false, onUpdated }: Props = $props();
+    const { initialEngine, modelProviderList, expanded = false, canManage = true, onUpdated }: Props = $props();
 
     function normalizeBaseUrlForCompare(rawUrl: string | null | undefined): string | null {
         const trimmed = rawUrl?.trim() ?? "";
@@ -455,18 +456,20 @@
             <p class="text-sm text-muted-foreground">
                 Controls how Signet indexes and searches your Markdown files from Git repos and local folders.
             </p>
-            <div class="flex shrink-0 items-center gap-2">
-                {#if engine.mode === "hybrid" || isReindexing}
-                    <Button
-                        type="button"
-                        secondary
-                        disabled={engine.mode !== "hybrid" || isReindexing || isStartingReindex}
-                        onclick={handleReindex}>
-                        {isReindexing ? "Reindexing..." : isStartingReindex ? "Starting..." : "Reindex"}
-                    </Button>
-                {/if}
-                <Button primary type="button" onclick={openConfigModal}>Configure</Button>
-            </div>
+            {#if canManage}
+                <div class="flex shrink-0 items-center gap-2">
+                    {#if engine.mode === "hybrid" || isReindexing}
+                        <Button
+                            type="button"
+                            secondary
+                            disabled={engine.mode !== "hybrid" || isReindexing || isStartingReindex}
+                            onclick={handleReindex}>
+                            {isReindexing ? "Reindexing..." : isStartingReindex ? "Starting..." : "Reindex"}
+                        </Button>
+                    {/if}
+                    <Button primary type="button" onclick={openConfigModal}>Configure</Button>
+                </div>
+            {/if}
         </div>
 
         <Card spaceY>
@@ -642,18 +645,20 @@
                     {/if}
                 </div>
 
-                <div class="flex shrink-0 items-center gap-2">
-                    {#if engine.mode === "hybrid" || isReindexing}
-                        <Button
-                            type="button"
-                            secondary
-                            disabled={engine.mode !== "hybrid" || isReindexing || isStartingReindex}
-                            onclick={handleReindex}>
-                            {isReindexing ? "Reindexing..." : isStartingReindex ? "Starting..." : "Reindex"}
-                        </Button>
-                    {/if}
-                    <Button type="button" onclick={openConfigModal}>Configure</Button>
-                </div>
+                {#if canManage}
+                    <div class="flex shrink-0 items-center gap-2">
+                        {#if engine.mode === "hybrid" || isReindexing}
+                            <Button
+                                type="button"
+                                secondary
+                                disabled={engine.mode !== "hybrid" || isReindexing || isStartingReindex}
+                                onclick={handleReindex}>
+                                {isReindexing ? "Reindexing..." : isStartingReindex ? "Starting..." : "Reindex"}
+                            </Button>
+                        {/if}
+                        <Button type="button" onclick={openConfigModal}>Configure</Button>
+                    </div>
+                {/if}
             </div>
 
             {#if showProgressBar}

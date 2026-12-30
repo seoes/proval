@@ -5,6 +5,7 @@
     import Badge from "$lib/components/atom/Badge.svelte";
     import ResourceCard from "$lib/components/molecule/ResourceCard.svelte";
     import { truncateUrl } from "$lib/utils/label";
+    import { canCreateModelProvider } from "$lib/permission";
     import { openAlert, openConfirm } from "$lib/store/modal";
     import fetchApi from "$lib/utils";
     import type { ModelProviderResponse } from "@proval/types";
@@ -12,6 +13,7 @@
     import DefaultLayout from "$lib/components/layout/DefaultLayout.svelte";
 
     const { data }: PageProps = $props();
+    const canCreate = $derived(canCreateModelProvider(data.auth));
 
     let addModelProviderModalOpen = $state(false);
     let modelProviderList = $derived(data.modelProviderList);
@@ -92,23 +94,27 @@
 {/snippet}
 
 {#snippet addModelProviderAction()}
-    <Button
-        onclick={() => (addModelProviderModalOpen = true)}
-        size="sm"
-        class="gap-1.5 text-foreground hover:text-foreground/70">
-        <PlusIcon class="size-4" />
-        Add Model Provider
-    </Button>
+    {#if canCreate}
+        <Button
+            onclick={() => (addModelProviderModalOpen = true)}
+            size="sm"
+            class="gap-1.5 text-foreground hover:text-foreground/70">
+            <PlusIcon class="size-4" />
+            Add Model Provider
+        </Button>
+    {/if}
 {/snippet}
 
 <DefaultLayout title="Model Provider" actions={addModelProviderAction}>
     {#if modelProviderList.length === 0}
         <div class="rounded-xl bg-card px-6 py-14 text-center elevated">
             <p class="text-sm text-muted-foreground">No model providers connected yet.</p>
-            <Button primary onclick={() => (addModelProviderModalOpen = true)} size="sm" class="mt-4 gap-1.5">
-                <PlusIcon class="size-4" />
-                Add your first model provider
-            </Button>
+            {#if canCreate}
+                <Button primary onclick={() => (addModelProviderModalOpen = true)} size="sm" class="mt-4 gap-1.5">
+                    <PlusIcon class="size-4" />
+                    Add your first model provider
+                </Button>
+            {/if}
         </div>
     {:else}
         <div class="space-y-1 surface">
@@ -161,7 +167,7 @@
                                 {/if}
                             </div>
                         </div>
-                        {#if modelProvider.rateLimitResetAt}
+                        {#if modelProvider.rateLimitResetAt && modelProvider.canEdit}
                             <div class="relative z-10 shrink-0">
                                 <Button
                                     size="sm"

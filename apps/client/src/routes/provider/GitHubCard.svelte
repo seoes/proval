@@ -13,9 +13,11 @@
     const {
         app,
         installationList,
+        canManage = true,
     }: {
         app: PageData["app"];
         installationList: PageData["installationList"];
+        canManage?: boolean;
     } = $props();
 
     let registerModalOpen = $state(false);
@@ -171,14 +173,16 @@
                         <p class="truncate text-xs text-muted-foreground">App ID: {app.appId}</p>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive-muted hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50"
-                    aria-label="Delete GitHub App"
-                    onclick={deleteApp}
-                    disabled={isDeletingApp}>
-                    <TrashIcon class="size-4" />
-                </button>
+                {#if canManage}
+                    <button
+                        type="button"
+                        class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive-muted hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50"
+                        aria-label="Delete GitHub App"
+                        onclick={deleteApp}
+                        disabled={isDeletingApp}>
+                        <TrashIcon class="size-4" />
+                    </button>
+                {/if}
             </div>
 
             <div>
@@ -190,21 +194,26 @@
                         {#each installationList as installation (installation.id)}
                             <GitHubInstallationItem
                                 {installation}
+                                {canManage}
                                 onDelete={() => deleteInstallation(installation.id)} />
                         {/each}
                     </div>
-                    <div class="mt-3 flex items-center justify-center">
-                        <Button text onclick={getInstallUrl} disabled={isAddingInstallation}>
-                            {isAddingInstallation ? "Opening..." : "Connect GitHub account"}
-                        </Button>
-                    </div>
+                    {#if canManage}
+                        <div class="mt-3 flex items-center justify-center">
+                            <Button text onclick={getInstallUrl} disabled={isAddingInstallation}>
+                                {isAddingInstallation ? "Opening..." : "Connect GitHub account"}
+                            </Button>
+                        </div>
+                    {/if}
                 {:else}
                     <div class="flex flex-col items-center py-2 text-center">
                         <p class="text-secondary-foreground">No connected accounts</p>
                         <p class="mt-1 text-sm text-muted-foreground">Connect a GitHub account or organization</p>
-                        <Button primary onclick={getInstallUrl} disabled={isAddingInstallation} class="mt-4">
-                            {isAddingInstallation ? "Opening..." : "Connect GitHub account"}
-                        </Button>
+                        {#if canManage}
+                            <Button primary onclick={getInstallUrl} disabled={isAddingInstallation} class="mt-4">
+                                {isAddingInstallation ? "Opening..." : "Connect GitHub account"}
+                            </Button>
+                        {/if}
                     </div>
                 {/if}
             </div>
@@ -214,7 +223,9 @@
             <div class="flex flex-col items-center py-2 text-center">
                 <p class="text-secondary-foreground">No GitHub App configured</p>
                 <p class="mt-1 text-sm text-muted-foreground">Register a GitHub App to connect repositories</p>
-                <Button primary onclick={openRegisterModal} class="mt-4">Connect GitHub App</Button>
+                {#if canManage}
+                    <Button primary onclick={openRegisterModal} class="mt-4">Connect GitHub App</Button>
+                {/if}
             </div>
         </div>
     {/if}

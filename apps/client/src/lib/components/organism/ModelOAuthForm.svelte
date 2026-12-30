@@ -17,13 +17,14 @@
         authMethod: "xai_oauth" | "openai_oauth";
         mode: "create" | "edit";
         modelProviderId?: number;
+        readOnly?: boolean;
         initialData?: Pick<
             ModelProviderResponse,
             "label" | "timeoutSecond" | "requestConcurrency" | "activityConcurrency" | "reviewUnitCap" | "oauthStatus"
         >;
     }
 
-    const { authMethod, mode, modelProviderId, initialData }: Props = $props();
+    const { authMethod, mode, modelProviderId, readOnly = false, initialData }: Props = $props();
     const isOpenAi = $derived(authMethod === "openai_oauth");
     const providerName = $derived(isOpenAi ? "OpenAI" : "xAI");
 
@@ -46,7 +47,7 @@
     let copied = $state(false);
     let now = $state(Date.now());
     const oauthPending = $derived(oauthAttempt?.status === "pending");
-    const oauthLocked = $derived(oauthPending || oauthLoading);
+    const oauthLocked = $derived(readOnly || oauthPending || oauthLoading);
     let oauthTimer: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
     let oauthVersion = 0;
@@ -455,41 +456,46 @@
         {#if oauthMessage}<p role="status" class="text-sm text-muted-foreground">{oauthMessage}</p>{/if}
     </Card>
     <div class="flex flex-wrap justify-between gap-3 pt-2">
-        <div class="flex flex-wrap gap-3 text-sm">
-            {#if mode === "edit"}<Button primary type="submit" disabled={oauthLocked}>Save</Button>{/if}
-            <Button
-                primary={mode === "create"}
-                secondary={mode === "edit"}
-                type="button"
-                onclick={startAuthorization}
-                disabled={oauthLocked}>
-                {oauthLoading
-                    ? "Connecting..."
-                    : mode === "edit"
-                      ? `Reconnect ${providerName}`
-                      : `Connect to ${providerName}`}
-            </Button>
-            {#if mode === "edit"}<Button text onclick={openTestModal} disabled={oauthLocked}>
-                    Test Connection
-                </Button>{/if}
-        </div>
-        <div>
-            {#if mode === "edit" && modelProviderId}
+        {#if readOnly}
+            <p class="self-center text-sm text-muted-foreground">You have read-only access to this model provider.</p>
+            <Button secondary onclick={() => goto("/model-provider")} type="button">Back</Button>
+        {:else}
+            <div class="flex flex-wrap gap-3 text-sm">
+                {#if mode === "edit"}<Button primary type="submit" disabled={oauthLocked}>Save</Button>{/if}
                 <Button
-                    text
-                    disabled={oauthLocked}
-                    onclick={() => {
-                        removeModelProvider(modelProviderId);
-                    }}
-                    type="button">
-                    Remove
+                    primary={mode === "create"}
+                    secondary={mode === "edit"}
+                    type="button"
+                    onclick={startAuthorization}
+                    disabled={oauthLocked}>
+                    {oauthLoading
+                        ? "Connecting..."
+                        : mode === "edit"
+                          ? `Reconnect ${providerName}`
+                          : `Connect to ${providerName}`}
                 </Button>
-            {:else if mode === "create"}
-                <Button text onclick={() => goto("/model-provider")} type="button" disabled={oauthLocked}>
-                    Cancel
-                </Button>
-            {/if}
-        </div>
+                {#if mode === "edit"}<Button text onclick={openTestModal} disabled={oauthLocked}>
+                        Test Connection
+                    </Button>{/if}
+            </div>
+            <div>
+                {#if mode === "edit" && modelProviderId}
+                    <Button
+                        text
+                        disabled={oauthLocked}
+                        onclick={() => {
+                            removeModelProvider(modelProviderId);
+                        }}
+                        type="button">
+                        Remove
+                    </Button>
+                {:else if mode === "create"}
+                    <Button text onclick={() => goto("/model-provider")} type="button" disabled={oauthLocked}>
+                        Cancel
+                    </Button>
+                {/if}
+            </div>
+        {/if}
     </div>
 </form>
 

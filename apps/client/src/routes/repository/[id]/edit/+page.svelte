@@ -1,7 +1,9 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
+    import Button from "$lib/components/atom/Button.svelte";
     import DefaultLayout from "$lib/components/layout/DefaultLayout.svelte";
     import RepositoryForm from "$lib/components/organism/RepositoryForm.svelte";
+    import { canManageRepository } from "$lib/permission";
     import { openAlert, openConfirm } from "$lib/store/modal";
     import fetchApi from "$lib/utils";
     import { loadGitAccessRepositoryList, loadGitHubInstallationRepositoryList } from "$lib/utils/repository-list";
@@ -10,6 +12,7 @@
     import type { PageProps } from "./$types";
 
     const { data }: PageProps = $props();
+    const canManage = $derived(canManageRepository(data.auth));
 
     const storedGitHostId =
         data.repository.provider === "github"
@@ -101,6 +104,12 @@
 </script>
 
 <DefaultLayout narrow title="Config Repository">
+    {#if !canManage}
+        <div class="rounded-xl bg-card px-6 py-10 text-center elevated">
+            <p class="text-sm text-muted-foreground">You do not have permission to edit repositories.</p>
+            <Button secondary href="/repository/{data.repository.id}" size="sm" class="mt-4">Back to repository</Button>
+        </div>
+    {:else}
     <RepositoryForm
         editRepositoryId={data.repository.id}
         modelList={data.modelList}
@@ -146,4 +155,5 @@
         onSubmit={handleSubmit}
         onCancel={handleCancel}
         onDelete={handleDelete} />
+    {/if}
 </DefaultLayout>

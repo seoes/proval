@@ -8,6 +8,7 @@
     import Badge from "$lib/components/atom/Badge.svelte";
     import GitProviderIcon from "$lib/components/atom/GitProviderIcon.svelte";
     import { GearIcon } from "phosphor-svelte";
+    import { canManageRepository } from "$lib/permission";
     import { replyOptionBadge } from "$lib/utils/label";
     import fetchApi from "$lib/utils";
     import { openAlert } from "$lib/store/modal";
@@ -21,6 +22,7 @@
     } as const;
 
     const { data }: PageProps = $props();
+    const canManage = $derived(canManageRepository(data.auth));
 
     const VALID_RANGES: DashboardRange[] = ["24h", "7d", "30d", "mtd", "year"];
     const rangeStorageKey = $derived(`proval.repository.${data.repositoryId}.range`);
@@ -227,12 +229,14 @@
                             {openInGitText}
                         </a>
                     {/if}
-                    <a
-                        href="/repository/{data.repository.id}/edit"
-                        class="inline-flex size-8 items-center justify-center rounded-lg bg-card text-secondary-foreground elevated transition-colors hover:bg-accent"
-                        aria-label="Repository settings">
-                        <GearIcon class="size-4" />
-                    </a>
+                    {#if canManage}
+                        <a
+                            href="/repository/{data.repository.id}/edit"
+                            class="inline-flex size-8 items-center justify-center rounded-lg bg-card text-secondary-foreground elevated transition-colors hover:bg-accent"
+                            aria-label="Repository settings">
+                            <GearIcon class="size-4" />
+                        </a>
+                    {/if}
                 </div>
             </div>
         </div>

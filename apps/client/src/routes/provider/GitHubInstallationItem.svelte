@@ -5,9 +5,11 @@
 
     let {
         installation,
+        canManage = true,
         onDelete,
     }: {
         installation: GitHubInstallationResponse;
+        canManage?: boolean;
         onDelete: () => void;
     } = $props();
 </script>
@@ -24,11 +26,13 @@
             </p>
         </div>
     </div>
-    <button
-        type="button"
-        class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive-muted hover:text-destructive"
-        aria-label="Remove connected account"
-        onclick={onDelete}>
-        <TrashIcon class="size-4" />
-    </button>
+    {#if canManage}
+        <button
+            type="button"
+            class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive-muted hover:text-destructive"
+            aria-label="Remove connected account"
+            onclick={onDelete}>
+            <TrashIcon class="size-4" />
+        </button>
+    {/if}
 </div>

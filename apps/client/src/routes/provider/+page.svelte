@@ -6,6 +6,7 @@
     import AccessItem from "./AccessItem.svelte";
     import AccessForm from "./AccessForm.svelte";
     import GitHubCard from "./GitHubCard.svelte";
+    import { canManageGitProvider } from "$lib/permission";
     import fetchApi from "$lib/utils";
     import PatchSecret from "$lib/components/molecule/PatchSecret.svelte";
     import { openAlert, openConfirm } from "$lib/store/modal";
@@ -29,6 +30,7 @@
     };
 
     let { data }: PageProps = $props();
+    const canManage = $derived(canManageGitProvider(data.auth));
 
     let accessList = $state<AccessResponse[]>(data.accessList);
     let showModal = $state(false);
@@ -179,6 +181,7 @@
                         {#each gitlabList as item (item.id)}
                             <AccessItem
                                 {item}
+                                {canManage}
                                 {testResult}
                                 isTesting={isTestingId === item.id}
                                 onTest={() => testAccess(item.id)}
@@ -192,13 +195,15 @@
                         <p class="mt-1 text-sm text-muted-foreground">
                             Add a GitLab access token to connect repositories
                         </p>
-                        <Button primary onclick={() => openAddModal("gitlab")} class="mt-4">
-                            Add GitLab connection
-                        </Button>
+                        {#if canManage}
+                            <Button primary onclick={() => openAddModal("gitlab")} class="mt-4">
+                                Add GitLab connection
+                            </Button>
+                        {/if}
                     </div>
                 {/if}
 
-                {#if gitlabList.length > 0}
+                {#if canManage && gitlabList.length > 0}
                     <div class="mt-3 flex items-center justify-center">
                         <Button text onclick={() => openAddModal("gitlab")}>Add GitLab connection</Button>
                     </div>
@@ -213,6 +218,7 @@
                         {#each forgejoList as item (item.id)}
                             <AccessItem
                                 {item}
+                                {canManage}
                                 {testResult}
                                 isTesting={isTestingId === item.id}
                                 onTest={() => testAccess(item.id)}
@@ -226,13 +232,15 @@
                         <p class="mt-1 text-sm text-muted-foreground">
                             Add a Forgejo access token to connect repositories
                         </p>
-                        <Button primary onclick={() => openAddModal("forgejo")} class="mt-4">
-                            Add Forgejo connection
-                        </Button>
+                        {#if canManage}
+                            <Button primary onclick={() => openAddModal("forgejo")} class="mt-4">
+                                Add Forgejo connection
+                            </Button>
+                        {/if}
                     </div>
                 {/if}
 
-                {#if forgejoList.length > 0}
+                {#if canManage && forgejoList.length > 0}
                     <div class="mt-3 flex items-center justify-center">
                         <Button text onclick={() => openAddModal("forgejo")}>Add Forgejo connection</Button>
                     </div>
@@ -240,7 +248,7 @@
             </div>
         </Card>
 
-        <GitHubCard app={data.app} installationList={data.installationList} />
+        <GitHubCard app={data.app} installationList={data.installationList} {canManage} />
     </div>
 
     <Modal bind:open={showModal} onclose={closeAccessModal} class="max-w-md">

@@ -20,6 +20,7 @@
     interface Props {
         mode: "create" | "edit";
         modelProviderId?: number;
+        readOnly?: boolean;
         initialData?: Pick<
             ModelProviderResponse,
             | "provider"
@@ -35,7 +36,7 @@
         >;
     }
 
-    const { mode, modelProviderId, initialData }: Props = $props();
+    const { mode, modelProviderId, readOnly = false, initialData }: Props = $props();
 
     let provider = $state<LlmApiProvider>(initialData?.provider ?? "openai");
     let label = $state(initialData?.label ?? "");
@@ -66,6 +67,9 @@
 
     async function handleSubmit(e: Event) {
         e.preventDefault();
+        if (readOnly) {
+            return;
+        }
         if (!label) {
             await openAlert("Display Name is required");
             return;
@@ -333,7 +337,7 @@
             {/snippet}
         </FormField>
 
-        {#if mode === "edit" && modelProviderId}
+        {#if mode === "edit" && modelProviderId && !readOnly}
             <div class="flex justify-end pt-2">
                 <Button text onclick={() => (apiKeyModalOpen = true)} type="button" class="w-auto text-xs">
                     Update API Key
@@ -394,26 +398,33 @@
         </div>
     </Card>
     <div class="flex flex-wrap justify-between gap-3 pt-2">
-        <div class="flex flex-wrap gap-3 text-sm">
-            <Button primary type="submit">{mode === "create" ? "Create" : "Save"}</Button>
-            {#if mode === "create"}
-                <Button text class="whitespace-nowrap" onclick={openTestModal} type="button">Test Connection</Button>
-            {/if}
-        </div>
-        <div>
-            {#if mode === "edit" && modelProviderId}
-                <Button
-                    text
-                    onclick={() => {
-                        removeModelProvider(modelProviderId);
-                    }}
-                    type="button">
-                    Remove
-                </Button>
-            {:else if mode === "create"}
-                <Button text onclick={() => goto("/model-provider")} type="button">Cancel</Button>
-            {/if}
-        </div>
+        {#if readOnly}
+            <p class="self-center text-sm text-muted-foreground">You have read-only access to this model provider.</p>
+            <Button secondary onclick={() => goto("/model-provider")} type="button">Back</Button>
+        {:else}
+            <div class="flex flex-wrap gap-3 text-sm">
+                <Button primary type="submit">{mode === "create" ? "Create" : "Save"}</Button>
+                {#if mode === "create"}
+                    <Button text class="whitespace-nowrap" onclick={openTestModal} type="button">
+                        Test Connection
+                    </Button>
+                {/if}
+            </div>
+            <div>
+                {#if mode === "edit" && modelProviderId}
+                    <Button
+                        text
+                        onclick={() => {
+                            removeModelProvider(modelProviderId);
+                        }}
+                        type="button">
+                        Remove
+                    </Button>
+                {:else if mode === "create"}
+                    <Button text onclick={() => goto("/model-provider")} type="button">Cancel</Button>
+                {/if}
+            </div>
+        {/if}
     </div>
 </form>
 

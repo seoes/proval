@@ -9,6 +9,7 @@
     import InputCombobox from "$lib/components/atom/InputCombobox.svelte";
     import FormField from "$lib/components/molecule/FormField.svelte";
     import { repositoryLanguageList } from "$lib/repositoryLanguageList";
+    import { canManageInstanceSettings } from "$lib/permission";
     import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
     import fetchApi from "$lib/utils";
     import { openAlert, openConfirm } from "$lib/store/modal";
@@ -30,8 +31,8 @@
     let isLoggingOut = $state(false);
 
     const isLoggedIn = $derived(!!data.auth.user);
-    const canEditSettings = $derived(data.auth.user?.role === "admin");
-    const canEditUserPrompt = $derived(!data.auth.isAuthEnabled || data.auth.user?.role === "admin");
+    const canEditSettings = $derived(canManageInstanceSettings(data.auth));
+    const canEditUserPrompt = $derived(canManageInstanceSettings(data.auth));
     const trimmedUserPrompt = $derived(userPrompt.trim());
     const userPromptLength = $derived(userPrompt.length);
     const isUserPromptDirty = $derived(trimmedUserPrompt !== savedUserPrompt);
@@ -388,7 +389,7 @@
         {/if}
 
         {#if data.auth.user}
-            <ApiTokenCard tokenList={data.tokenList} />
+            <ApiTokenCard tokenList={data.tokenList} userRole={data.auth.user.role} />
         {/if}
 
         {#if data.auth.user}

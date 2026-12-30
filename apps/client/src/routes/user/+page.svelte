@@ -4,11 +4,13 @@
     import Badge from "$lib/components/atom/Badge.svelte";
     import Button from "$lib/components/atom/Button.svelte";
     import Modal from "$lib/components/atom/Modal.svelte";
+    import Select from "$lib/components/atom/Select.svelte";
     import { UserIcon } from "phosphor-svelte";
     import { openConfirm, openAlert } from "$lib/store/modal";
     import fetchApi, { formatTimeAgo } from "$lib/utils";
     import { formatLocalDateOnly } from "$lib/utils/date.js";
-    import type { UserResponse } from "@proval/types";
+    import { userRoleValueList } from "@proval/types";
+    import type { UserResponse, UserRole } from "@proval/types";
     import { SvelteSet } from "svelte/reactivity";
     import type { PageProps } from "./$types";
 
@@ -18,6 +20,12 @@
     const deletingIdSet = new SvelteSet<string>();
     let selectedUser = $state<UserResponse | null>(null);
     let detailModalOpen = $state(false);
+    let isUpdatingRole = $state(false);
+
+    const roleOptionList = userRoleValueList.map((role) => ({
+        value: role,
+        label: role.charAt(0).toUpperCase() + role.slice(1),
+    }));
 
     const adminCount = $derived(userList.filter((user) => user.role === "admin").length);
 
@@ -47,6 +55,35 @@
             return true;
         }
         return false;
+    }
+
+    async function onRoleChange(user: UserResponse, nextRole: UserRole) {
+        if (nextRole === user.role || isUpdatingRole || user.id === data.auth.user?.id) {
+            return;
+        }
+        isUpdatingRole = true;
+        try {
+            const response = await fetchApi(`/user/${user.id}/role`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ role: nextRole }),
+            });
+            if (!response.ok) {
+                const body = await response.json().catch(() => ({}));
+                const message = typeof body.error === "string" ? body.error : "Failed to update user role";
+                await openAlert(message);
+                return;
+            }
+            const updated = (await response.json()) as UserResponse;
+            userList = userList.map((row) => (row.id === updated.id ? updated : row));
+            if (selectedUser?.id === updated.id) {
+                selectedUser = updated;
+            }
+        } catch {
+            await openAlert("Failed to update user role");
+        } finally {
+            isUpdatingRole = false;
+        }
     }
 
     async function onDelete(user: UserResponse) {
@@ -105,6 +142,8 @@
                     <span class="min-w-0 truncate text-sm text-foreground">{user.email}</span>
                     {#if user.role === "admin"}
                         <Badge class="shrink-0 select-none" variant="primary">admin</Badge>
+                    {:else if user.role === "maintainer"}
+                        <Badge class="shrink-0 select-none" variant="warning">maintainer</Badge>
                     {/if}
                 </button>
             {/each}
@@ -125,8 +164,21 @@
                 <p class="min-w-0 truncate text-base font-medium text-foreground">{selectedUser.email}</p>
                 {#if selectedUser.role === "admin"}
                     <Badge class="shrink-0" variant="primary">admin</Badge>
+                {:else if selectedUser.role === "maintainer"}
+                    <Badge class="shrink-0" variant="warning">maintainer</Badge>
                 {/if}
             </div>
+
+            <Select
+                label="Role"
+                options={roleOptionList}
+                value={selectedUser.role}
+                disabled={selectedUser.id === data.auth.user?.id || isUpdatingRole}
+                onValueChange={(nextRole) => {
+                    if (selectedUser) {
+                        void onRoleChange(selectedUser, nextRole);
+                    }
+                }} />
 
             <p class="text-sm text-muted-foreground">{formatJoinedLabel(selectedUser.createdAt)}</p>
             <p class="text-sm text-muted-foreground">

@@ -13,8 +13,13 @@
             authMethod={data.modelProvider.authMethod}
             mode="edit"
             modelProviderId={data.modelProvider.id}
+            readOnly={!data.modelProvider.canEdit}
             initialData={data.modelProvider} />
     {:else}
-        <ModelAPIForm mode="edit" modelProviderId={data.modelProvider.id} initialData={data.modelProvider} />
+        <ModelAPIForm
+            mode="edit"
+            modelProviderId={data.modelProvider.id}
+            readOnly={!data.modelProvider.canEdit}
+            initialData={data.modelProvider} />
     {/if}
 </DefaultLayout>

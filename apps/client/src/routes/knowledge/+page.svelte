@@ -6,6 +6,7 @@
     import Modal from "$lib/components/atom/Modal.svelte";
     import Card from "$lib/components/layout/Card.svelte";
     import DefaultLayout from "$lib/components/layout/DefaultLayout.svelte";
+    import { canManageKnowledge } from "$lib/permission";
     import { openAlert, openConfirm } from "$lib/store/modal";
     import fetchApi, { formatTimeAgo } from "$lib/utils";
     import type {
@@ -27,6 +28,7 @@
     type KnowledgeTab = "files" | "search" | "external" | "test";
 
     const { data }: PageProps = $props();
+    const canManage = $derived(canManageKnowledge(data.auth));
 
     let engine = $state<KnowledgeEngineResponse>(data.engine);
     let sourceList = $state<KnowledgeSourceResponse[]>(data.sourceList);
@@ -379,15 +381,17 @@
                         Git repositories and mounted local Markdown folders synced and indexed by Signet.
                     </p>
                     <div class="flex flex-wrap items-center gap-2">
-                        {#if hasSyncableSource}
-                            <Button secondary disabled={isSyncingAll} onclick={handleSyncAll}>
-                                {isSyncingAll ? "Syncing all..." : "Sync All"}
-                            </Button>
+                        {#if canManage}
+                            {#if hasSyncableSource}
+                                <Button secondary disabled={isSyncingAll} onclick={handleSyncAll}>
+                                    {isSyncingAll ? "Syncing all..." : "Sync All"}
+                                </Button>
+                            {/if}
+                            {#if data.providerOptionList.length > 0}
+                                <Button secondary onclick={() => (bulkModalOpen = true)}>Add Multiple</Button>
+                            {/if}
+                            <Button primary onclick={() => openCreateModal("git_repository")}>Add Source</Button>
                         {/if}
-                        {#if data.providerOptionList.length > 0}
-                            <Button secondary onclick={() => (bulkModalOpen = true)}>Add Multiple</Button>
-                        {/if}
-                        <Button primary onclick={() => openCreateModal("git_repository")}>Add Source</Button>
                     </div>
                 </div>
 
@@ -398,7 +402,11 @@
                             <Description class="mb-0 max-w-md">
                                 Add a Git repository or mounted local directory containing your Markdown documentation.
                             </Description>
-                            <Button primary onclick={() => openCreateModal("git_repository")}>Add First Source</Button>
+                            {#if canManage}
+                                <Button primary onclick={() => openCreateModal("git_repository")}>
+                                    Add First Source
+                                </Button>
+                            {/if}
                         </div>
                     </Card>
                 {:else}
@@ -451,16 +459,20 @@
                                         {/if}
                                     </div>
 
-                                    <div class="flex shrink-0 items-center gap-2">
-                                        <Button
-                                            type="button"
-                                            disabled={syncingSourceIdSet.includes(source.id)}
-                                            onclick={() => handleSync(source)}>
-                                            {syncingSourceIdSet.includes(source.id) ? "Syncing..." : "Sync now"}
-                                        </Button>
-                                        <Button type="button" onclick={() => openEditModal(source)}>Edit</Button>
-                                        <Button text type="button" onclick={() => handleDelete(source)}>Delete</Button>
-                                    </div>
+                                    {#if canManage}
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            <Button
+                                                type="button"
+                                                disabled={syncingSourceIdSet.includes(source.id)}
+                                                onclick={() => handleSync(source)}>
+                                                {syncingSourceIdSet.includes(source.id) ? "Syncing..." : "Sync now"}
+                                            </Button>
+                                            <Button type="button" onclick={() => openEditModal(source)}>Edit</Button>
+                                            <Button text type="button" onclick={() => handleDelete(source)}>
+                                                Delete
+                                            </Button>
+                                        </div>
+                                    {/if}
                                 </div>
                             </Card>
                         {/each}
@@ -489,6 +501,7 @@
         {:else if activeTab === "search"}
             <KnowledgeEngineCard
                 expanded
+                {canManage}
                 initialEngine={engine}
                 modelProviderList={data.modelProviderList}
                 onUpdated={(nextEngine) => {
@@ -501,7 +514,9 @@
                         External HTTP RAG services queried live during reviews. No files are synced and no local vectors
                         are created.
                     </p>
-                    <Button primary onclick={() => openCreateModal("external_rag")}>Add External RAG</Button>
+                    {#if canManage}
+                        <Button primary onclick={() => openCreateModal("external_rag")}>Add External RAG</Button>
+                    {/if}
                 </div>
 
                 {#if externalRagSourceList.length === 0}
@@ -512,7 +527,11 @@
                                 Connect an existing Qdrant, Dify, or custom HTTP RAG API without duplicating vectors in
                                 Signet.
                             </Description>
-                            <Button primary onclick={() => openCreateModal("external_rag")}>Add External RAG</Button>
+                            {#if canManage}
+                                <Button primary onclick={() => openCreateModal("external_rag")}>
+                                    Add External RAG
+                                </Button>
+                            {/if}
                         </div>
                     </Card>
                 {:else}
@@ -555,16 +574,20 @@
                                         {/if}
                                     </div>
 
-                                    <div class="flex shrink-0 items-center gap-2">
-                                        <Button
-                                            type="button"
-                                            disabled={testingSourceIdSet.includes(source.id)}
-                                            onclick={() => handleTestSource(source)}>
-                                            {testingSourceIdSet.includes(source.id) ? "Testing..." : "Test"}
-                                        </Button>
-                                        <Button type="button" onclick={() => openEditModal(source)}>Edit</Button>
-                                        <Button text type="button" onclick={() => handleDelete(source)}>Delete</Button>
-                                    </div>
+                                    {#if canManage}
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            <Button
+                                                type="button"
+                                                disabled={testingSourceIdSet.includes(source.id)}
+                                                onclick={() => handleTestSource(source)}>
+                                                {testingSourceIdSet.includes(source.id) ? "Testing..." : "Test"}
+                                            </Button>
+                                            <Button type="button" onclick={() => openEditModal(source)}>Edit</Button>
+                                            <Button text type="button" onclick={() => handleDelete(source)}>
+                                                Delete
+                                            </Button>
+                                        </div>
+                                    {/if}
                                 </div>
                             </Card>
                         {/each}
@@ -639,6 +662,7 @@
     </div>
 </DefaultLayout>
 
+{#if canManage}
 <Modal bind:open={formModalOpen} class="flex max-h-[85dvh] max-w-xl flex-col overflow-hidden p-0">
     <div class="flex shrink-0 items-center justify-between border-b border-border px-6 py-4">
         <h2 class="text-lg font-semibold text-foreground">
@@ -689,6 +713,7 @@
             onCancel={() => (bulkModalOpen = false)} />
     {/if}
 </Modal>
+{/if}
 
 <Modal bind:open={previewModalOpen} class="max-w-3xl">
     {#if previewHit}

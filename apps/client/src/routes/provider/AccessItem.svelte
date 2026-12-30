@@ -11,6 +11,7 @@
 
     let {
         item,
+        canManage = true,
         testResult,
         isTesting,
         onTest,
@@ -18,6 +19,7 @@
         onDelete,
     }: {
         item: AccessResponse;
+        canManage?: boolean;
         testResult: TestResult | null;
         isTesting: boolean;
         onTest: () => void;
@@ -32,28 +34,34 @@
         <div class="flex min-w-0 flex-1 items-center gap-2">
             <GitProviderIcon provider={item.provider} boxed />
             <div class="ml-1.5 min-w-0">
-                <!-- Link covers the whole row so the action buttons can stay outside the anchor -->
-                <a
-                    href="/provider/{item.id}/edit"
-                    class="block truncate text-sm font-medium text-foreground after:absolute after:inset-0">
-                    {item.name}
-                </a>
+                {#if canManage}
+                    <!-- Link covers the whole row so the action buttons can stay outside the anchor -->
+                    <a
+                        href="/provider/{item.id}/edit"
+                        class="block truncate text-sm font-medium text-foreground after:absolute after:inset-0">
+                        {item.name}
+                    </a>
+                {:else}
+                    <p class="truncate text-sm font-medium text-foreground">{item.name}</p>
+                {/if}
                 <p class="truncate text-xs text-muted-foreground">{item.baseUrl}</p>
             </div>
         </div>
-        <div class="relative z-10 ml-auto flex shrink-0 items-center gap-3">
-            <Button text size="sm" onclick={onTest} disabled={isTesting}>
-                {isTesting ? "Testing..." : "Test Connection"}
-            </Button>
-            <Button text size="sm" onclick={onUpdateToken}>Update Access Token</Button>
-            <button
-                type="button"
-                class="{iconButtonClass} hover:bg-destructive-muted hover:text-destructive"
-                aria-label="Delete connection"
-                onclick={onDelete}>
-                <TrashIcon class="size-4" />
-            </button>
-        </div>
+        {#if canManage}
+            <div class="relative z-10 ml-auto flex shrink-0 items-center gap-3">
+                <Button text size="sm" onclick={onTest} disabled={isTesting}>
+                    {isTesting ? "Testing..." : "Test Connection"}
+                </Button>
+                <Button text size="sm" onclick={onUpdateToken}>Update Access Token</Button>
+                <button
+                    type="button"
+                    class="{iconButtonClass} hover:bg-destructive-muted hover:text-destructive"
+                    aria-label="Delete connection"
+                    onclick={onDelete}>
+                    <TrashIcon class="size-4" />
+                </button>
+            </div>
+        {/if}
     </div>
     {#if testResult?.id === item.id}
         <div

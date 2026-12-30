@@ -8,14 +8,16 @@
     import fetchApi from "$lib/utils";
     import { formatTimeAgo } from "$lib/utils";
     import { openAlert, openConfirm } from "$lib/store/modal";
-    import { apiScopeValueList } from "@proval/types";
-    import type { ApiScope, ApiTokenResponse } from "@proval/types";
+    import { getAllowedApiScopeList } from "$lib/permission";
+    import type { ApiScope, ApiTokenResponse, UserRole } from "@proval/types";
 
     interface Props {
         tokenList: ApiTokenResponse[];
+        userRole: UserRole;
     }
 
-    let { tokenList }: Props = $props();
+    let { tokenList, userRole }: Props = $props();
+    const allowedScopeList = $derived(getAllowedApiScopeList(userRole));
 
     // Seeded from the loader and resynced if the page reloads. Create and revoke
     // update it in place so the list does not need a round trip.
@@ -201,7 +203,7 @@
                     <FieldTitle class="mb-1 ml-1">Scopes</FieldTitle>
                     <Description placement="below">A request to anything outside these scopes is refused.</Description>
                     <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {#each apiScopeValueList as scope (scope)}
+                        {#each allowedScopeList as scope (scope)}
                             <label class="flex items-center gap-2 text-sm text-foreground">
                                 <input
                                     type="checkbox"

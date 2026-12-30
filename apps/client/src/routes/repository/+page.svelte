@@ -4,6 +4,7 @@
     import Button from "$lib/components/atom/Button.svelte";
     import DefaultLayout from "$lib/components/layout/DefaultLayout.svelte";
     import ResourceCard from "$lib/components/molecule/ResourceCard.svelte";
+    import { canManageRepository } from "$lib/permission";
     import { formatTimeAgo } from "$lib/utils";
     import { replyOptionBadge } from "$lib/utils/label";
     import { PlusIcon } from "phosphor-svelte";
@@ -11,6 +12,7 @@
     import type { PageProps } from "./$types";
 
     const { data }: PageProps = $props();
+    const canManage = $derived(canManageRepository(data.auth));
 
     let selectMode = $state(false);
     let selectedIdList = $state<number[]>([]);
@@ -57,27 +59,31 @@
 </script>
 
 {#snippet addRepositoryAction()}
-    <div class="flex items-center gap-2">
-        {#if data.repositoryList.length > 0}
-            <Button size="sm" secondary={!selectMode} primary={selectMode} onclick={toggleSelectMode}>
-                {selectMode ? "Done" : "Select"}
+    {#if canManage}
+        <div class="flex items-center gap-2">
+            {#if data.repositoryList.length > 0}
+                <Button size="sm" secondary={!selectMode} primary={selectMode} onclick={toggleSelectMode}>
+                    {selectMode ? "Done" : "Select"}
+                </Button>
+            {/if}
+            <Button href="/repository/create" size="sm" class="gap-1.5 text-foreground hover:text-foreground/70">
+                <PlusIcon class="size-4" />
+                Add Repository
             </Button>
-        {/if}
-        <Button href="/repository/create" size="sm" class="gap-1.5 text-foreground hover:text-foreground/70">
-            <PlusIcon class="size-4" />
-            Add Repository
-        </Button>
-    </div>
+        </div>
+    {/if}
 {/snippet}
 
 <DefaultLayout title="Repository" actions={addRepositoryAction}>
     {#if data.repositoryList.length === 0}
         <div class="rounded-xl bg-card px-6 py-14 text-center elevated">
             <p class="text-sm text-muted-foreground">No repositories connected yet.</p>
-            <Button primary href="/repository/create" size="sm" class="mt-4 gap-1.5">
-                <PlusIcon class="size-4" />
-                Add your first repository
-            </Button>
+            {#if canManage}
+                <Button primary href="/repository/create" size="sm" class="mt-4 gap-1.5">
+                    <PlusIcon class="size-4" />
+                    Add your first repository
+                </Button>
+            {/if}
         </div>
     {:else}
         <div class={selectMode && selectedIdList.length > 0 ? "pb-20" : ""}>
@@ -178,7 +184,7 @@
             </div>
         </div>
 
-        {#if selectMode && selectedIdList.length > 0}
+        {#if canManage && selectMode && selectedIdList.length > 0}
             <div
                 class="fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 rounded-xl border border-border bg-popover px-4 py-2.5 text-popover-foreground shadow-lg">
                 <span class="whitespace-nowrap text-sm font-medium text-foreground">
@@ -190,11 +196,13 @@
             </div>
         {/if}
 
-        <RepositoryBulkEditModal
-            bind:open={bulkModalOpen}
-            {selectedRepositoryList}
-            modelList={data.modelList}
-            knowledgeSourceList={data.knowledgeSourceList}
-            onApplied={handleBulkApplied} />
+        {#if canManage}
+            <RepositoryBulkEditModal
+                bind:open={bulkModalOpen}
+                {selectedRepositoryList}
+                modelList={data.modelList}
+                knowledgeSourceList={data.knowledgeSourceList}
+                onApplied={handleBulkApplied} />
+        {/if}
     {/if}
 </DefaultLayout>
