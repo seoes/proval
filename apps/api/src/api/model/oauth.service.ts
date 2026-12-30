@@ -1,5 +1,6 @@
 import db, { modelProviderTable, and, eq } from "@proval/db";
-import type { OAuthAttemptInput, OAuthAttemptResponse } from "@proval/types";
+import type { OAuthAttemptInput, OAuthAttemptResponse, UserResponse } from "@proval/types";
+import { canEditOwnedResource } from "../auth/permission.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { decrypt, encrypt } from "../../util/encrypt.js";
 import { getChatGptAccountId, oauthProviderMap } from "../../agent/llm/oauth.js";
@@ -34,6 +35,7 @@ type Credential = {
 
 type Attempt = {
     owner: string;
+    createdByUserId: string | null;
     input: OAuthAttemptInput;
     response: OAuthAttemptResponse;
     abort: AbortController;
@@ -104,7 +106,12 @@ export class OAuthService {
         return { clientId, accessToken, refreshToken, expiresAt };
     }
 
-    public async start(owner: string, input: unknown): Promise<OAuthAttemptResponse> {
+    public async start(
+        owner: string,
+        input: unknown,
+        actor: UserResponse | null = null,
+        isAuthEnabled = false,
+    ): Promise<OAuthAttemptResponse> {
         const attemptInput = oauthAttemptSchema.parse(input);
         const { name, clientId } = oauthProviderMap[attemptInput.authMethod];
         if (this.startingOwnerSet.has(owner)) throw new OAuthError("Authorization is already starting", 409);
@@ -116,6 +123,9 @@ export class OAuthService {
         if (attemptInput.modelProviderId !== undefined) {
             const provider = this.provider(attemptInput.modelProviderId);
             if (provider.authMethod !== attemptInput.authMethod) throw new OAuthError("OAuth provider not found", 404);
+            if (!canEditOwnedResource(actor, provider.createdByUserId, isAuthEnabled)) {
+                throw new OAuthError("Forbidden", 403);
+            }
             originalCredential = provider.oauthCredential;
         }
 
@@ -168,6 +178,7 @@ export class OAuthService {
 
             const attempt: Attempt = {
                 owner,
+                createdByUserId: actor?.id ?? null,
                 input: attemptInput,
                 originalCredential,
                 abort: new AbortController(),
@@ -335,6 +346,7 @@ export class OAuthService {
                                 provider: "openai_responses",
                                 baseUrl,
                                 authMethod,
+                                createdByUserId: attempt.createdByUserId,
                                 ...value,
                             })
                             .returning({ id: modelProviderTable.id })

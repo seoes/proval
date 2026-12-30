@@ -15,7 +15,9 @@ import type {
     ModelProviderUpdateInput,
     ModelProviderModelListResponse,
     ReasoningEffort,
+    UserResponse,
 } from "@proval/types";
+import { canEditOwnedResource } from "../auth/permission.js";
 import OpenAI from "openai";
 import { log, logError } from "../../util/log.js";
 import { decrypt, encrypt } from "../../util/encrypt.js";
@@ -85,7 +87,10 @@ export class ModelProviderService {
         return rows[0];
     }
 
-    public async create(data: ModelProviderCreateInput): Promise<ModelProvider> {
+    public async create(
+        data: ModelProviderCreateInput,
+        createdByUserId: string | null = null,
+    ): Promise<ModelProvider> {
         const input = z
             .object({
                 provider: providerSchema,
@@ -104,7 +109,7 @@ export class ModelProviderService {
             .parse(data);
         const result = await db
             .insert(modelProviderTable)
-            .values({ ...input, apiKey: encrypt(input.apiKey) })
+            .values({ ...input, apiKey: encrypt(input.apiKey), createdByUserId })
             .returning();
         return result[0];
     }
@@ -150,7 +155,11 @@ export class ModelProviderService {
             .where(eq(modelProviderTable.id, modelProviderId));
     }
 
-    public toResponse(modelProvider: ModelProvider): ModelProviderResponse {
+    public toResponse(
+        modelProvider: ModelProvider,
+        actor: UserResponse | null = null,
+        isAuthEnabled = false,
+    ): ModelProviderResponse {
         const {
             id,
             provider,
@@ -167,6 +176,7 @@ export class ModelProviderService {
             oauthStatus,
             rateLimitResetAt,
             rateLimitDescription,
+            createdByUserId,
             createdAt,
             updatedAt,
         } = modelProvider;
@@ -187,6 +197,8 @@ export class ModelProviderService {
             oauthStatus,
             rateLimitResetAt,
             rateLimitDescription,
+            createdByUserId,
+            canEdit: canEditOwnedResource(actor, createdByUserId, isAuthEnabled),
             createdAt,
             updatedAt,
         };

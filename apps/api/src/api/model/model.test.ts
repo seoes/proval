@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { resolve } from "node:path";
-import type { ModelProviderResponse } from "@proval/types";
+import type { ModelProviderResponse, UserResponse } from "@proval/types";
 
 if (process.env.PROVAL_MODEL_TEST_CHILD !== "1") {
     it("passes model provider integration in an isolated process", () => {
@@ -18,9 +18,11 @@ if (process.env.PROVAL_MODEL_TEST_CHILD !== "1") {
     process.env.DB_FILE_NAME = ":memory:";
     process.env.ENCRYPTION_KEY = Buffer.alloc(32, 1).toString("base64");
     const { Hono } = await import("hono");
-    const { default: db, migrate } = await import("@proval/db");
+    const { default: db, migrate, eq, instanceSettingTable, modelProviderTable, userTable } = await import("@proval/db");
+    const { encrypt } = await import("../../util/encrypt.js");
     const { Sender } = await import("../../agent/llm/sender.js");
     const { ModelProviderService, createModelProviderSender } = await import("./model.service.js");
+    const { modelProviderRouter } = await import("./model.routes.js");
     const {
         createModelProvider,
         updateModelProvider,
@@ -429,6 +431,338 @@ if (process.env.PROVAL_MODEL_TEST_CHILD !== "1") {
             } finally {
                 fetchSpy.mockRestore();
             }
+        });
+    });
+
+    describe("role and ownership protection", () => {
+        function seedUser(id: string, role: UserResponse["role"]): UserResponse {
+            const now = new Date();
+            db.insert(userTable)
+                .values({
+                    id,
+                    email: `${id}@example.test`,
+                    passwordHash: "hash",
+                    role,
+                    name: id,
+                    createdAt: now,
+                    updatedAt: now,
+                })
+                .onConflictDoNothing()
+                .run();
+            return {
+                id,
+                email: `${id}@example.test`,
+                role,
+                name: id,
+                createdAt: now,
+                updatedAt: now,
+            };
+        }
+
+        function setAuthEnabled(enabled: boolean) {
+            const existing = db.select().from(instanceSettingTable).where(eq(instanceSettingTable.id, 1)).get();
+            if (existing) {
+                db.update(instanceSettingTable)
+                    .set({ authEnabled: enabled })
+                    .where(eq(instanceSettingTable.id, 1))
+                    .run();
+            } else {
+                db.insert(instanceSettingTable)
+                    .values({ id: 1, authEnabled: enabled, registrationEnabled: false })
+                    .run();
+            }
+        }
+
+        function createRoleApp(getActor: () => UserResponse | null) {
+            const roleApp = new Hono<{ Variables: { user: UserResponse | null } }>();
+            roleApp.use("*", async (c, next) => {
+                c.set("user", getActor());
+                await next();
+            });
+            roleApp.route("/model-provider", modelProviderRouter);
+            return roleApp;
+        }
+
+        function seedOAuthProvider(createdByUserId: string | null, label: string) {
+            return db
+                .insert(modelProviderTable)
+                .values({
+                    provider: "openai_responses",
+                    label,
+                    baseUrl: "https://api.x.ai/v1",
+                    timeoutSecond: 30,
+                    authMethod: "xai_oauth",
+                    oauthStatus: "authorized",
+                    oauthCredential: encrypt(
+                        JSON.stringify({
+                            clientId: "test-client",
+                            accessToken: "test-access",
+                            refreshToken: "test-refresh",
+                            expiresAt: Date.now() + 3600000,
+                        }),
+                    ),
+                    createdByUserId,
+                })
+                .returning()
+                .get();
+        }
+
+        async function sendJson(
+            target: ReturnType<typeof createRoleApp>,
+            path: string,
+            method: string,
+            body?: Record<string, unknown>,
+            extraHeaders?: Record<string, string>,
+        ) {
+            return target.request(path, {
+                method,
+                headers: { "content-type": "application/json", ...extraHeaders },
+                body: body ? JSON.stringify(body) : undefined,
+            });
+        }
+
+        it("stores createdByUserId for maintainer and computes canEdit per caller", async () => {
+            setAuthEnabled(true);
+            const maintainerA = seedUser("maint-a", "maintainer");
+            const maintainerB = seedUser("maint-b", "maintainer");
+            const admin = seedUser("admin-1", "admin");
+            const normalUser = seedUser("user-1", "user");
+
+            let actor: UserResponse | null = maintainerA;
+            const roleApp = createRoleApp(() => actor);
+
+            const createdRes = await sendJson(roleApp, "/model-provider", "POST", {
+                ...config,
+                label: "Maintainer A Provider",
+            });
+            expect(createdRes.status).toBe(201);
+            const created = (await createdRes.json()) as ModelProviderResponse;
+            expect(created.createdByUserId).toBe(maintainerA.id);
+            expect(created.canEdit).toBe(true);
+
+            actor = maintainerB;
+            const otherViewRes = await roleApp.request(`/model-provider/${created.id}`);
+            expect(otherViewRes.status).toBe(200);
+            expect(await otherViewRes.json()).toMatchObject({
+                createdByUserId: maintainerA.id,
+                canEdit: false,
+            });
+
+            actor = normalUser;
+            const userListRes = await roleApp.request("/model-provider");
+            expect(userListRes.status).toBe(200);
+            const userList = (await userListRes.json()) as ModelProviderResponse[];
+            expect(userList.find((p) => p.id === created.id)).toMatchObject({
+                createdByUserId: maintainerA.id,
+                canEdit: false,
+            });
+
+            actor = admin;
+            const adminViewRes = await roleApp.request(`/model-provider/${created.id}`);
+            expect(adminViewRes.status).toBe(200);
+            expect(await adminViewRes.json()).toMatchObject({
+                createdByUserId: maintainerA.id,
+                canEdit: true,
+            });
+        });
+
+        it("stores createdByUserId as null when authEnabled is false and no user is signed in", async () => {
+            setAuthEnabled(false);
+            const roleApp = createRoleApp(() => null);
+            const createdRes = await sendJson(roleApp, "/model-provider", "POST", {
+                ...config,
+                label: "Anonymous Provider",
+            });
+            expect(createdRes.status).toBe(201);
+            const created = (await createdRes.json()) as ModelProviderResponse;
+            expect(created.createdByUserId).toBeNull();
+            expect(created.canEdit).toBe(true);
+        });
+
+        it("allows maintainer to mutate only their own provider and returns 403 for others or null creator", async () => {
+            setAuthEnabled(true);
+            const admin = seedUser("admin-2", "admin");
+            const maintainerA = seedUser("maint-2a", "maintainer");
+            const maintainerB = seedUser("maint-2b", "maintainer");
+
+            let actor: UserResponse | null = maintainerA;
+            const roleApp = createRoleApp(() => actor);
+
+            const ownRes = await sendJson(roleApp, "/model-provider", "POST", { ...config, label: "Own" });
+            const own = (await ownRes.json()) as ModelProviderResponse;
+
+            // Own mutations succeed
+            expect((await sendJson(roleApp, `/model-provider/${own.id}`, "PUT", { label: "Own Updated" })).status).toBe(
+                200,
+            );
+            expect(
+                (await sendJson(roleApp, `/model-provider/${own.id}/api-key`, "PATCH", { value: "new-key" })).status,
+            ).toBe(200);
+            expect(
+                (await sendJson(roleApp, `/model-provider/${own.id}/verify`, "POST", { modelName: "test-model" }))
+                    .status,
+            ).toBe(200);
+            expect((await sendJson(roleApp, `/model-provider/${own.id}/rate-limit/reset`, "POST")).status).toBe(200);
+            expect((await sendJson(roleApp, `/model-provider/${own.id}`, "DELETE")).status).toBe(200);
+
+            // Seed providers owned by admin, maintainerB, and null (legacy)
+            actor = admin;
+            const adminProvider = (await (
+                await sendJson(roleApp, "/model-provider", "POST", { ...config, label: "Admin Owned" })
+            ).json()) as ModelProviderResponse;
+
+            actor = maintainerB;
+            const otherProvider = (await (
+                await sendJson(roleApp, "/model-provider", "POST", { ...config, label: "Other Owned" })
+            ).json()) as ModelProviderResponse;
+
+            const legacyProvider = db
+                .insert(modelProviderTable)
+                .values({
+                    provider: "openai",
+                    label: "Legacy Null Creator",
+                    baseUrl: config.baseUrl,
+                    apiKey: encrypt("legacy-key"),
+                    timeoutSecond: 30,
+                    createdByUserId: null,
+                })
+                .returning()
+                .get();
+
+            actor = maintainerA;
+            for (const targetId of [adminProvider.id, otherProvider.id, legacyProvider.id]) {
+                expect((await sendJson(roleApp, `/model-provider/${targetId}`, "PUT", { label: "Hacked" })).status).toBe(
+                    403,
+                );
+                expect(
+                    (await sendJson(roleApp, `/model-provider/${targetId}/api-key`, "PATCH", { value: "hacked" }))
+                        .status,
+                ).toBe(403);
+                expect(
+                    (await sendJson(roleApp, `/model-provider/${targetId}/verify`, "POST", { modelName: "test-model" }))
+                        .status,
+                ).toBe(403);
+                expect((await sendJson(roleApp, `/model-provider/${targetId}/rate-limit/reset`, "POST")).status).toBe(
+                    403,
+                );
+                expect((await sendJson(roleApp, `/model-provider/${targetId}`, "DELETE")).status).toBe(403);
+            }
+
+            // Admin can edit and delete legacy provider with createdByUserId = null
+            actor = admin;
+            const adminLegacyView = (await (
+                await roleApp.request(`/model-provider/${legacyProvider.id}`)
+            ).json()) as ModelProviderResponse;
+            expect(adminLegacyView.canEdit).toBe(true);
+            expect(
+                (await sendJson(roleApp, `/model-provider/${legacyProvider.id}`, "PUT", { label: "Admin Edited" }))
+                    .status,
+            ).toBe(200);
+            expect((await sendJson(roleApp, `/model-provider/${legacyProvider.id}`, "DELETE")).status).toBe(200);
+        });
+
+        it("blocks maintainer from starting OAuth reauth for a provider owned by someone else before device flow", async () => {
+            setAuthEnabled(true);
+            const admin = seedUser("admin-3", "admin");
+            const maintainer = seedUser("maint-3", "maintainer");
+            const otherOAuth = seedOAuthProvider(admin.id, "Admin OAuth");
+            const legacyOAuth = seedOAuthProvider(null, "Legacy OAuth");
+
+            const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async () => {
+                throw new Error("Device flow should not start");
+            }) as unknown as typeof fetch);
+
+            try {
+                const roleApp = createRoleApp(() => maintainer);
+                for (const targetId of [otherOAuth.id, legacyOAuth.id]) {
+                    const res = await sendJson(
+                        roleApp,
+                        "/model-provider/oauth/attempt",
+                        "POST",
+                        {
+                            authMethod: "xai_oauth",
+                            label: "Attempt",
+                            timeoutSecond: 30,
+                            modelProviderId: targetId,
+                        },
+                        { "X-Proval-OAuth": "1" },
+                    );
+                    expect(res.status).toBe(403);
+                }
+                expect(fetchSpy).not.toHaveBeenCalled();
+            } finally {
+                fetchSpy.mockRestore();
+            }
+        });
+
+        it("returns 403 for user role on all model provider mutations while allowing reads with canEdit false", async () => {
+            setAuthEnabled(true);
+            const admin = seedUser("admin-4", "admin");
+            const normalUser = seedUser("user-4", "user");
+            let actor: UserResponse | null = admin;
+            const roleApp = createRoleApp(() => actor);
+
+            const created = (await (
+                await sendJson(roleApp, "/model-provider", "POST", { ...config, label: "Admin Provider" })
+            ).json()) as ModelProviderResponse;
+
+            actor = normalUser;
+            const listRes = await roleApp.request("/model-provider");
+            expect(listRes.status).toBe(200);
+            const list = (await listRes.json()) as ModelProviderResponse[];
+            expect(list.every((item) => item.canEdit === false)).toBe(true);
+
+            const detailRes = await roleApp.request(`/model-provider/${created.id}`);
+            expect(detailRes.status).toBe(200);
+            expect((await detailRes.json()).canEdit).toBe(false);
+
+            expect((await sendJson(roleApp, "/model-provider", "POST", { ...config, label: "User Create" })).status).toBe(
+                403,
+            );
+            expect(
+                (await sendJson(roleApp, "/model-provider/verify", "POST", { ...config, modelName: "test-model" }))
+                    .status,
+            ).toBe(403);
+            expect(
+                (
+                    await sendJson(
+                        roleApp,
+                        "/model-provider/oauth/attempt",
+                        "POST",
+                        { authMethod: "xai_oauth", label: "OAuth", timeoutSecond: 30 },
+                        { "X-Proval-OAuth": "1" },
+                    )
+                ).status,
+            ).toBe(403);
+            expect(
+                (
+                    await sendJson(roleApp, "/model-provider/oauth/attempt/fake", "GET", undefined, {
+                        "X-Proval-OAuth": "1",
+                    })
+                ).status,
+            ).toBe(403);
+            expect(
+                (
+                    await sendJson(roleApp, "/model-provider/oauth/attempt/fake", "DELETE", undefined, {
+                        "X-Proval-OAuth": "1",
+                    })
+                ).status,
+            ).toBe(403);
+            expect(
+                (await sendJson(roleApp, `/model-provider/${created.id}/verify`, "POST", { modelName: "test-model" }))
+                    .status,
+            ).toBe(403);
+            expect((await sendJson(roleApp, `/model-provider/${created.id}`, "PUT", { label: "Edit" })).status).toBe(
+                403,
+            );
+            expect(
+                (await sendJson(roleApp, `/model-provider/${created.id}/api-key`, "PATCH", { value: "new-key" }))
+                    .status,
+            ).toBe(403);
+            expect((await sendJson(roleApp, `/model-provider/${created.id}`, "DELETE")).status).toBe(403);
+            expect((await sendJson(roleApp, `/model-provider/${created.id}/rate-limit/reset`, "POST")).status).toBe(
+                403,
+            );
         });
     });
 }
