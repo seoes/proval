@@ -1,10 +1,13 @@
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type {
-    AuthCredentialInput,
-    InstanceSettingApplyReviewDefaultInput,
-    InstanceSettingUpdateInput,
-    InstanceUserPromptUpdateInput,
+import {
+    userRoleValueList,
+    type AuthCredentialInput,
+    type InstanceSettingApplyReviewDefaultInput,
+    type InstanceSettingUpdateInput,
+    type InstanceUserPromptUpdateInput,
+    type UserRole,
+    type UserRoleUpdateInput,
 } from "@proval/types";
 import { authService, SESSION_COOKIE_NAME } from "./auth.service.js";
 import type { AuthVariables } from "./auth.middleware.js";
@@ -129,6 +132,35 @@ export const removeUser = async (c: Context<{ Variables: AuthVariables }>) => {
             return c.json({ error: msg }, 404);
         }
         if (msg === "Cannot delete the signed-in user" || msg === "Cannot delete the last admin") {
+            return c.json({ error: msg }, 409);
+        }
+        throw e;
+    }
+};
+
+export const updateUserRole = async (c: Context<{ Variables: AuthVariables }>) => {
+    const actor = c.get("user");
+    const id = c.req.param("id");
+    if (!actor || !id) {
+        return c.json({ error: "Unauthorized" }, 401);
+    }
+    const body = await c.req.json<Partial<UserRoleUpdateInput>>().catch(() => null);
+    const role = body?.role;
+    if (typeof role !== "string" || !userRoleValueList.includes(role as UserRole)) {
+        return c.json({ error: "Invalid role" }, 400);
+    }
+    try {
+        const updated = await authService.updateUserRole(id, role as UserRole, actor.id);
+        return c.json(updated, 200);
+    } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg === "Invalid role") {
+            return c.json({ error: msg }, 400);
+        }
+        if (msg === "User not found") {
+            return c.json({ error: msg }, 404);
+        }
+        if (msg === "Cannot change the signed-in user role" || msg === "Cannot demote the last admin") {
             return c.json({ error: msg }, 409);
         }
         throw e;

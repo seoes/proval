@@ -7,7 +7,7 @@ import { activityRouter } from "./activity/activity.routes.js";
 import { authRouter, settingsRouter } from "./auth/auth.routes.js";
 import { apiTokenRouter } from "./api-token/api-token.routes.js";
 import { knowledgeRouter } from "./knowledge/knowledge.routes.js";
-import { findUserList, removeUser } from "./auth/auth.controller.js";
+import { findUserList, removeUser, updateUserRole } from "./auth/auth.controller.js";
 import { checkIfAdmin, resolveAuth, type AuthVariables } from "./auth/auth.middleware.js";
 import { findCatalogModel } from "./catalog/catalog.controller.js";
 
@@ -25,6 +25,7 @@ apiRouter.route("/settings", settingsRouter);
 apiRouter.route("/api-token", apiTokenRouter);
 
 apiRouter.get("/user", checkIfAdmin, findUserList);
+apiRouter.patch("/user/:id/role", checkIfAdmin, updateUserRole);
 apiRouter.delete("/user/:id", checkIfAdmin, removeUser);
 
 // Model provider routes
