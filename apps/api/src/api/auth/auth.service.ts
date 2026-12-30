@@ -347,20 +347,28 @@ export class AuthService {
         if (id === actorId) {
             throw new Error("Cannot change the signed-in user role");
         }
-        const userList = await db.select().from(userTable).where(eq(userTable.id, id)).limit(1);
-        const user = userList[0];
-        if (!user) {
-            throw new Error("User not found");
-        }
-        if (user.role === "admin" && role !== "admin") {
-            const adminCount =
-                (await db.select({ value: count() }).from(userTable).where(eq(userTable.role, "admin")))[0]?.value ?? 0;
-            if (adminCount <= 1) {
-                throw new Error("Cannot demote the last admin");
-            }
-        }
-        const updatedList = await db.update(userTable).set({ role }).where(eq(userTable.id, id)).returning();
-        return toUserResponse(updatedList[0]);
+        return db.transaction(
+            (tx) => {
+                const user = tx.select().from(userTable).where(eq(userTable.id, id)).get();
+                if (!user) {
+                    throw new Error("User not found");
+                }
+                if (user.role === "admin" && role !== "admin") {
+                    const adminCount =
+                        tx.select({ value: count() }).from(userTable).where(eq(userTable.role, "admin")).get()?.value ??
+                        0;
+                    if (adminCount <= 1) {
+                        throw new Error("Cannot demote the last admin");
+                    }
+                }
+                const updated = tx.update(userTable).set({ role }).where(eq(userTable.id, id)).returning().get();
+                if (!updated) {
+                    throw new Error("User not found");
+                }
+                return toUserResponse(updated);
+            },
+            { behavior: "immediate" },
+        );
     }
 
     public async updateInstanceSetting(input: InstanceSettingUpdateInput): Promise<InstanceSettingResponse> {

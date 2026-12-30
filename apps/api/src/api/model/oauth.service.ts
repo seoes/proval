@@ -1,4 +1,4 @@
-import db, { modelProviderTable, and, eq } from "@proval/db";
+import db, { instanceSettingTable, modelProviderTable, userTable, and, eq } from "@proval/db";
 import type { OAuthAttemptInput, OAuthAttemptResponse, UserResponse } from "@proval/types";
 import { canEditOwnedResource } from "../auth/permission.js";
 import { setTimeout as delay } from "node:timers/promises";
@@ -307,6 +307,30 @@ export class OAuthService {
                         break;
                     }
 
+                    const setting = db
+                        .select({ authEnabled: instanceSettingTable.authEnabled })
+                        .from(instanceSettingTable)
+                        .where(eq(instanceSettingTable.id, 1))
+                        .get();
+                    const isAuthEnabled = setting?.authEnabled ?? false;
+
+                    let actorResponse: UserResponse | null = null;
+                    if (attempt.createdByUserId !== null) {
+                        const actor = db.select().from(userTable).where(eq(userTable.id, attempt.createdByUserId)).get();
+                        if (!actor || (actor.role !== "admin" && actor.role !== "maintainer")) {
+                            void this.revokeCredential(credential, authMethod);
+                            throw new OAuthError("Forbidden", 403);
+                        }
+                        actorResponse = {
+                            id: actor.id,
+                            email: actor.email,
+                            role: actor.role,
+                            createdAt: actor.createdAt,
+                            updatedAt: actor.updatedAt,
+                            lastActiveAt: actor.lastActiveAt,
+                        };
+                    }
+
                     const value = {
                         oauthCredential: encrypt(JSON.stringify(credential)),
                         oauthStatus: "authorized" as const,
@@ -315,6 +339,19 @@ export class OAuthService {
 
                     if (id !== undefined) {
                         if (!attempt.originalCredential) throw new OAuthError("Original authorization is missing", 409);
+
+                        const targetProvider = db
+                            .select({ createdByUserId: modelProviderTable.createdByUserId })
+                            .from(modelProviderTable)
+                            .where(eq(modelProviderTable.id, id))
+                            .get();
+                        if (
+                            targetProvider &&
+                            !canEditOwnedResource(actorResponse, targetProvider.createdByUserId, isAuthEnabled)
+                        ) {
+                            void this.revokeCredential(credential, authMethod);
+                            throw new OAuthError("Forbidden", 403);
+                        }
 
                         const updated = db
                             .update(modelProviderTable)

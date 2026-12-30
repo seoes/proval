@@ -17,7 +17,7 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
 } else {
     process.env.DB_FILE_NAME = ":memory:";
     process.env.ENCRYPTION_KEY = Buffer.alloc(32, 11).toString("base64");
-    const { default: db, migrate, eq, modelProviderTable, repositoryTable } = await import("@proval/db");
+    const { default: db, migrate, eq, modelProviderTable, repositoryTable, userTable } = await import("@proval/db");
     const { Hono } = await import("hono");
     const { encrypt, decrypt } = await import("../../util/encrypt.js");
     const { OAuthError, OAuthService, oauthService } = await import("./oauth.service.js");
@@ -683,6 +683,95 @@ if (process.env.PROVAL_XAI_TEST_CHILD !== "1") {
             expect(responseCount).toBe(4);
             // Ensure singleton state also uses the persisted credential after request completion.
             expect(await oauthService.getAccessToken(row.id)).toBe("old-access");
+        });
+
+        it("blocks writing in poll when maintainer is demoted or deleted", async () => {
+            const insertMaintainer = (email: string) =>
+                db
+                    .insert(userTable)
+                    .values({
+                        id: crypto.randomUUID(),
+                        email,
+                        passwordHash: "hash",
+                        role: "maintainer",
+                    })
+                    .returning()
+                    .get();
+
+            for (const action of ["demote", "delete"] as const) {
+                const actor = insertMaintainer(`${action}-${crypto.randomUUID()}@example.com`);
+                const provider = db
+                    .insert(modelProviderTable)
+                    .values({
+                        ...input,
+                        provider: "openai_responses",
+                        baseUrl: xaiBaseUrl,
+                        authMethod: "xai_oauth",
+                        oauthStatus: "authorized",
+                        oauthCredential: encrypt(
+                            JSON.stringify({
+                                clientId,
+                                accessToken: "old-access",
+                                refreshToken: "old-refresh",
+                                expiresAt: Date.now() + 3600000,
+                            }),
+                        ),
+                        createdByUserId: actor.id,
+                    })
+                    .returning()
+                    .get();
+
+                let approve = false;
+                const service = new OAuthService(async (url) => {
+                    if (String(url).endsWith("device/code")) return Response.json(device);
+                    if (String(url).endsWith("revoke")) return new Response(null, { status: 200 });
+                    return approve
+                        ? Response.json(token)
+                        : Response.json({ error: "authorization_pending" }, { status: 400 });
+                }, fastWait);
+
+                const actorResponse = {
+                    id: actor.id,
+                    email: actor.email,
+                    role: actor.role,
+                    createdAt: actor.createdAt,
+                    updatedAt: actor.updatedAt,
+                    lastActiveAt: actor.lastActiveAt,
+                };
+                const startReconnect = await service.start(
+                    `owner-reconnect-${action}`,
+                    { ...input, modelProviderId: provider.id },
+                    actorResponse,
+                    true,
+                );
+                const startCreate = await service.start(
+                    `owner-create-${action}`,
+                    input,
+                    actorResponse,
+                    true,
+                );
+
+                const beforeCount = db.select().from(modelProviderTable).all().length;
+                if (action === "demote") {
+                    db.update(userTable).set({ role: "user" }).where(eq(userTable.id, actor.id)).run();
+                } else {
+                    db.delete(userTable).where(eq(userTable.id, actor.id)).run();
+                }
+                approve = true;
+
+                const reconnectResult = await completed(service, startReconnect.id, `owner-reconnect-${action}`);
+                const createResult = await completed(service, startCreate.id, `owner-create-${action}`);
+
+                expect(reconnectResult.status).toBe("failed");
+                expect(reconnectResult.error).toBe("Forbidden");
+                expect(createResult.status).toBe("failed");
+                expect(createResult.error).toBe("Forbidden");
+                expect(db.select().from(modelProviderTable).all().length).toBe(beforeCount);
+                expect(
+                    db.select().from(modelProviderTable).where(eq(modelProviderTable.id, provider.id)).get()
+                        ?.oauthCredential,
+                ).toBe(provider.oauthCredential);
+            }
         });
     });
 }
