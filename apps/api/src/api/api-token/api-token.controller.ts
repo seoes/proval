@@ -3,6 +3,7 @@ import type { ApiTokenCreateInput } from "@proval/types";
 import { apiScopeValueList } from "@proval/types";
 import { apiTokenService } from "./api-token.service.js";
 import type { AuthVariables } from "../auth/auth.middleware.js";
+import { isScopeAllowedForRole } from "../auth/permission.js";
 
 type AppContext = Context<{ Variables: AuthVariables }>;
 
@@ -34,6 +35,9 @@ export async function createApiToken(c: AppContext) {
     }
     if (!Array.isArray(body.scopeList) || !apiTokenService.isScopeListValid(body.scopeList)) {
         return c.json({ error: `scopeList must be a non empty subset of ${apiScopeValueList.join(", ")}` }, 400);
+    }
+    if (body.scopeList.some((scope) => !isScopeAllowedForRole(user.role, scope))) {
+        return c.json({ error: "Api token scope exceeds user role" }, 403);
     }
     const expiryError = apiTokenService.validateExpiresInDay(body.expiresInDay);
     if (expiryError) {

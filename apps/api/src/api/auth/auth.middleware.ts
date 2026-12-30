@@ -4,6 +4,7 @@ import type { ApiScope, UserResponse } from "@proval/types";
 import { authService, SESSION_COOKIE_NAME } from "./auth.service.js";
 import { apiTokenService } from "../api-token/api-token.service.js";
 import { findRequiredScope, isTokenPublicPath } from "../api-token/api-token.scope.js";
+import { isScopeAllowedForRole } from "./permission.js";
 
 export type AuthVariables = {
     user: UserResponse | null;
@@ -76,6 +77,9 @@ export const resolveAuth = createMiddleware<{ Variables: AuthVariables }>(async 
             }
             if (!authenticated.scopeList.includes(required)) {
                 return c.json({ error: `Api token is missing the ${required} scope` }, 403);
+            }
+            if (!isScopeAllowedForRole(authenticated.user.role, required)) {
+                return c.json({ error: `User role is missing the ${required} permission` }, 403);
             }
         }
 
