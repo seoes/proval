@@ -36,11 +36,17 @@
     async function request(path: string, method: string, body?: SsoOptionUpdateInput): Promise<Response | null> {
         isSaving = true;
         try {
-            const response = await fetchApi(path, {
-                method,
-                headers: { "Content-Type": "application/json" },
-                body: body && JSON.stringify(body),
-            });
+            let response: Response;
+            try {
+                response = await fetchApi(path, {
+                    method,
+                    headers: { "Content-Type": "application/json" },
+                    body: body && JSON.stringify(body),
+                });
+            } catch {
+                await openAlert("Could not reach the server. Please try again.");
+                return null;
+            }
             if (!response.ok) {
                 const errorBody = await response.json().catch(() => ({}));
                 await openAlert(errorBody.error ?? "Failed to update SSO");
