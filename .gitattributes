@@ -3,3 +3,4 @@
 *.html linguist-detectable=false
 *.bru linguist-detectable=false
 Dockerfile linguist-detectable=false
+*.sh text eol=lf
