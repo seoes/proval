@@ -786,6 +786,22 @@
                     {#if approvalNoticeText}
                         <p class="text-sm text-warning">{approvalNoticeText}</p>
                     {/if}
+                    <div
+                        class="flex items-center justify-between gap-2"
+                        class:opacity-40={prEnabled && reviewOff}
+                        inert={reviewOff}>
+                        <div>
+                            <FieldTitle>Artifact (experimental)</FieldTitle>
+                            <Description class="mb-0">
+                                Generates visual material for the review
+                                {#if provider.type === "github"}
+                                    <br />
+                                    Supports artifact upload to GitHub
+                                {/if}
+                            </Description>
+                        </div>
+                        <ToggleSwitch bind:checked={prArtifactEnabled} />
+                    </div>
                 </div>
             </div>
 
@@ -851,17 +867,6 @@
                             <Description class="mb-0 ml-1">For docs, tests, or small changes</Description>
                         </div>
                         <ToggleSwitch bind:checked={prTriageEnabled} />
-                    </div>
-                    <div class="flex items-center justify-between gap-2">
-                        <div>
-                            <FieldTitle class="ml-1">Artifact (experimental)</FieldTitle>
-                            <Description class="mb-0 ml-1">
-                                Also build three pages on the change: the product, the code, and a list of everything
-                                that changed. Uses extra tokens and skips follow up pushes. On GitHub they also appear
-                                in the Artifacts tab of the pull request, which each reader turns on in Feature preview
-                            </Description>
-                        </div>
-                        <ToggleSwitch bind:checked={prArtifactEnabled} />
                     </div>
                     <FormField
                         label="Allowed target branches"
