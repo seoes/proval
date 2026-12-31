@@ -179,14 +179,12 @@ const ARROW_SVG = `<svg aria-hidden="true" style="position:absolute;width:0;heig
 
 /** baseCss holds token.css and optional font faces. The caller passes it because Vite and Bun import CSS text differently. */
 export function buildArtifactDocument(body: string, baseCss: string, isDark = false): string {
-    // Korean breaks at spaces. Japanese and Chinese have none, so the rule cannot apply to every page.
-    const wordBreakCss = /[가-힣]/.test(body) ? "body { word-break: keep-all; }" : "";
     return `<!doctype html>
 <html class="${isDark ? "dark" : ""}">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">
-<style>${baseCss}${ARTIFACT_CSS}${wordBreakCss}</style>
+<style>${baseCss}${ARTIFACT_CSS}</style>
 </head>
 <body>${body}${ARROW_SVG}</body>
 </html>`;
