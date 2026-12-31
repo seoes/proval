@@ -217,6 +217,8 @@ export interface GitProvider {
     fetchFileContent(filePath: string, ref?: string): Promise<string>;
     createPullRequestComment(prIid: number, body: string): Promise<GitComment>;
     takeFlushedInlineCommentList(): GitComment[];
+    /** Attach an HTML page to the pull request. The same name replaces the earlier page. Only GitHub supports it. */
+    uploadArtifact?(prIid: number, name: string, html: string): Promise<void>;
 
     fetchPullRequestVersion(prIid: number): Promise<GitPullRequestVersion>;
     createCommentToSingleLine(prIid: number, body: string, position: GitDiffSingleLine): Promise<GitComment>;

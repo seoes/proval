@@ -1,5 +1,6 @@
 import db, {
     activityTable,
+    artifactTable,
     repositoryTable,
     type ActivityLogEntryJson,
     and,
@@ -25,6 +26,7 @@ import type {
     CommonLogEntry,
     ActivityResponse,
     ActivityStats,
+    ArtifactResponse,
     DashboardRange,
     Pagination,
     TokenBreakdownItem,
@@ -773,6 +775,23 @@ export class ActivityService {
         }
     }
 
+    public async saveArtifact(activityId: number, name: string, body: string): Promise<void> {
+        await db.insert(artifactTable).values({ activityId, name, body });
+    }
+
+    public async findArtifactList(activityId: number): Promise<ArtifactResponse[]> {
+        return db
+            .select({
+                id: artifactTable.id,
+                name: artifactTable.name,
+                body: artifactTable.body,
+                createdAt: artifactTable.createdAt,
+            })
+            .from(artifactTable)
+            .where(eq(artifactTable.activityId, activityId))
+            .orderBy(artifactTable.id);
+    }
+
     public async start(input: ActivityStartInput, status: "queued" | "started" = "started"): Promise<number> {
         const [repository] = await db
             .select({
@@ -1019,6 +1038,7 @@ export class ActivityService {
                             previousHeadSha: baseline?.headSha ?? null,
                             previousStartSha: baseline?.startSha ?? null,
                             triageEnabled: repository.prTriageEnabled,
+                            artifactEnabled: repository.prArtifactEnabled,
                             reviewUnitCap: modelProvider.reviewUnitCap,
                             approvalEnabled: repository.prApprovalEnabled,
                         });

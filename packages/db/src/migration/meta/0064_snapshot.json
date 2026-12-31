@@ -1,6 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
+
   "id": "f2da0e18-ba3f-4b2c-8140-59d3720c2ab0",
   "prevId": "11ae7b93-4a5b-4942-a8c5-a078d9d2e018",
   "tables": {
@@ -382,6 +383,7 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+
     "comment": {
       "name": "comment",
       "columns": {
@@ -1284,6 +1286,7 @@
           "autoincrement": false,
           "default": false
         },
+
         "pr_allowed_target_branch_list": {
           "name": "pr_allowed_target_branch_list",
           "type": "text",

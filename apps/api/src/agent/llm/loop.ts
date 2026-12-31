@@ -115,6 +115,10 @@ export async function runAgentLoop(
         onEvent?: (event: AgentLoopEvent) => void;
         /** Base delay before a model call is retried. Tests shorten it; production omits it. */
         retryBaseDelayMs?: number;
+        /** Stops the loop before its next model call. A call already in flight is not interrupted. */
+        signal?: AbortSignal;
+        /** For an agent whose failure must not fail or requeue the activity when the provider quota runs out. */
+        skipQuotaRequeue?: boolean;
     },
 ): Promise<AgentRunResult> {
     const startedAt = performance.now();
@@ -130,6 +134,7 @@ export async function runAgentLoop(
     const compressRatio = 0.5;
 
     async function stopIfCanceledOrFailed(): Promise<void> {
+        if (options.signal?.aborted) throw new JobCanceledError();
         if (!(await activityService.isCanceledOrFailed(activityId))) {
             return;
         }
@@ -461,7 +466,7 @@ export async function runAgentLoop(
         }
         try {
             const activity = await activityService.findById(activityId);
-            if (activity?.modelProviderId != null) {
+            if (activity?.modelProviderId != null && !options.skipQuotaRequeue) {
                 const modelProviderService = new ModelProviderService();
                 const provider = await modelProviderService.findById(activity.modelProviderId);
                 if (provider.apiKey) {

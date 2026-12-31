@@ -1,33 +1,27 @@
-import { afterAll, describe, expect, it, mock } from "bun:test";
-
-mock.module("../../api/activity/activity.service.js", () => ({
-    ActivityService: class {
-        public async addTokenUsage() {}
-        public async recordPullRequestVersion() {}
-        public async isCanceledOrFailed() {
-            return false;
-        }
-    },
-}));
-
-mock.module("../../util/log.js", () => {
-    const noop = () => {};
-    return {
-        log: noop,
-        logError: noop,
-        debug: noop,
-        logAgent: noop,
-        logAgentTool: noop,
-        logAgentError: noop,
-        logAgentResult: noop,
-    };
-});
-
-afterAll(() => mock.restore());
-
+import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import type { AgentTool, LlmResponse, LlmSender } from "./loop.js";
 
+// util/log.ts constructs ActivityService at module load; importing it first avoids the circular init order.
+await import("../../util/log.js");
+const { ActivityService } = await import("../../api/activity/activity.service.js");
 const { runAgentLoop } = await import("./loop.js");
+
+// mock.module is never undone and would leak into every test file that runs after this one.
+const spyList: ReturnType<typeof spyOn>[] = [];
+
+beforeAll(() => {
+    spyList.push(
+        spyOn(ActivityService.prototype, "isCanceledOrFailed").mockResolvedValue(false),
+        spyOn(ActivityService.prototype, "findById").mockResolvedValue(null),
+        spyOn(ActivityService.prototype, "appendLog").mockResolvedValue(undefined),
+        spyOn(console, "log").mockImplementation(() => {}),
+        spyOn(console, "error").mockImplementation(() => {}),
+    );
+});
+
+afterAll(() => {
+    for (const spy of spyList) spy.mockRestore();
+});
 
 function assistantDone(content: string, inputToken = 100): LlmResponse {
     return {
@@ -426,5 +420,13 @@ describe("model call retries", () => {
             runAgentLoop(s.sender, "system", "prompt", "test", { activityId: 9004, retryBaseDelayMs: 1 }),
         ).rejects.toThrow("slow down");
         expect(s.calls()).toBe(3);
+    });
+
+    it("makes no model call once its signal is aborted", async () => {
+        const s = sender([]);
+        await expect(
+            runAgentLoop(s.sender, "system", "prompt", "test", { activityId: 9005, signal: AbortSignal.abort() }),
+        ).rejects.toThrow("Job canceled");
+        expect(s.calls()).toBe(0);
     });
 });

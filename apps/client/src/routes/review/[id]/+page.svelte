@@ -22,16 +22,25 @@
         ActivityLogResponse,
         ActivityResponse,
         ActivityStatusResponse,
+        ArtifactResponse,
     } from "@proval/types";
     import type { PageProps } from "./$types";
     import { readReviewListBackHref } from "../filterQuery.js";
     import { untrack } from "svelte";
-    import { SvelteSet } from "svelte/reactivity";
+    import { MediaQuery, SvelteSet } from "svelte/reactivity";
     import { CaretRightIcon, WrenchIcon } from "phosphor-svelte";
     import { CODE_HIGHLIGHT_CLASS, messageHtml, serializeActivityLogList } from "./activity-log.js";
+    import { buildArtifactDocument } from "@proval/asset/artifact";
+    import regularFont from "@proval/asset/font/WantedSansStd-Regular.woff2?inline";
+    import semiBoldFont from "@proval/asset/font/WantedSansStd-SemiBold.woff2?inline";
+    import tokenCss from "@proval/asset/token.css?raw";
+    import { theme } from "$lib/store/theme.js";
     import { toolIconRecord, transformToolName } from "$lib/utils/tool.js";
 
     const POLL_MS = 1000;
+    const ARTIFACT_BASE_CSS = `${tokenCss}
+@font-face { font-family: "Wanted Sans Std"; font-weight: 400; src: url("${regularFont}") format("woff2"); }
+@font-face { font-family: "Wanted Sans Std"; font-weight: 600 800; src: url("${semiBoldFont}") format("woff2"); }`;
 
     const { data }: PageProps = $props();
     let review = $derived<ActivityResponse>(data.review);
@@ -271,6 +280,35 @@
         });
     });
 
+    const systemDark = new MediaQuery("(prefers-color-scheme: dark)");
+    const isDark = $derived($theme === "dark" || ($theme === "system" && systemDark.current));
+    const ARTIFACT_NAME_ORDER = ["product", "code", "change"];
+    let artifactList = $state<ArtifactResponse[]>([]);
+    let selectedArtifactId = $state<number>();
+    const shownArtifact = $derived(artifactList.find((artifact) => artifact.id === selectedArtifactId));
+    const submittedArtifactCount = $derived(
+        log?.entryList.filter((entry) => entry.type === "tool-result" && /^submit_.*artifact$/.test(entry.toolName))
+            .length ?? 0,
+    );
+    $effect(() => {
+        const id = data.review.id;
+        if (submittedArtifactCount === 0) {
+            artifactList = [];
+            selectedArtifactId = undefined;
+            return;
+        }
+        void fetchApi(`/activity/${id}/artifact`).then(async (response) => {
+            if (!response.ok) return;
+            const next = (await response.json()) as ArtifactResponse[];
+            if (id !== data.review.id) return;
+            artifactList = next.sort(
+                (a, b) => ARTIFACT_NAME_ORDER.indexOf(a.name) - ARTIFACT_NAME_ORDER.indexOf(b.name),
+            );
+            // Keeps the page on screen when another one arrives later
+            selectedArtifactId ??= artifactList[0]?.id;
+        });
+    });
+
     $effect(() => {
         if (!isQueuedOrStarted) {
             return;
@@ -446,130 +484,154 @@
         </div>
     </Card>
 
-    <div class="mt-4">
-        <Card>
-            <h2 class="mb-2 text-sm font-medium text-foreground">Log</h2>
-            {#if labelList.length > 0}
-                <div class="mb-3 flex gap-1.5 overflow-x-auto">
-                    {#each [null, ...labelList] as label (label ?? "all")}
+    <div class="mt-8">
+        <h3 class="mb-3 pl-1 text-base font-medium text-foreground">Log</h3>
+        {#if labelList.length > 0}
+            <div class="mb-3 flex gap-1.5 overflow-x-auto">
+                {#each [null, ...labelList] as label (label ?? "all")}
+                    <button
+                        type="button"
+                        class="shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium {selectedLabel ===
+                        label
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border text-secondary-foreground'}"
+                        onclick={() => (selectedLabel = label)}>
+                        {label ? logStageLabel(label) : "All"}
+                    </button>
+                {/each}
+            </div>
+        {/if}
+        <div class="h-160 overflow-hidden rounded-xl border border-border bg-card font-code **:font-code">
+            {#if !log}
+                <div class="flex h-full items-center justify-center"><Spinner /></div>
+            {:else if visibleLogList.length === 0}
+                <p class="flex h-full items-center justify-center text-xs text-muted-foreground">No log entries yet.</p>
+            {:else}
+                {#key review.id}
+                    <ul class="h-full overflow-y-auto py-2 text-xs leading-5 tracking-tight">
+                        {#each visibleLogList as row, index (row.key)}
+                            {@const entry = row.entry}
+                            <li class={logRowClass(entry.level, index)}>
+                                {#if entry.type === "tool-call"}
+                                    {@const ToolIcon = Object.hasOwn(toolIconRecord, entry.toolName)
+                                        ? toolIconRecord[entry.toolName]
+                                        : WrenchIcon}
+                                    <details
+                                        class="group/tool"
+                                        ontoggle={(event) =>
+                                            event.currentTarget.open
+                                                ? openRowKeySet.add(row.key)
+                                                : openRowKeySet.delete(row.key)}>
+                                        <summary
+                                            class="group flex cursor-pointer list-none gap-2.5 px-2 py-0.5 [&::-webkit-details-marker]:hidden">
+                                            <span class="hidden shrink-0 text-muted-foreground md:inline">
+                                                [{logStageLabel(entry.label)}]
+                                            </span>
+                                            <ToolIcon
+                                                size={16}
+                                                class="mt-0.5 shrink-0 text-muted-foreground"
+                                                aria-hidden="true" />
+                                            <span
+                                                class="min-w-0 flex-1 wrap-break-word {logLevelTextColor(entry.level)}">
+                                                <span class="block">
+                                                    {transformToolName(entry.toolName)}
+                                                    <span
+                                                        class="pointer-events-none ml-2 inline-block font-normal text-muted-foreground opacity-0 transition-opacity select-none group-hover:opacity-100 group-focus-visible:opacity-100">
+                                                        {formatLogTime(entry.timestamp)}
+                                                    </span>
+                                                </span>
+                                                <!-- eslint-disable svelte/no-at-html-tags -- Highlight.js escapes the argument text before adding markup -->
+                                                <code class={CODE_HIGHLIGHT_CLASS}>{@html row.argumentHtml}</code>
+                                                <!-- eslint-enable svelte/no-at-html-tags -->
+                                            </span>
+                                            <CaretRightIcon
+                                                size={14}
+                                                class="mt-0.5 shrink-0 text-muted-foreground transition-transform group-open/tool:rotate-90"
+                                                aria-hidden="true" />
+                                        </summary>
+                                        <div class="mx-2 pb-2">
+                                            {#if !openRowKeySet.has(row.key)}
+                                                <!-- Results render only while open to keep large tool outputs out of the DOM -->
+                                            {:else if row.result}
+                                                {@const resultHtml = messageHtml(row.result.message, row.filePath)}
+                                                <div
+                                                    class="group min-w-0 wrap-break-word {logLevelTextColor(
+                                                        row.result.level,
+                                                    )}">
+                                                    <!-- <span class="block font-semibold">Result</span> -->
+                                                    <div
+                                                        class="rounded-sm border border-border bg-card px-2 py-1.5 text-secondary-foreground">
+                                                        {#if resultHtml}
+                                                            <!-- eslint-disable svelte/no-at-html-tags -- Highlight.js escapes text before adding markup -->
+                                                            <code class={CODE_HIGHLIGHT_CLASS}>
+                                                                {@html resultHtml}
+                                                            </code>
+                                                            <!-- eslint-enable svelte/no-at-html-tags -->
+                                                        {:else}
+                                                            <span class="whitespace-pre-wrap">
+                                                                {row.result.message}
+                                                            </span>
+                                                        {/if}
+                                                    </div>
+                                                </div>
+                                            {:else}
+                                                <p class="text-muted-foreground">No result recorded.</p>
+                                            {/if}
+                                        </div>
+                                    </details>
+                                {:else}
+                                    <div class="group flex gap-2.5 px-2 py-0.5">
+                                        <span class="hidden shrink-0 text-muted-foreground md:inline">
+                                            [{logStageLabel(entry.label)}]
+                                        </span>
+                                        <span class="min-w-0 flex-1 wrap-break-word {logLevelTextColor(entry.level)}">
+                                            {#if entry.type === "tool-error"}
+                                                <span class="block font-semibold">Error · {entry.toolName}</span>
+                                            {/if}
+                                            <span class="whitespace-pre-wrap">{entry.message}</span>
+                                            <span
+                                                class="pointer-events-none ml-2 inline-block font-normal text-muted-foreground opacity-0 transition-opacity select-none group-hover:opacity-100">
+                                                {formatLogTime(entry.timestamp)}
+                                            </span>
+                                        </span>
+                                    </div>
+                                {/if}
+                            </li>
+                        {/each}
+                    </ul>
+                {/key}
+            {/if}
+        </div>
+    </div>
+
+    {#if shownArtifact}
+        <div class="mt-8">
+            <h3 class="mb-3 pl-1 text-base font-medium text-foreground">Artifact</h3>
+            {#if artifactList.length > 1}
+                <div class="mb-3 flex gap-1.5">
+                    {#each artifactList as artifact (artifact.id)}
                         <button
                             type="button"
-                            class="shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium {selectedLabel ===
-                            label
+                            class="shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium capitalize {artifact.id ===
+                            shownArtifact.id
                                 ? 'border-primary bg-primary text-primary-foreground'
                                 : 'border-border text-secondary-foreground'}"
-                            onclick={() => (selectedLabel = label)}>
-                            {label ? logStageLabel(label) : "All"}
+                            aria-pressed={artifact.id === shownArtifact.id}
+                            onclick={() => (selectedArtifactId = artifact.id)}>
+                            {artifact.name}
                         </button>
                     {/each}
                 </div>
             {/if}
-            <div class="overflow-hidden rounded-md border border-border bg-background font-code **:font-code">
-                {#if !log}
-                    <div class="flex justify-center py-8"><Spinner /></div>
-                {:else if visibleLogList.length === 0}
-                    <p class="px-3 py-8 text-center text-xs text-muted-foreground">No log entries yet.</p>
-                {:else}
-                    {#key review.id}
-                        <ul class="max-h-128 overflow-y-auto py-1 text-xs leading-5 tracking-tight">
-                            {#each visibleLogList as row, index (row.key)}
-                                {@const entry = row.entry}
-                                <li class={logRowClass(entry.level, index)}>
-                                    {#if entry.type === "tool-call"}
-                                        {@const ToolIcon = Object.hasOwn(toolIconRecord, entry.toolName)
-                                            ? toolIconRecord[entry.toolName]
-                                            : WrenchIcon}
-                                        <details
-                                            class="group/tool"
-                                            ontoggle={(event) =>
-                                                event.currentTarget.open
-                                                    ? openRowKeySet.add(row.key)
-                                                    : openRowKeySet.delete(row.key)}>
-                                            <summary
-                                                class="group flex cursor-pointer list-none gap-2.5 px-2 py-0.5 [&::-webkit-details-marker]:hidden">
-                                                <span class="hidden shrink-0 text-muted-foreground md:inline">
-                                                    [{logStageLabel(entry.label)}]
-                                                </span>
-                                                <ToolIcon
-                                                    size={16}
-                                                    class="mt-0.5 shrink-0 text-muted-foreground"
-                                                    aria-hidden="true" />
-                                                <span
-                                                    class="min-w-0 flex-1 wrap-break-word {logLevelTextColor(
-                                                        entry.level,
-                                                    )}">
-                                                    <span class="block">
-                                                        {transformToolName(entry.toolName)}
-                                                        <span
-                                                            class="pointer-events-none ml-2 inline-block font-normal text-muted-foreground opacity-0 transition-opacity select-none group-hover:opacity-100 group-focus-visible:opacity-100">
-                                                            {formatLogTime(entry.timestamp)}
-                                                        </span>
-                                                    </span>
-                                                    <!-- eslint-disable svelte/no-at-html-tags -- Highlight.js escapes the argument text before adding markup -->
-                                                    <code class={CODE_HIGHLIGHT_CLASS}>{@html row.argumentHtml}</code>
-                                                    <!-- eslint-enable svelte/no-at-html-tags -->
-                                                </span>
-                                                <CaretRightIcon
-                                                    size={14}
-                                                    class="mt-0.5 shrink-0 text-muted-foreground transition-transform group-open/tool:rotate-90"
-                                                    aria-hidden="true" />
-                                            </summary>
-                                            <div class="mx-2 pb-2">
-                                                {#if !openRowKeySet.has(row.key)}
-                                                    <!-- Results render only while open to keep large tool outputs out of the DOM -->
-                                                {:else if row.result}
-                                                    {@const resultHtml = messageHtml(row.result.message, row.filePath)}
-                                                    <div
-                                                        class="group min-w-0 wrap-break-word {logLevelTextColor(
-                                                            row.result.level,
-                                                        )}">
-                                                        <!-- <span class="block font-semibold">Result</span> -->
-                                                        <div
-                                                            class="rounded-sm border border-border bg-card px-2 py-1.5 text-secondary-foreground">
-                                                            {#if resultHtml}
-                                                                <!-- eslint-disable svelte/no-at-html-tags -- Highlight.js escapes text before adding markup -->
-                                                                <code class={CODE_HIGHLIGHT_CLASS}>
-                                                                    {@html resultHtml}
-                                                                </code>
-                                                                <!-- eslint-enable svelte/no-at-html-tags -->
-                                                            {:else}
-                                                                <span class="whitespace-pre-wrap">
-                                                                    {row.result.message}
-                                                                </span>
-                                                            {/if}
-                                                        </div>
-                                                    </div>
-                                                {:else}
-                                                    <p class="text-muted-foreground">No result recorded.</p>
-                                                {/if}
-                                            </div>
-                                        </details>
-                                    {:else}
-                                        <div class="group flex gap-2.5 px-2 py-0.5">
-                                            <span class="hidden shrink-0 text-muted-foreground md:inline">
-                                                [{logStageLabel(entry.label)}]
-                                            </span>
-                                            <span
-                                                class="min-w-0 flex-1 wrap-break-word {logLevelTextColor(entry.level)}">
-                                                {#if entry.type === "tool-error"}
-                                                    <span class="block font-semibold">Error · {entry.toolName}</span>
-                                                {/if}
-                                                <span class="whitespace-pre-wrap">{entry.message}</span>
-                                                <span
-                                                    class="pointer-events-none ml-2 inline-block font-normal text-muted-foreground opacity-0 transition-opacity select-none group-hover:opacity-100">
-                                                    {formatLogTime(entry.timestamp)}
-                                                </span>
-                                            </span>
-                                        </div>
-                                    {/if}
-                                </li>
-                            {/each}
-                        </ul>
-                    {/key}
-                {/if}
-            </div>
-        </Card>
-    </div>
+            <!-- The body is written by a model from pull request content, so the empty sandbox must stay -->
+            <iframe
+                title="Artifact"
+                sandbox=""
+                srcdoc={buildArtifactDocument(shownArtifact.body, ARTIFACT_BASE_CSS, isDark)}
+                class="h-[80vh] w-full rounded-xl border border-border">
+            </iframe>
+        </div>
+    {/if}
 </DefaultLayout>
 
 {#if review.errorMessage && showStatusMessage}

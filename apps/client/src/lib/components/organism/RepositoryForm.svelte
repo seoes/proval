@@ -49,6 +49,7 @@
         prReviewOnClose: PrReviewOnClose;
         prIgnoreDraft: boolean;
         prTriageEnabled: boolean;
+        prArtifactEnabled: boolean;
         prApprovalEnabled: boolean;
         prAllowedTargetBranchList: string[];
         userPrompt: string | null;
@@ -198,6 +199,7 @@
     let prReviewOnClose = $state<PrReviewOnClose>(config.prReviewOnClose);
     let prIgnoreDraft = $state<boolean>(config.prIgnoreDraft);
     let prTriageEnabled = $state<boolean>(config.prTriageEnabled);
+    let prArtifactEnabled = $state<boolean>(config.prArtifactEnabled);
     let prApprovalEnabled = $state<boolean>(config.prApprovalEnabled);
     const approvalNoticeText = $derived(approvalNotice(prApprovalEnabled, prReviewOnPush));
     let allowedTargetBranchText = $state(config.prAllowedTargetBranchList.join(", "));
@@ -413,6 +415,7 @@
             prReviewOnClose,
             prIgnoreDraft,
             prTriageEnabled,
+            prArtifactEnabled,
             prApprovalEnabled,
             prAllowedTargetBranchList: allowedTargetBranchText
                 .split(",")
@@ -775,6 +778,22 @@
                     {#if approvalNoticeText}
                         <p class="text-sm text-warning">{approvalNoticeText}</p>
                     {/if}
+                    <div
+                        class="flex items-center justify-between gap-2"
+                        class:opacity-40={prEnabled && reviewOff}
+                        inert={reviewOff}>
+                        <div>
+                            <FieldTitle>Artifact (experimental)</FieldTitle>
+                            <Description class="mb-0">
+                                Generates visual material for the review
+                                {#if provider.type === "github"}
+                                    <br />
+                                    Supports artifact upload to GitHub
+                                {/if}
+                            </Description>
+                        </div>
+                        <ToggleSwitch bind:checked={prArtifactEnabled} />
+                    </div>
                 </div>
             </div>
 

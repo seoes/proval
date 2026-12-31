@@ -5,7 +5,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { MockProvider } from "../../mock/provider.js";
 import type { Workspace } from "./workspace.js";
-import type { GitChangedFile } from "./types.js";
+import type { GitChangedFile, GitProvider } from "./types.js";
 import type { LlmSender, ToolCall } from "../agent/llm/loop.js";
 
 async function git(dir: string, argList: string[]): Promise<string> {
@@ -256,9 +256,17 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                     const { runPullRequestReview } = await import("../agent/pull-request/review/index.js");
                     const canceledSpy = spyOn(ActivityService.prototype, "isCanceledOrFailed").mockResolvedValue(false);
                     const commentSpy = spyOn(CommentService.prototype, "create").mockResolvedValue(undefined);
+                    const artifactSpy = spyOn(ActivityService.prototype, "saveArtifact").mockResolvedValue(undefined);
                     const loadSpy = spyOn(workspace, "loadAgentInstructionList");
+                    const uploadList: string[] = [];
                     try {
-                        for (const mode of ["initial", "push", "manual"]) {
+                        for (const mode of ["initial", "artifact failure", "push", "manual"]) {
+                            (provider as GitProvider).uploadArtifact = async (prIid, name, html) => {
+                                expect(html).toContain("--primary: #3b82f6");
+                                expect(html).toContain("<body><p>Sample</p>");
+                                uploadList.push(`${mode} ${prIid} ${name}`);
+                                if (mode === "artifact failure") throw new Error("upload failed");
+                            };
                             if (source === "adopted") await workspace.adopt(dir);
                             loadSpy.mockClear();
                             const stageSet = new Set<string>();
@@ -300,7 +308,34 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                         ? "plan"
                                         : toolList.some((tool) => tool.name === "submit_review_handoff")
                                           ? "sub"
-                                          : "writing";
+                                          : toolList.some((tool) => tool.name === "submit_product_artifact")
+                                            ? "artifact"
+                                            : "writing";
+                                    if (stage === "artifact") {
+                                        expect(messageList[1].content).toContain("# Review units");
+                                        const isFailureMode = mode === "artifact failure";
+                                        if (isFailureMode && stageSet.has("artifact")) {
+                                            throw new Error("artifact model failed");
+                                        }
+                                        stageSet.add("artifact");
+                                        return {
+                                            message: {
+                                                role: "assistant",
+                                                content: null,
+                                                toolCalls: (isFailureMode
+                                                    ? ["product"]
+                                                    : ["product", "code", "change"]
+                                                ).map((name) => ({
+                                                    id: name,
+                                                    name: `submit_${name}_artifact`,
+                                                    arguments: JSON.stringify({ body: "<p>Sample</p>" }),
+                                                })),
+                                            },
+                                            finishReason: "tool_calls",
+                                            requestId: null,
+                                            usage: { inputToken: 1, cachedInputToken: 0, outputToken: 1 },
+                                        };
+                                    }
                                     if (stage === "plan") {
                                         expect(toolList.some((tool) => tool.name === "get_push_file_diff")).toBe(
                                             mode === "push",
@@ -389,12 +424,33 @@ if (process.env.PROVAL_WORKSPACE_TEST_CHILD !== "1") {
                                 isFollowUpReview: mode !== "initial",
                                 previousHeadSha: mode === "push" ? previousSha : null,
                                 triageEnabled: mode === "manual",
+                                artifactEnabled: mode !== "manual",
                             });
-                            expect([...stageSet]).toEqual(["plan", "sub", "writing"]);
+                            // A failed artifact leaves the review intact, and a push review never starts one.
+                            expect([...stageSet].sort()).toEqual(
+                                mode === "initial" || mode === "artifact failure"
+                                    ? ["artifact", "plan", "sub", "writing"]
+                                    : ["plan", "sub", "writing"],
+                            );
                         }
+                        // The initial review submits all three pages, and a failure after the first page keeps that page.
+                        expect(artifactSpy.mock.calls).toEqual([
+                            [0, "product", "<p>Sample</p>"],
+                            [0, "code", "<p>Sample</p>"],
+                            [0, "change", "<p>Sample</p>"],
+                            [0, "product", "<p>Sample</p>"],
+                        ]);
+                        // A failed upload is not retried, because the page is already saved.
+                        expect(uploadList).toEqual([
+                            "initial 21 Proval - Product",
+                            "initial 21 Proval - Code",
+                            "initial 21 Proval - Change",
+                            "artifact failure 21 Proval - Product",
+                        ]);
                     } finally {
                         canceledSpy.mockRestore();
                         commentSpy.mockRestore();
+                        artifactSpy.mockRestore();
                         loadSpy.mockRestore();
                     }
                 });

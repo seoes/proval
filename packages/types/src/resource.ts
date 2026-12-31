@@ -2,6 +2,7 @@ import type {
     Access,
     AccessInsert,
     ApiToken,
+    Artifact,
     GitHubApp,
     GitHubAppInsert,
     GitHubInstallation,
@@ -76,6 +77,8 @@ export type AccessResponse = Omit<Access, "accessToken" | "defaultWebhookSecret"
     hasDefaultWebhookSecret: boolean;
     hasDefaultWebhookSigningToken: boolean;
 };
+
+export type ArtifactResponse = Pick<Artifact, "id" | "name" | "body" | "createdAt">;
 
 export type GitHubAppResponse = Omit<GitHubApp, "privateKey" | "webhookSecret">;
 export type GitHubInstallationResponse = GitHubInstallation & {
