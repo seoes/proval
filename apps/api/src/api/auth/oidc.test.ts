@@ -254,13 +254,13 @@ if (process.env.PROVAL_OIDC_TEST_CHILD !== "1") {
             const identity = { sub: "idp-admin", email: "someone@example.com" };
 
             const failed = await finishSignIn(start, url, { ...identity, nonce: "wrong" }, "legacy-session");
-            expect(failed.headers.get("Location")).toBe("/settings/sso?error=oidc_failed");
+            expect(failed.headers.get("Location")).toBe("/admin/sso?error=oidc_failed");
             const stolen = await finishSignIn(start, url, identity, "member-session");
-            expect(stolen.headers.get("Location")).toBe("/settings/sso?error=oidc_invalid_state");
+            expect(stolen.headers.get("Location")).toBe("/admin/sso?error=oidc_invalid_state");
             expect((await authService.getOrCreateInstanceSetting()).oidcIssuer).toBeNull();
 
             const done = await finishSignIn(start, url, identity, "legacy-session");
-            expect(done.headers.get("Location")).toBe("/settings");
+            expect(done.headers.get("Location")).toBe("/admin");
             const setting = await authService.getOrCreateInstanceSetting();
             expect(setting.oidcIssuer).toBe(providerIssuer);
             expect(setting.oidcClientSecret).not.toBe("secret");

@@ -83,7 +83,7 @@
             return;
         }
         if (!user.hasOidc) {
-            await openAlert("Connect your own account to SSO first.");
+            await openAlert("Connect your own account to SSO in Settings first.");
             return;
         }
         const unlinkedCount = userList.filter((row) => !row.hasOidc).length;
@@ -139,13 +139,13 @@
     }
 </script>
 
-<Card shadow title="Single sign-on">
+<Card shadow title="SSO">
     {#if !setting.oidcIssuer}
         <div class="flex items-center justify-between gap-4">
             <Description placement="below">
                 Let users sign in through your OpenID Connect provider next to their password.
             </Description>
-            <Button secondary class="shrink-0" href="/settings/sso">Set up SSO</Button>
+            <Button secondary class="shrink-0" href="/admin/sso">Set up SSO</Button>
         </div>
     {:else}
         <div class="space-y-6">
@@ -154,7 +154,7 @@
                     <FieldTitle class="mb-1 ml-1">Identity provider</FieldTitle>
                     <Description placement="below"><span class="break-all">{setting.oidcIssuer}</span></Description>
                 </div>
-                <Button secondary class="shrink-0" href="/settings/sso">Reconfigure</Button>
+                <Button secondary class="shrink-0" href="/admin/sso">Reconfigure</Button>
             </div>
 
             <div class="flex items-start justify-between gap-4">

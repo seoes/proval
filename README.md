@@ -175,7 +175,7 @@ spec:
 
 ## Single sign-on
 
-Users can sign in through any OpenID Connect provider such as Pocket ID, Authelia, Authentik, Keycloak or Zitadel, next to their email and password. An admin sets it up in Settings.
+Users can sign in through any OpenID Connect provider such as Pocket ID, Authelia, Authentik, Keycloak or Zitadel, next to their email and password. An admin sets it up on the Admin page.
 
 1. Choose Set up SSO and register a client in your identity provider with the redirect URI shown there. It looks like `https://<your proval>/api/auth/oidc/callback`.
 2. Enter the issuer URL, client ID and client secret, then sign in with the provider. The setting is saved and your account is connected only after that works.

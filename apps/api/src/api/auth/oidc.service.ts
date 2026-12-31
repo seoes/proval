@@ -201,7 +201,7 @@ export class OidcService {
             return { session: await authService.createSession(user.id, OIDC_SESSION_TTL_MS), nextPath: state.nextPath };
         }
         this.linkOidcIdentity(state.userId!, identity, state.intent === "configure" ? state.setting : undefined);
-        return { session: null, nextPath: "/settings" };
+        return { session: null, nextPath: state.intent === "configure" ? "/admin" : "/settings" };
     }
 
     /** Connects the identity to a signed in user and keeps the password. */

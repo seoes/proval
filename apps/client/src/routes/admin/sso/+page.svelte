@@ -90,7 +90,9 @@
                 <ul class="flex flex-wrap gap-2">
                     {#each data.setting.oidcScopes.split(" ") as scope (scope)}
                         <li>
-                            <code class="block rounded-md bg-gray-200 px-2 py-1.5 text-xs dark:bg-gray-700">{scope}</code>
+                            <code class="block rounded-md bg-gray-200 px-2 py-1.5 text-xs dark:bg-gray-700">
+                                {scope}
+                            </code>
                         </li>
                     {/each}
                 </ul>
@@ -99,7 +101,7 @@
                 <p class="text-sm text-destructive">{errorMessage}</p>
             {/if}
             <div class="flex justify-end gap-4">
-                <Button text href="/settings">Cancel</Button>
+                <Button text href="/admin">Cancel</Button>
                 <Button type="submit" primary disabled={isSubmitting}>
                     {isSubmitting ? "Connecting…" : "Sign in with SSO to finish"}
                 </Button>

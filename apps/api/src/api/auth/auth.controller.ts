@@ -339,7 +339,7 @@ export const completeOidcLogin = async (c: Context<{ Variables: AuthVariables }>
             logError("OIDC login failed", e);
         }
         // Send errors back to the page that started the attempt.
-        const errorPath = { login: "/login", link: "/settings", configure: "/settings/sso" }[state?.intent ?? "login"];
+        const errorPath = { login: "/login", link: "/settings", configure: "/admin/sso" }[state?.intent ?? "login"];
         return c.redirect(`${errorPath}?error=${isKnown ? msg : "oidc_failed"}`);
     }
 };
