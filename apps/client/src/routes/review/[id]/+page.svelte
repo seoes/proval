@@ -43,6 +43,11 @@
     import tokenCss from "@proval/asset/token.css?raw";
     import { theme } from "$lib/store/theme.js";
     import { toolIconRecord, transformToolName } from "$lib/utils/tool.js";
+    import {
+        loadCatalogReasoningEffort,
+        oauthReasoningEffortRecord,
+        reasoningEffortOptionList,
+    } from "$lib/utils/reasoningEffort.js";
 
     const POLL_MS = 1000;
     const ARTIFACT_BASE_CSS = `${tokenCss}
@@ -114,14 +119,35 @@
     const retryAuthMethod = $derived(
         modelProviderList.find((item) => item.id === Number(retryModelProviderId))?.authMethod,
     );
-    // The OAuth APIs reject other values. Keep in sync with RepositoryForm.
-    const retryReasoningEffortList = $derived(
-        retryAuthMethod === "xai_oauth"
-            ? ["low", "medium", "high", "xhigh"]
-            : retryAuthMethod === "openai_oauth"
-              ? ["minimal", "low", "medium", "high", "xhigh"]
-              : ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+    let retryCatalogReasoningEffortList = $state<string[] | null>(null);
+    const retryReasoningEffortOptionList = $derived(
+        reasoningEffortOptionList(retryAuthMethod, retryCatalogReasoningEffortList),
     );
+    $effect(() => {
+        const id = retryModelName.trim();
+        retryCatalogReasoningEffortList = null;
+        if (!id) return;
+        let isStale = false;
+        // The model name changes on every key press.
+        const timer = setTimeout(() => {
+            void loadCatalogReasoningEffort(id).then((list) => {
+                if (!isStale) retryCatalogReasoningEffortList = list;
+            });
+        }, 300);
+        return () => {
+            isStale = true;
+            clearTimeout(timer);
+        };
+    });
+    $effect(() => {
+        // Without a known limit the stored value stays, because the fallback list may not contain it.
+        const isLimited =
+            retryCatalogReasoningEffortList !== null ||
+            (retryAuthMethod && oauthReasoningEffortRecord[retryAuthMethod]);
+        if (isLimited && !retryReasoningEffortOptionList.some((option) => option.value === retryReasoningEffort)) {
+            retryReasoningEffort = "";
+        }
+    });
     let selectedLabel = $state<string | null>(null);
 
     const canRetry = $derived(
@@ -742,16 +768,7 @@
                 <InputCombobox {id} bind:value={retryModelName} suggestionList={retryModelIdList} />
             {/snippet}
         </FormField>
-        <Select
-            label="Reasoning effort"
-            bind:value={retryReasoningEffort}
-            options={[
-                { value: "", label: "Default" },
-                ...retryReasoningEffortList.map((value) => ({
-                    value,
-                    label: value,
-                })),
-            ]} />
+        <Select label="Reasoning effort" bind:value={retryReasoningEffort} options={retryReasoningEffortOptionList} />
         <label class="flex items-start gap-2 text-sm text-foreground">
             <input type="checkbox" class="mt-1 rounded border-border" bind:checked={isDeleteComment} />
             <span>
