@@ -166,13 +166,18 @@ export type ModelProviderModelListResponse = {
     source: "openai_compatible" | "unavailable";
 };
 
-export type UserResponse = Omit<User, "passwordHash">;
+export type UserResponse = Omit<User, "passwordHash" | "oidcIssuer" | "oidcSubject"> & {
+    hasPassword: boolean;
+    hasOidc: boolean;
+};
 
 export type AuthMeResponse = {
     user: UserResponse | null;
     isAuthEnabled: boolean;
     isRegistrationEnabled: boolean;
     isSetupRequired: boolean;
+    isSsoConfigured: boolean;
+    isSsoRequired: boolean;
 };
 
 export type InstanceSettingResponse = {
@@ -181,6 +186,12 @@ export type InstanceSettingResponse = {
     isRerunInterruptedActivity: boolean;
     isWaitForRunningActivityOnShutdown: boolean;
     userPrompt: string | null;
+    oidcIssuer: string | null;
+    oidcClientId: string | null;
+    hasOidcClientSecret: boolean;
+    oidcScopes: string;
+    isSsoRequired: boolean;
+    isSsoRegistrationEnabled: boolean;
 };
 
 export type InstanceUserPromptUpdateInput = {
@@ -193,6 +204,43 @@ export type InstanceSettingUpdateInput = {
     isRerunInterruptedActivity: boolean;
     isWaitForRunningActivityOnShutdown: boolean;
 };
+
+/** Saved only after the admin signs in with it, so a wrong value never replaces a working one. */
+export type OidcSettingInput = {
+    oidcIssuer: string;
+    oidcClientId: string;
+    /** Omitted or empty keeps the stored secret. */
+    oidcClientSecret?: string;
+    oidcScopes?: string;
+};
+
+export type SsoOptionUpdateInput = {
+    isSsoRequired: boolean;
+    isSsoRegistrationEnabled: boolean;
+};
+
+export type RecoveryInput = {
+    email: string;
+    password: string;
+    recoveryKey: string;
+};
+
+export type RecoveryKeyResponse = {
+    recoveryKey: string;
+};
+
+/** The SSO callback redirects with one of these codes so no provider detail reaches the URL. */
+export const oidcLoginErrorMessage = {
+    oidc_unavailable: "SSO is not available right now.",
+    oidc_invalid_state: "The sign in attempt expired or was not started here. Please try again.",
+    oidc_email_required: "Your identity provider did not share an email address.",
+    oidc_email_unverified: "Your email address is not verified by your identity provider.",
+    oidc_account_conflict: "This SSO account is already connected to another Proval user.",
+    oidc_admin_link_required: "Admins connect SSO from Settings after signing in to Proval.",
+    oidc_not_registered: "No Proval account matches. Ask an admin to allow new users through SSO.",
+    oidc_failed: "SSO failed. Please try again or contact an admin.",
+} as const;
+export type OidcLoginErrorCode = keyof typeof oidcLoginErrorMessage;
 
 export type AuthCredentialInput = {
     email: string;

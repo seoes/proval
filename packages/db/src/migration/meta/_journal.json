@@ -470,6 +470,13 @@
       "when": 1798525746974,
       "tag": "0066_mysterious_manta",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1798692782319,
+      "tag": "0067_outstanding_darkstar",
+      "breakpoints": true
     }
   ]
 }

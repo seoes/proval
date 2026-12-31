@@ -137,7 +137,7 @@
 
         {#if newSecret}
             <div class="rounded-lg bg-warning-muted p-4">
-                <FieldTitle class="mb-1">Copy this token now</FieldTitle>
+                <FieldTitle class="mb-1 ml-1">Copy this token now</FieldTitle>
                 <Description placement="below">It is shown once and cannot be retrieved again.</Description>
                 <p class="mt-3 rounded bg-background px-3 py-2 font-mono text-xs break-all text-foreground">
                     {newSecret}

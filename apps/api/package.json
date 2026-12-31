@@ -27,6 +27,7 @@
         "@proval/types": "workspace:*",
         "hono": "^4.12.7",
         "openai": "^4.100.0",
+        "openid-client": "^6",
         "picocolors": "^1.1.1",
         "standardwebhooks": "^1.1.1",
         "tree-sitter-wasm": "2.0.4",

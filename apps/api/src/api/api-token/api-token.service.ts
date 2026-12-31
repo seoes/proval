@@ -1,6 +1,7 @@
 import db, { apiTokenTable, userTable, and, eq, gt, isNull, or, type ApiToken } from "@proval/db";
 import { apiScopeValueList } from "@proval/types";
 import type { ApiScope, ApiTokenCreateInput, ApiTokenResponse, UserResponse } from "@proval/types";
+import { toUserResponse } from "../auth/auth.service.js";
 
 const TOKEN_PREFIX = "prv_";
 const PREFIX_DISPLAY_LENGTH = TOKEN_PREFIX.length + 6;
@@ -76,8 +77,7 @@ export class ApiTokenService {
 
         await db.update(apiTokenTable).set({ lastUsedAt: now }).where(eq(apiTokenTable.id, row.token.id));
 
-        const { passwordHash: _passwordHash, ...user } = row.user;
-        return { user, scopeList: this.parseScopeList(row.token.scopeList) };
+        return { user: toUserResponse(row.user), scopeList: this.parseScopeList(row.token.scopeList) };
     }
 
     public async hashSecret(secret: string): Promise<string> {

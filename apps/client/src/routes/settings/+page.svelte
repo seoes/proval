@@ -1,15 +1,19 @@
 <script lang="ts">
     import { goto, invalidateAll } from "$app/navigation";
+    import { page } from "$app/state";
     import DefaultLayout from "$lib/components/layout/DefaultLayout.svelte";
     import Card from "$lib/components/layout/Card.svelte";
     import ToggleSwitch from "$lib/components/atom/ToggleSwitch.svelte";
     import FieldTitle from "$lib/components/atom/FieldTitle.svelte";
     import Description from "$lib/components/atom/Description.svelte";
     import Button from "$lib/components/atom/Button.svelte";
+    import InputText from "$lib/components/atom/InputText.svelte";
     import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
     import fetchApi from "$lib/utils";
     import { openAlert, openConfirm } from "$lib/store/modal";
+    import { findOidcErrorMessage } from "$lib/auth";
     import ApiTokenCard from "./ApiTokenCard.svelte";
+    import SsoCard from "./SsoCard.svelte";
     import type { PageProps } from "./$types";
 
     let { data }: PageProps = $props();
@@ -23,6 +27,8 @@
     let isSaving = $state(false);
     let isSavingUserPrompt = $state(false);
     let isLoggingOut = $state(false);
+    let newPassword = $state("");
+    let isSettingPassword = $state(false);
 
     const isLoggedIn = $derived(!!data.auth.user);
     const canEditSettings = $derived(data.auth.user?.role === "admin");
@@ -133,6 +139,27 @@
         }
     }
 
+    async function onSetPassword(event: Event) {
+        event.preventDefault();
+        isSettingPassword = true;
+        try {
+            const response = await fetchApi("/auth/password", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ password: newPassword }),
+            });
+            if (!response.ok) {
+                const body = await response.json().catch(() => ({}));
+                await openAlert(body.error ?? "Failed to set the password");
+                return;
+            }
+            newPassword = "";
+            await invalidateAll();
+        } finally {
+            isSettingPassword = false;
+        }
+    }
+
     async function onLogout() {
         isLoggingOut = true;
         try {
@@ -185,6 +212,10 @@
                 </div>
             {/if}
         </Card>
+
+        {#if data.auth.user?.role === "admin"}
+            <SsoCard setting={data.setting} user={data.auth.user} userList={data.userList} />
+        {/if}
 
         <Card shadow title="Custom instruction">
             <div class="space-y-3">
@@ -279,6 +310,40 @@
                         {isLoggingOut ? "Signing out…" : "Sign out"}
                     </Button>
                 </div>
+                {#if data.auth.isSsoConfigured && !data.auth.user.hasOidc}
+                    <div class="mt-6 flex items-center justify-between gap-4">
+                        <div>
+                            <FieldTitle class="mb-1 ml-1">Connect SSO</FieldTitle>
+                            <Description placement="below">
+                                Sign in with SSO as this user. Your password keeps working.
+                            </Description>
+                        </div>
+                        <Button secondary class="shrink-0" rel="external" href="/api/auth/oidc/start">Connect</Button>
+                    </div>
+                {/if}
+                {#if findOidcErrorMessage(page.url)}
+                    <p class="mt-3 text-sm text-destructive">{findOidcErrorMessage(page.url)}</p>
+                {/if}
+                {#if !data.auth.user.hasPassword}
+                    <form class="mt-6" onsubmit={onSetPassword}>
+                        <FieldTitle class="mb-1 ml-1">Set a password</FieldTitle>
+                        <Description>
+                            {data.auth.isSsoRequired
+                                ? "Works once an admin turns off Require SSO."
+                                : "Lets you sign in without SSO."}
+                        </Description>
+                        <div class="flex gap-2">
+                            <InputText
+                                id="new-password"
+                                password
+                                bind:value={newPassword}
+                                required
+                                disabled={isSettingPassword}
+                                placeholder="At least 8 characters" />
+                            <Button type="submit" secondary class="shrink-0" disabled={isSettingPassword}>Set</Button>
+                        </div>
+                    </form>
+                {/if}
             </Card>
         {/if}
 

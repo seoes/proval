@@ -19,19 +19,35 @@ export const instanceSettingTable = sqliteTable("instance_setting", {
     rerunInterruptedActivity: integer({ mode: "boolean" }).notNull().default(false),
     waitForRunningActivityOnShutdown: integer({ mode: "boolean" }).notNull().default(false),
     userPrompt: text(),
+    oidcIssuer: text(),
+    oidcClientId: text(),
+    oidcClientSecret: text(),
+    oidcScopes: text().notNull().default("openid email profile"),
+    ssoRequired: integer({ mode: "boolean" }).notNull().default(false),
+    ssoRegistrationEnabled: integer({ mode: "boolean" }).notNull().default(false),
+    // Argon2id hash. The recovery key itself is shown once and never stored.
+    recoveryKeyHash: text(),
     ...timeStamp,
 });
+export type InstanceSetting = typeof instanceSettingTable.$inferSelect;
 
-export const userTable = sqliteTable("user", {
-    id: text().primaryKey(),
-    email: text().notNull().unique(),
-    passwordHash: text().notNull(),
-    role: text({ enum: ["admin", "user"] })
-        .notNull()
-        .default("user"),
-    lastActiveAt: integer({ mode: "timestamp" }),
-    ...timeStamp,
-});
+export const userTable = sqliteTable(
+    "user",
+    {
+        id: text().primaryKey(),
+        email: text().notNull().unique(),
+        // Null for users who only sign in through SSO.
+        passwordHash: text(),
+        role: text({ enum: ["admin", "user"] })
+            .notNull()
+            .default("user"),
+        oidcIssuer: text(),
+        oidcSubject: text(),
+        lastActiveAt: integer({ mode: "timestamp" }),
+        ...timeStamp,
+    },
+    (table) => [uniqueIndex("user_oidc_identity_idx").on(table.oidcIssuer, table.oidcSubject)],
+);
 export type User = typeof userTable.$inferSelect;
 
 export const sessionTable = sqliteTable(

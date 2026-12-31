@@ -1,6 +1,6 @@
 import type { PageLoad } from "./$types";
 import fetchApi from "$lib/utils";
-import type { ApiTokenResponse, InstanceSettingResponse } from "@proval/types";
+import type { ApiTokenResponse, InstanceSettingResponse, UserResponse } from "@proval/types";
 
 export const load: PageLoad = async ({ parent }) => {
     const { auth } = await parent();
@@ -13,6 +13,12 @@ export const load: PageLoad = async ({ parent }) => {
               isRerunInterruptedActivity: false,
               isWaitForRunningActivityOnShutdown: false,
               userPrompt: null,
+              oidcIssuer: null,
+              oidcClientId: null,
+              hasOidcClientSecret: false,
+              oidcScopes: "",
+              isSsoRequired: auth.isSsoRequired,
+              isSsoRegistrationEnabled: false,
           };
 
     // Token management needs a session, so an anonymous or token authenticated
@@ -25,5 +31,14 @@ export const load: PageLoad = async ({ parent }) => {
         }
     }
 
-    return { auth, setting, tokenList };
+    // Admins see how many users a change to SSO affects.
+    let userList: UserResponse[] = [];
+    if (auth.user?.role === "admin") {
+        const userResponse = await fetchApi("/user");
+        if (userResponse.ok) {
+            userList = await userResponse.json();
+        }
+    }
+
+    return { auth, setting, tokenList, userList };
 };

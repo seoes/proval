@@ -15,5 +15,6 @@ export default defineConfig({
         __PROVAL_VERSION__: JSON.stringify(version),
     },
     plugins: [assetPlugin(), tailwindcss(), sveltekit()],
-    server: { port: 7902, proxy: { "/api": "http://localhost:7900" } },
+    // The object form keeps the browser Host header, which the API needs to build the SSO redirect URI.
+    server: { port: 7902, proxy: { "/api": { target: "http://localhost:7900" } } },
 });
