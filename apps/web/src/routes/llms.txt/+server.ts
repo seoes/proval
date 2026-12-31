@@ -22,6 +22,7 @@ Proval connects to your Git provider via webhooks, runs a lightweight agent loop
 
 - Home: ${SITE_URL}/
 - Docs: ${SITE_URL}/docs
+- CLI: ${SITE_URL}/cli
 - Quick start: ${SITE_URL}/docs/quick-start
 - Alternatives: ${SITE_URL}/alternatives
 - Demo: https://demo.proval.app

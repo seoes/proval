@@ -90,6 +90,11 @@ const cardList: Card[] = [
         sub: "Bring your own model. GitLab, Forgejo, and GitHub. Open source.",
     },
     {
+        file: "og-cli.png",
+        titleLineList: ["Proval CLI", "in your terminal"],
+        sub: "Install on Linux, macOS, or Windows. Manage reviews and models from your terminal.",
+    },
+    {
         file: "og-alternatives.png",
         titleLineList: ["AI code review", "alternatives"],
         sub: `Compare Proval with ${appCardList.length} AI code review tools.`,

@@ -3,6 +3,7 @@
 
     const product = [
         { href: "/docs", label: "Docs" },
+        { href: "/cli", label: "CLI" },
         { href: "/docs/quick-start", label: "Quick start" },
         { href: "/alternatives", label: "Alternatives" },
         { href: "/docs/gitlab", label: "GitLab" },
