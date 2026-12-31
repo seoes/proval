@@ -7,7 +7,7 @@
     import Eyebrow from "../../lib/components/Eyebrow.svelte";
     import SeoHead from "../../lib/components/SeoHead.svelte";
     import {
-        CLI_DOCS_URL,
+        CLI_DOCS_PATH,
         CLI_INSTALL_COMMAND_UNIX,
         CLI_INSTALL_COMMAND_WINDOWS,
         CLI_INSTALL_PS1_URL,
@@ -228,7 +228,7 @@
                     <span aria-hidden="true">↓</span>
                 </a>
                 <a
-                    href={CLI_DOCS_URL}
+                    href={CLI_DOCS_PATH}
                     class="inline-flex h-12 items-center rounded-full border border-white/30 px-6 font-display text-[15px] font-medium text-white transition-colors hover:bg-white/10">
                     Read the CLI docs
                 </a>
@@ -509,7 +509,7 @@ shasum -a 256 -c SHA256SUMS</code></pre>
                 </p>
             </div>
             <div class="flex flex-wrap gap-x-5 gap-y-3 md:flex-col md:items-start">
-                <ButtonLink href={CLI_DOCS_URL} variant="primary">Read the CLI docs</ButtonLink>
+                <ButtonLink href={CLI_DOCS_PATH} variant="primary">Read the CLI docs</ButtonLink>
                 <ButtonLink href={CLI_RELEASES_URL} external variant="secondary">GitHub Releases</ButtonLink>
             </div>
         </div>

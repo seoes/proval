@@ -91,6 +91,22 @@
                         </a>
                     {/each}
                 {/if}
+
+                {#if nav.cliDocs.length > 0}
+                    <p
+                        class="mt-5 mb-1 border-t border-neutral-200 pt-4 text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
+                        CLI
+                    </p>
+                    {#each nav.cliDocs as doc (doc.slug)}
+                        <a
+                            href="/docs/{doc.slug}"
+                            class={doc.slug === data.doc.slug
+                                ? "block py-1.5 text-sm font-semibold text-primary"
+                                : "block py-1.5 text-sm text-neutral-600 transition-colors hover:text-neutral-950"}>
+                            {doc.title}
+                        </a>
+                    {/each}
+                {/if}
             </nav>
         </aside>
 

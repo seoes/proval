@@ -17,6 +17,7 @@ Proval connects to your Git provider via webhooks, runs a lightweight agent loop
 - GitHub, GitLab, and Forgejo (Gitea and Codeberg via Forgejo-compatible APIs)
 - Pull request review, inline comments, issue comments, and threaded replies
 - No seat based pricing for the core product
+- Command line interface for Linux, macOS, and Windows
 
 ## Primary links
 
@@ -42,6 +43,7 @@ ${COMPETITOR_LIST.map((item) => `- ${item.name}: ${SITE_URL}/alternatives/${item
 - llama.cpp: ${SITE_URL}/docs/llama-cpp
 - OpenRouter: ${SITE_URL}/docs/openrouter
 - Single sign-on: ${SITE_URL}/docs/sso
+- CLI: ${SITE_URL}/docs/cli
 `;
 
     return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8" } });

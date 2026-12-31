@@ -11,7 +11,7 @@ export const DEFAULT_OG_IMAGE_PATH = "/og.png";
 export const SITE_DESCRIPTION =
     "Self-hosted, privacy-first AI code review for GitLab, Forgejo, and GitHub. Bring your own model with Ollama, llama.cpp, or any OpenAI-compatible API.";
 
-export const CLI_DOCS_URL = `${SITE_URL}/docs/cli`;
+export const CLI_DOCS_PATH = "/docs/cli";
 
 export const CLI_INSTALL_SH_URL = `${SITE_URL}/cli/install.sh`;
 
