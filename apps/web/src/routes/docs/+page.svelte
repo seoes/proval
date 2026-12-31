@@ -92,4 +92,24 @@
             </ul>
         </section>
     {/if}
+
+    {#if nav.administrationDocs.length > 0}
+        <section class="mt-10">
+            <h2 class="text-sm font-semibold tracking-wide text-neutral-950 uppercase">Administration</h2>
+            <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {#each nav.administrationDocs as doc (doc.slug)}
+                    <li>
+                        <a
+                            href="/docs/{doc.slug}"
+                            class="group flex h-full flex-col rounded-xl border border-neutral-200 bg-white p-5 transition-colors hover:border-neutral-300 hover:bg-neutral-50">
+                            <h3 class="font-semibold tracking-tight text-neutral-950 group-hover:text-primary">
+                                {doc.title}
+                            </h3>
+                            <p class="mt-2 flex-1 text-sm leading-relaxed text-neutral-600">{doc.description}</p>
+                        </a>
+                    </li>
+                {/each}
+            </ul>
+        </section>
+    {/if}
 </Container>
