@@ -101,9 +101,12 @@
     }
 
     async function onRecoveryKeySaved() {
-        recoveryKey = null;
         if (!setting.isSsoRequired) {
             await saveOption({ isSsoRequired: true, isSsoRegistrationEnabled: setting.isSsoRegistrationEnabled });
+        }
+        // This is the only copy of the key, so keep it on screen when the save failed.
+        if (setting.isSsoRequired) {
+            recoveryKey = null;
         }
     }
 
@@ -200,7 +203,9 @@
                     <div class="mt-3 flex gap-2">
                         <Button secondary size="sm" onclick={onCopy}>Copy</Button>
                         {#if !setting.isSsoRequired}
-                            <Button secondary size="sm" onclick={() => (recoveryKey = null)}>Cancel</Button>
+                            <Button secondary size="sm" disabled={isSaving} onclick={() => (recoveryKey = null)}>
+                                Cancel
+                            </Button>
                         {/if}
                         <Button primary size="sm" disabled={isSaving} onclick={onRecoveryKeySaved}>
                             {setting.isSsoRequired ? "I saved it" : "I saved it, require SSO"}

@@ -35,13 +35,6 @@
             isWaitForRunningActivityOnShutdown !== data.setting.isWaitForRunningActivityOnShutdown,
     );
 
-    $effect(() => {
-        isAuthEnabled = data.setting.isAuthEnabled;
-        isRegistrationEnabled = data.setting.isRegistrationEnabled;
-        isRerunInterruptedActivity = data.setting.isRerunInterruptedActivity;
-        isWaitForRunningActivityOnShutdown = data.setting.isWaitForRunningActivityOnShutdown;
-    });
-
     async function onAuthToggle() {
         if (!canEditSettings) {
             return;
