@@ -63,6 +63,17 @@ async function withSecretFile<T>(value: string, run: (path: string) => Promise<T
     }
 }
 
+async function withConfigFile<T>(value: string, run: (path: string) => Promise<T>): Promise<T> {
+    const directory = await mkdtemp(join(tmpdir(), "proval-cli-access-config-"));
+    try {
+        const path = join(directory, "config.json");
+        await writeFile(path, value, "utf8");
+        return await run(path);
+    } finally {
+        await rm(directory, { recursive: true, force: true });
+    }
+}
+
 const accessResponse = {
     id: 3,
     provider: "gitlab",
@@ -330,6 +341,195 @@ describe("runAccessCommand", () => {
             flagMap: { config: "{" },
         }).context;
         await expect(runAccessCommand(invalidJson)).rejects.toThrow(UsageError);
+        expect(requestList).toHaveLength(0);
+
+        const inheritedKey = makeContext(client, ["auto-create", "enable", "3"], {
+            mode: "json",
+            flagMap: { config: JSON.stringify({ constructor: { polluted: true } }) },
+        }).context;
+        await expect(runAccessCommand(inheritedKey)).rejects.toThrow(UsageError);
+        expect(requestList).toHaveLength(0);
+    });
+
+    test.each([
+        ["defaultAutoRetry", "false"],
+        ["defaultPrEnabled", 0],
+        ["defaultIssueMentionOnly", null],
+        ["defaultMaxRetries", 4],
+        ["defaultMaxRetries", "2"],
+        ["defaultPrMinAccessLevel", 6],
+        ["defaultIssueMinAccessLevel", 1.5],
+        ["defaultPrReviewOnPush", "always"],
+        ["defaultPrReviewOnClose", "stop"],
+        ["defaultModelProviderId", 0],
+        ["defaultModelProviderId", 1.5],
+        ["defaultModelProviderId", "5"],
+        ["defaultModelName", "   "],
+        ["defaultLanguage", ""],
+        ["defaultWebhookSecret", " "],
+        ["defaultWebhookSigningToken", "not-whsec"],
+    ] as const)("rejects invalid auto create config value for %s", async (field, value) => {
+        const { client, requestList } = makeClient(() => ({ body: accessResponse }));
+        const { context } = makeContext(client, ["auto-create", "enable", "3"], {
+            mode: "json",
+            flagMap: { config: JSON.stringify({ [field]: value }) },
+        });
+        await expect(runAccessCommand(context)).rejects.toThrow(UsageError);
+        expect(requestList).toHaveLength(0);
+    });
+
+    test("rejects null for every auto create config field without a request", async () => {
+        const fieldList = [
+            "defaultWebhookSecret",
+            "defaultWebhookSigningToken",
+            "defaultModelProviderId",
+            "defaultAutoRetry",
+            "defaultMaxRetries",
+            "defaultModelName",
+            "defaultLanguage",
+            "defaultPrEnabled",
+            "defaultPrMinAccessLevel",
+            "defaultPrInlineReview",
+            "defaultPrReviewOnPush",
+            "defaultPrReviewOnTrigger",
+            "defaultPrReviewOnReviewer",
+            "defaultPrReviewOnClose",
+            "defaultPrIgnoreDraft",
+            "defaultPrReplyEnabled",
+            "defaultPrMentionOnly",
+            "defaultIssueEnabled",
+            "defaultIssueMinAccessLevel",
+            "defaultIssueCommentOnOpenEnabled",
+            "defaultIssueLabelOnOpenEnabled",
+            "defaultIssueReplyEnabled",
+            "defaultIssueMentionOnly",
+        ];
+        for (const field of fieldList) {
+            const { client, requestList } = makeClient(() => ({ body: accessResponse }));
+            const { context } = makeContext(client, ["auto-create", "enable", "3"], {
+                mode: "json",
+                flagMap: { config: JSON.stringify({ [field]: null }) },
+            });
+            await expect(runAccessCommand(context)).rejects.toThrow(UsageError);
+            expect(requestList).toHaveLength(0);
+        }
+    });
+
+    test("does not echo an invalid signing token value in the error message", async () => {
+        const secretValue = "secret-token-value-that-must-not-appear";
+        const { client, requestList } = makeClient(() => ({ body: accessResponse }));
+        const { context } = makeContext(client, ["auto-create", "enable", "3"], {
+            mode: "json",
+            flagMap: { config: JSON.stringify({ defaultWebhookSigningToken: secretValue }) },
+        });
+        try {
+            await runAccessCommand(context);
+            throw new Error("expected UsageError");
+        } catch (error) {
+            expect(error).toBeInstanceOf(UsageError);
+            expect((error as Error).message).toContain("defaultWebhookSigningToken");
+            expect((error as Error).message).not.toContain(secretValue);
+        }
+        expect(requestList).toHaveLength(0);
+    });
+
+    test("sends every valid auto create config field with its original JSON type", async () => {
+        const validConfig = {
+            defaultWebhookSecret: "webhook-secret",
+            defaultWebhookSigningToken: "whsec_valid",
+            defaultModelProviderId: 5,
+            defaultAutoRetry: true,
+            defaultMaxRetries: 3,
+            defaultModelName: "gpt-4o",
+            defaultLanguage: "English",
+            defaultPrEnabled: false,
+            defaultPrMinAccessLevel: 5,
+            defaultPrInlineReview: false,
+            defaultPrReviewOnPush: "on_first_push",
+            defaultPrReviewOnTrigger: false,
+            defaultPrReviewOnReviewer: true,
+            defaultPrReviewOnClose: "cancel",
+            defaultPrIgnoreDraft: false,
+            defaultPrReplyEnabled: false,
+            defaultPrMentionOnly: true,
+            defaultIssueEnabled: false,
+            defaultIssueMinAccessLevel: 4,
+            defaultIssueCommentOnOpenEnabled: false,
+            defaultIssueLabelOnOpenEnabled: false,
+            defaultIssueReplyEnabled: false,
+            defaultIssueMentionOnly: true,
+        };
+        const { client, requestList } = makeClient((request) => ({
+            body:
+                request.method === "GET"
+                    ? accessResponse
+                    : { ...accessResponse, ...validConfig, autoCreateEnabled: true },
+        }));
+        const { context } = makeContext(client, ["auto-create", "enable", "3"], {
+            mode: "json",
+            flagMap: { config: JSON.stringify(validConfig) },
+        });
+        await runAccessCommand(context);
+        expect(requestList[1]).toEqual({
+            method: "PUT",
+            path: "/access/3",
+            query: {},
+            body: { ...expectedAccessUpdateBody(), ...validConfig, autoCreateEnabled: true },
+        });
+    });
+
+    test("reads auto create config from --config-file", async () => {
+        const config = { defaultAutoRetry: false, defaultMaxRetries: 3 };
+        await withConfigFile(JSON.stringify(config), async (configPath) => {
+            const { client, requestList } = makeClient((request) => ({
+                body:
+                    request.method === "GET"
+                        ? accessResponse
+                        : { ...accessResponse, ...config, autoCreateEnabled: true },
+            }));
+            const { context } = makeContext(client, ["auto-create", "enable", "3"], {
+                mode: "json",
+                flagMap: { "config-file": configPath },
+            });
+            await runAccessCommand(context);
+            expect(requestList[1].body).toMatchObject({ ...config, autoCreateEnabled: true });
+        });
+    });
+
+    test("rejects invalid values read from --config-file without a request", async () => {
+        await withConfigFile(JSON.stringify({ defaultAutoRetry: "false" }), async (configPath) => {
+            const { client, requestList } = makeClient(() => ({ body: accessResponse }));
+            const { context } = makeContext(client, ["auto-create", "enable", "3"], {
+                mode: "json",
+                flagMap: { "config-file": configPath },
+            });
+            await expect(runAccessCommand(context)).rejects.toThrow(UsageError);
+            expect(requestList).toHaveLength(0);
+        });
+    });
+
+    test.each([
+        [{ config: JSON.stringify({ defaultAutoRetry: true }), "config-file": "/tmp/config.json" }],
+        [{}],
+        [{ "config-file": true }],
+        [{ config: true }],
+    ] as const)("requires one usable config source", async (flagMap) => {
+        const { client, requestList } = makeClient(() => ({ body: accessResponse }));
+        const { context } = makeContext(client, ["auto-create", "enable", "3"], { mode: "json", flagMap });
+        await expect(runAccessCommand(context)).rejects.toThrow(UsageError);
+        expect(requestList).toHaveLength(0);
+    });
+
+    test("rejects invalid JSON from --config-file without a request", async () => {
+        await withConfigFile("{", async (configPath) => {
+            const { client, requestList } = makeClient(() => ({ body: accessResponse }));
+            const { context } = makeContext(client, ["auto-create", "enable", "3"], {
+                mode: "json",
+                flagMap: { "config-file": configPath },
+            });
+            await expect(runAccessCommand(context)).rejects.toThrow(UsageError);
+            expect(requestList).toHaveLength(0);
+        });
     });
 
     test("requires --yes before disabling auto create and clears it in the update", async () => {

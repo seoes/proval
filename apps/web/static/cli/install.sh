@@ -149,6 +149,9 @@ main() {
                     break
                 fi
             fi
+            if [ "$attempt" -lt 3 ]; then
+                sleep 2
+            fi
             attempt=$((attempt + 1))
         done
         if [ -z "$version" ]; then

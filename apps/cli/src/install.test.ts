@@ -136,6 +136,18 @@ function fakeSudoScript(): string {
     );
 }
 
+function fakeSleepScript(): string {
+    return (
+        [
+            "#!/usr/bin/env bash",
+            'if [ -n "${SLEEP_LOG_PATH:-}" ]; then',
+            '    printf \'%s\\n\' "$*" >> "$SLEEP_LOG_PATH"',
+            "fi",
+            "exit 0",
+        ].join("\n") + "\n"
+    );
+}
+
 interface BuiltArchive {
     bytes: Uint8Array;
     sha256: string;
@@ -458,6 +470,17 @@ describe("install.sh", () => {
 
     bashTest("rejects invalid versions and retries the latest pointer up to three times", async () => {
         await withFixture(async (fixture) => {
+            const sleepLogPath = join(fixture.directory, "sleep.log");
+            const fakeBin = await createFakeBin(fixture.directory, { sleep: fakeSleepScript() });
+            const retryEnv = {
+                PATH: pathWithFakeBin(fakeBin),
+                SLEEP_LOG_PATH: sleepLogPath,
+            };
+            const readSleepCallList = async () => {
+                const raw = await readFile(sleepLogPath, "utf8");
+                return raw.trim().length === 0 ? [] : raw.trim().split("\n");
+            };
+
             const invalidPinned = await runInstall(
                 ["--dry-run"],
                 installEnv(fixture, { PROVAL_CLI_VERSION: "v0.1.0" }),
@@ -475,13 +498,15 @@ describe("install.sh", () => {
                     return { body: "0.1.0\n" };
                 },
                 async (server) => {
+                    await writeFile(sleepLogPath, "", "utf8");
                     const result = await runInstall(
                         ["--dry-run"],
-                        installEnv(fixture, { PROVAL_CLI_BASE_URL: server.baseUrl }),
+                        installEnv(fixture, { PROVAL_CLI_BASE_URL: server.baseUrl, ...retryEnv }),
                     );
                     expect(result.exitCode).toBe(0);
                     expect(attemptCount).toBe(3);
                     expect(result.stdout).toContain("version: 0.1.0");
+                    expect(await readSleepCallList()).toEqual(["2", "2"]);
                 },
             );
 
@@ -495,13 +520,15 @@ describe("install.sh", () => {
                     return {};
                 },
                 async (server) => {
+                    await writeFile(sleepLogPath, "", "utf8");
                     const result = await runInstall(
                         ["--dry-run"],
-                        installEnv(fixture, { PROVAL_CLI_BASE_URL: server.baseUrl }),
+                        installEnv(fixture, { PROVAL_CLI_BASE_URL: server.baseUrl, ...retryEnv }),
                     );
                     expect(result.exitCode).not.toBe(0);
                     expect(failingCount).toBe(3);
                     expect(result.stderr).toContain("could not read a valid latest version");
+                    expect(await readSleepCallList()).toEqual(["2", "2"]);
                 },
             );
         });
@@ -733,6 +760,7 @@ describe("install assets", () => {
         expect(content).toContain("PROVAL_CLI_VERSION");
         expect(content).toContain("PROVAL_CLI_BASE_URL");
         expect(content).toContain("PROVAL_INSTALL_DIR");
+        expect(content).toContain('[Environment]::GetEnvironmentVariable("Path", "User")');
     });
 
     test("install.sh keeps its main call last and does not call sudo", async () => {

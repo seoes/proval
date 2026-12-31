@@ -302,6 +302,7 @@
                                 id={`cli-tab-${platform.id}`}
                                 aria-controls={`cli-panel-${platform.id}`}
                                 aria-selected={activePlatform === platform.id}
+                                pressed={activePlatform === platform.id}
                                 tabindex={activePlatform === platform.id ? 0 : -1}
                                 class="rounded-full"
                                 onclick={() => selectPlatform(platform.id)}>
@@ -432,12 +433,16 @@
         <div class="mt-4 rounded-2xl bg-neutral-50 p-5 ring-1 ring-neutral-200/80 md:p-6">
             <p class="font-display text-sm font-semibold text-neutral-900">Verify a downloaded archive</p>
             <pre
-                class="mt-3 overflow-x-auto rounded-xl bg-neutral-950 p-4 font-mono text-[12px] leading-6 text-neutral-100"><code>sha256sum --check SHA256SUMS
-shasum -a 256 -c SHA256SUMS</code></pre>
+                class="mt-3 overflow-x-auto rounded-xl bg-neutral-950 p-4 font-mono text-[12px] leading-6 text-neutral-100"><code>sha256sum proval-cli-{CLI_VERSION_EXAMPLE}-linux-x64.tar.gz
+shasum -a 256 proval-cli-{CLI_VERSION_EXAMPLE}-linux-x64.tar.gz</code></pre>
             <p class="mt-4 max-w-3xl text-sm leading-6 text-neutral-500">
-                Run this in the folder that holds the archive and SHA256SUMS. The installer already verifies the
-                checksum before it replaces your binary. The checksum catches a truncated download or a mismatched
-                asset. It does not protect you if the GitHub account or the release itself is compromised.
+                Replace the file name with the archive you downloaded. Compare the printed hash with the matching line
+                in SHA256SUMS. Run <code class="font-mono">sha256sum --check SHA256SUMS</code>
+                or
+                <code class="font-mono">shasum -a 256 -c SHA256SUMS</code>
+                only when you downloaded all four archives and SHA256SUMS into one folder. The installer already verifies
+                the checksum before it replaces your binary. The checksum catches a truncated download or a mismatched asset.
+                It does not protect you if the GitHub account or the release itself is compromised.
             </p>
             <div class="mt-5 flex flex-wrap gap-x-5 gap-y-2">
                 <ButtonLink href={CLI_INSTALL_SH_URL} external variant="primary">Read install.sh</ButtonLink>

@@ -120,7 +120,21 @@ export async function runModelCommand(context: CommandContext): Promise<void> {
             throw new UsageError("proval model catalog <modelId>");
         }
         const model = await context.client.get<Record<string, unknown>>("/catalog/model", { id: reference });
-        context.write(renderOne(context.mode, model));
+        if (context.mode !== "table") {
+            context.write(renderOne(context.mode, model));
+            return;
+        }
+        const tableRow: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(model)) {
+            if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+                for (const [nestedKey, nestedValue] of Object.entries(value as Record<string, unknown>)) {
+                    tableRow[`${key}.${nestedKey}`] = nestedValue;
+                }
+            } else {
+                tableRow[key] = value;
+            }
+        }
+        context.write(renderOne("table", tableRow));
         return;
     }
 

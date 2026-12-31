@@ -135,11 +135,16 @@ describe("runModelCommand", () => {
         expect(stderrList.join("")).toContain("unavailable");
     });
 
-    test("looks up a catalog model by query", async () => {
-        const { client, requestList } = makeClient(() => ({
-            body: { id: "gpt-4o", name: "GPT-4o", cost: { input: 1, output: 2 }, limit: { context: 3, output: 4 } },
-        }));
-        const { context, outputList } = makeContext(client, ["catalog", "gpt-4o"], { mode: "json" });
+    test.each(["json", "agent"] as const)("looks up a catalog model by query in %s mode", async (mode) => {
+        const catalogModel = {
+            id: "gpt-4o",
+            name: "GPT-4o",
+            cost: { input: 1, output: 2, cachedInput: 0.5 },
+            limit: { context: 128000, output: 4096 },
+            reasoningEffort: ["high"],
+        };
+        const { client, requestList } = makeClient(() => ({ body: catalogModel }));
+        const { context, outputList } = makeContext(client, ["catalog", "gpt-4o"], { mode });
         await runModelCommand(context);
         expect(requestList[0]).toEqual({
             method: "GET",
@@ -147,7 +152,29 @@ describe("runModelCommand", () => {
             query: { id: "gpt-4o" },
             body: undefined,
         });
-        expect(JSON.parse(outputList.join("\n")).id).toBe("gpt-4o");
+        expect(JSON.parse(outputList.join("\n"))).toEqual(catalogModel);
+    });
+
+    test("renders catalog cost and limit fields in table mode", async () => {
+        const { client, requestList } = makeClient(() => ({
+            body: {
+                id: "gpt-4o",
+                name: "GPT-4o",
+                cost: { input: 1, output: 2, cachedInput: 0.5 },
+                limit: { context: 128000, output: 4096 },
+                reasoningEffort: ["high"],
+            },
+        }));
+        const { context, outputList } = makeContext(client, ["catalog", "gpt-4o"], { mode: "table" });
+        await runModelCommand(context);
+        expect(requestList[0].path).toBe("/catalog/model");
+        const output = outputList.join("\n");
+        expect(output).toContain("cost.input: 1");
+        expect(output).toContain("cost.output: 2");
+        expect(output).toContain("cost.cachedInput: 0.5");
+        expect(output).toContain("limit.context: 128000");
+        expect(output).toContain("limit.output: 4096");
+        expect(output).not.toContain("[object Object]");
     });
 
     test("adds a provider without leaking the secret", async () => {

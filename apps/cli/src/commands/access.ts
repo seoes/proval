@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { isValidMaxRetries } from "@proval/types";
 import type { AccessProvider, AccessResponse, GitProviderRepositoryListResponse } from "@proval/types";
 import { formatValue, render, renderOne, type Column } from "../output.js";
 import {
@@ -24,33 +26,77 @@ const repositoryColumnList: Column<GitProviderRepositoryListResponse>[] = [
     { header: "connected", value: (r) => formatValue(r.alreadyConnected) },
 ];
 
-const autoCreateConfigKeyList = [
-    "defaultWebhookSecret",
-    "defaultWebhookSigningToken",
-    "defaultModelProviderId",
-    "defaultAutoRetry",
-    "defaultMaxRetries",
-    "defaultModelName",
-    "defaultLanguage",
-    "defaultPrEnabled",
-    "defaultPrMinAccessLevel",
-    "defaultPrInlineReview",
-    "defaultPrReviewOnPush",
-    "defaultPrReviewOnTrigger",
-    "defaultPrReviewOnReviewer",
-    "defaultPrReviewOnClose",
-    "defaultPrIgnoreDraft",
-    "defaultPrReplyEnabled",
-    "defaultPrMentionOnly",
-    "defaultIssueEnabled",
-    "defaultIssueMinAccessLevel",
-    "defaultIssueCommentOnOpenEnabled",
-    "defaultIssueLabelOnOpenEnabled",
-    "defaultIssueReplyEnabled",
-    "defaultIssueMentionOnly",
-] as const;
+type AutoCreateConfigValidator = (field: string, value: unknown) => unknown;
 
-const autoCreateConfigKeySet = new Set<string>(autoCreateConfigKeyList);
+function validateBoolean(field: string, value: unknown): boolean {
+    if (typeof value !== "boolean") {
+        throw new UsageError(`${field} must be a boolean`);
+    }
+    return value;
+}
+
+function validateNonEmptyString(field: string, value: unknown): string {
+    if (typeof value !== "string" || value.trim().length === 0) {
+        throw new UsageError(`${field} must be a non-empty string`);
+    }
+    return value;
+}
+
+function validateAccessLevel(field: string, value: unknown): number {
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 5) {
+        throw new UsageError(`${field} must be an integer from 0 to 5`);
+    }
+    return value;
+}
+
+function validateOption(field: string, value: unknown, optionList: readonly string[]): string {
+    if (typeof value !== "string" || !optionList.includes(value)) {
+        throw new UsageError(`${field} must be one of: ${optionList.join(", ")}`);
+    }
+    return value;
+}
+
+const autoCreateConfigValidatorMap: Record<string, AutoCreateConfigValidator> = {
+    defaultWebhookSecret: validateNonEmptyString,
+    defaultWebhookSigningToken: (field, value) => {
+        if (typeof value !== "string" || !value.startsWith("whsec_")) {
+            throw new UsageError(`${field} must be a string that starts with whsec_`);
+        }
+        return value;
+    },
+    defaultModelProviderId: (field, value) => {
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+            throw new UsageError(`${field} must be a positive integer`);
+        }
+        return value;
+    },
+    defaultAutoRetry: validateBoolean,
+    defaultMaxRetries: (field, value) => {
+        if (!isValidMaxRetries(value)) {
+            throw new UsageError(`${field} must be 1, 2 or 3`);
+        }
+        return value;
+    },
+    defaultModelName: validateNonEmptyString,
+    defaultLanguage: validateNonEmptyString,
+    defaultPrEnabled: validateBoolean,
+    defaultPrMinAccessLevel: validateAccessLevel,
+    defaultPrInlineReview: validateBoolean,
+    defaultPrReviewOnPush: (field, value) => validateOption(field, value, ["off", "on_first_push", "on_every_push"]),
+    defaultPrReviewOnTrigger: validateBoolean,
+    defaultPrReviewOnReviewer: validateBoolean,
+    defaultPrReviewOnClose: (field, value) =>
+        validateOption(field, value, ["continue", "continue_if_started", "cancel"]),
+    defaultPrIgnoreDraft: validateBoolean,
+    defaultPrReplyEnabled: validateBoolean,
+    defaultPrMentionOnly: validateBoolean,
+    defaultIssueEnabled: validateBoolean,
+    defaultIssueMinAccessLevel: validateAccessLevel,
+    defaultIssueCommentOnOpenEnabled: validateBoolean,
+    defaultIssueLabelOnOpenEnabled: validateBoolean,
+    defaultIssueReplyEnabled: validateBoolean,
+    defaultIssueMentionOnly: validateBoolean,
+};
 
 function parseAccessProvider(raw: string): AccessProvider {
     if (raw !== "gitlab" && raw !== "forgejo") {
@@ -121,7 +167,7 @@ export async function runAccessCommand(context: CommandContext): Promise<void> {
         const action = reference;
         if (action !== "enable" && action !== "disable") {
             throw new UsageError(
-                "proval access auto-create enable <id> --config <json> | proval access auto-create disable <id> --yes",
+                "proval access auto-create enable <id> (--config <json>|--config-file <path>) | proval access auto-create disable <id> --yes",
             );
         }
         if (!field) {
@@ -139,27 +185,47 @@ export async function runAccessCommand(context: CommandContext): Promise<void> {
             context.write(renderOne(context.mode, updated));
             return;
         }
-        const configText = flagString(context.flagMap, "config");
-        if (configText === undefined) {
-            throw new UsageError("proval access auto-create enable <id> --config <json>");
+        const hasConfig = Object.hasOwn(context.flagMap, "config");
+        const hasConfigFile = Object.hasOwn(context.flagMap, "config-file");
+        if (hasConfig === hasConfigFile) {
+            throw new UsageError("proval access auto-create enable <id> (--config <json>|--config-file <path>)");
+        }
+        let configText = "";
+        if (hasConfig) {
+            const rawConfig = flagString(context.flagMap, "config");
+            if (rawConfig === undefined) {
+                throw new UsageError("--config needs a JSON object");
+            }
+            configText = rawConfig;
+        } else {
+            const configPath = flagString(context.flagMap, "config-file");
+            if (!configPath) {
+                throw new UsageError("--config-file needs a path");
+            }
+            try {
+                configText = await readFile(configPath, "utf8");
+            } catch {
+                throw new UsageError("could not read the --config-file path");
+            }
         }
         let parsed: unknown;
         try {
             parsed = JSON.parse(configText);
         } catch {
-            throw new UsageError("--config must be valid JSON");
+            throw new UsageError("config must be valid JSON");
         }
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-            throw new UsageError("--config must be a JSON object of default* fields");
+            throw new UsageError("config must be a JSON object of default* fields");
         }
-        const configRecord = parsed as Record<string, unknown>;
-        for (const key of Object.keys(configRecord)) {
-            if (!autoCreateConfigKeySet.has(key)) {
-                throw new UsageError(`unknown --config key: ${key}. Only default* fields are allowed.`);
+        const validatedConfig: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+            if (!Object.hasOwn(autoCreateConfigValidatorMap, key)) {
+                throw new UsageError(`unknown config key: ${key}. Only default* fields are allowed.`);
             }
+            validatedConfig[key] = autoCreateConfigValidatorMap[key](key, value);
         }
         const current = await context.client.get<AccessResponse>(`/access/${id}`);
-        const body = buildAccessUpdateBody(current, { ...configRecord, autoCreateEnabled: true });
+        const body = buildAccessUpdateBody(current, { ...validatedConfig, autoCreateEnabled: true });
         const updated = await context.client.put<AccessResponse>(`/access/${id}`, body);
         context.write(renderOne(context.mode, updated));
         return;

@@ -40,6 +40,7 @@ const valueFlagSet = new Set([
     "label",
     "base-url",
     "config",
+    "config-file",
     "file",
 ]);
 

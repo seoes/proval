@@ -95,7 +95,7 @@ apps/cli/ is a command line client for a Proval instance. It is built with Bun a
 ##### cli release
 
 1. Update the version in `apps/cli/package.json`.
-2. Run `bun install` to update `bun.lock`.
+2. Run `bun install` to update `bun.lock`, commit `apps/cli/package.json` and `bun.lock` together, and run `bun run --filter cli test`.
 3. Merge the change to `main` and mirror the commit to GitHub `main`.
 4. Tag that commit `cli-X.Y.Z` and push the tag.
 

@@ -79,6 +79,7 @@ describe("parseCommandLine", () => {
         "label",
         "base-url",
         "config",
+        "config-file",
         "file",
     ])("takes a value for --%s instead of treating it as a switch", (flag) => {
         const parsed = parseCommandLine([`--${flag}`, "value"]);

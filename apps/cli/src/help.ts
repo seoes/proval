@@ -19,13 +19,13 @@ Repositories
   proval repo show <repo>                                                [repository:read]
   proval repo add --access <id> --repository <id|fullName> --model-provider <id> --model-name <name> (--secret-stdin|--secret-file <path>) [--signing-token]
                                                                           [access:read, repository:write]
-  proval repo enable <repo>                                              [repository:write]
-  proval repo disable <repo>                                             [repository:write]
-  proval repo set <repo> <field> <value>                                 [repository:write]
-  proval repo delete <repo> --yes                                        [repository:write]
-  proval repo refresh-path <repo>                                        [repository:write]
-  proval repo webhook-secret <repo> (--secret-stdin|--secret-file <path>) [repository:write]
-  proval repo webhook-signing-token <repo> (--secret-stdin|--secret-file <path>) [repository:write]
+  proval repo enable <repo>                                              [repository:read, repository:write]
+  proval repo disable <repo>                                             [repository:read, repository:write]
+  proval repo set <repo> <field> <value>                                 [repository:read, repository:write]
+  proval repo delete <repo> --yes                                        [repository:read, repository:write]
+  proval repo refresh-path <repo>                                        [repository:read, repository:write]
+  proval repo webhook-secret <repo> (--secret-stdin|--secret-file <path>) [repository:read, repository:write]
+  proval repo webhook-signing-token <repo> (--secret-stdin|--secret-file <path>) [repository:read, repository:write]
   proval repo bot <repo>                                                 [repository:read]
 
   Repo add connects a repository from an existing access and prints the webhook setup link.
@@ -34,18 +34,18 @@ Repositories
   reasoningEffort, plus the existing repository fields.
 
 Reviews
-  proval review trigger <repo> <iid> [--force]   (needs an API route that is not released yet, see issue #67)
+  proval review trigger <repo> <iid> [--force]   [repository:read]   (needs an API route that is not released yet, see issue #67)
 
 Activities
   proval activity list [--status <list>] [--type <list>] [--repo <id|path>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [--page <n>] [--limit <n>]
-                                                                          [activity:read]
+                                                                          [activity:read, repository:read for --repo <path>]
   proval activity summary [--range <24h|7d|30d|mtd|year>] [--repo <id|path>]
-                                                                          [activity:read]
+                                                                          [activity:read, repository:read for --repo <path>]
   proval activity show <id>                                               [activity:read]
   proval activity status <id>                                             [activity:read]
   proval activity artifact <id> [--name <name>]                           [activity:read]
   proval activity log <id> [--follow]                                     [activity:read]
-  proval activity cancel <id> [--yes]                                     [activity:write]
+  proval activity cancel <id> [--yes]                                     [activity:read, activity:write]
   proval activity retry <id> [--model-provider <id> --model-name <name> [--reasoning-effort <value>]] [--delete-comment --yes]
                                                                           [activity:write]
 
@@ -83,14 +83,14 @@ Access
   proval access check --provider <gitlab|forgejo> --base-url <url> (--secret-stdin|--secret-file <path>)
                                                                           [access:write]
   proval access token <id> (--secret-stdin|--secret-file <path>)         [access:write]
-  proval access set <id> <name|baseUrl> <value>                          [access:write]
-  proval access auto-create enable <id> --config <json>                  [access:write]
-  proval access auto-create disable <id> --yes                           [access:write]
+  proval access set <id> <name|baseUrl> <value>                          [access:read, access:write]
+  proval access auto-create enable <id> (--config <json>|--config-file <path>) [access:read, access:write]
+  proval access auto-create disable <id> --yes                           [access:read, access:write]
   proval access delete <id> --yes                                        [access:write]
 
-  Access auto-create --config accepts only default* fields of the access update input.
-  The JSON may contain defaultWebhookSecret or defaultWebhookSigningToken, so protect any
-  file or shell history that stores it.
+  Access auto-create enable accepts exactly one of --config <json> or --config-file <path>.
+  The config accepts only default* fields of the access update input. The JSON may contain
+  defaultWebhookSecret or defaultWebhookSigningToken, so use --config-file and protect that file.
 
 Tokens
   proval token                                   (explains why tokens are managed in the dashboard)

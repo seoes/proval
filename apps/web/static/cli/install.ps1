@@ -71,6 +71,9 @@ function Install-Proval {
             } catch {
                 # Retry while the release pointer is being replaced.
             }
+            if ($attempt -lt 3) {
+                Start-Sleep -Seconds 2
+            }
         }
         if ([string]::IsNullOrEmpty($version)) {
             throw "Could not read a valid latest version from $latestUrl"
@@ -211,7 +214,7 @@ function Install-Proval {
         }
         if (-not $inPath) {
             Write-Output "Add $installDir to your user PATH:"
-            Write-Output ('  [Environment]::SetEnvironmentVariable("Path", "' + '$env:Path;' + $installDir + '", "User")')
+            Write-Output ('  [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";' + $installDir + '", "User")')
         }
     } finally {
         if (-not [string]::IsNullOrEmpty($stagedPath) -and (Test-Path -LiteralPath $stagedPath)) {

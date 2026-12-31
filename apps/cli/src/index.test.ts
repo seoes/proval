@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import packageJson from "../package.json";
 import { parsePositiveInteger, readSecret, requireConfirmation, UsageError } from "./commands/shared.js";
+import { HELP_TEXT } from "./help.js";
 import { main } from "./index.js";
 
 async function runCli(argvList: string[], env: NodeJS.ProcessEnv = {}) {
@@ -27,8 +28,8 @@ async function runCli(argvList: string[], env: NodeJS.ProcessEnv = {}) {
 }
 
 describe("version", () => {
-    test("matches apps/cli/package.json", () => {
-        expect(packageJson.version).toBe("0.1.0");
+    test("uses a stable X.Y.Z version in package.json", () => {
+        expect(packageJson.version).toMatch(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
     });
 
     test.each(["--version", "-v", "version"])("prints the version for %s without credentials", async (form) => {
@@ -95,5 +96,27 @@ describe("shared helpers", () => {
         } finally {
             await rm(directory, { recursive: true, force: true });
         }
+    });
+});
+
+describe("help text", () => {
+    function lineFor(command: string): string {
+        return HELP_TEXT.split("\n").find((line) => line.includes(command)) ?? "";
+    }
+
+    test.each([
+        ["proval repo set", "repository:read", "repository:write"],
+        ["proval activity cancel", "activity:read", "activity:write"],
+        ["proval access set", "access:read", "access:write"],
+        ["proval access auto-create enable", "access:read", "access:write"],
+        ["proval access auto-create disable", "access:read", "access:write"],
+    ] as const)("%s lists both required scopes", (command, readScope, writeScope) => {
+        const line = lineFor(command);
+        expect(line).toContain(readScope);
+        expect(line).toContain(writeScope);
+    });
+
+    test("documents --config-file for access auto-create", () => {
+        expect(lineFor("proval access auto-create enable")).toContain("--config-file");
     });
 });

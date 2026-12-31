@@ -71,20 +71,20 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Create API tokens in the Proval dashboard under **Settings**. A token is shown once. Token management routes are not available to token auth, so a token cannot list, create, or revoke tokens. `proval token` prints this guidance.
 
-Each command needs the scope below. A token can hold several scopes.
+Write scopes do not include read scopes. A command that reads a resource before writing it needs both scopes. A token can hold several scopes.
 
-- `repository:read` for `repo list`, `repo show`, and `repo bot`
+- `repository:read` for `repo list`, `repo show`, `repo bot`, `repo enable`, `repo disable`, `repo set`, `repo delete`, `repo refresh-path`, `repo webhook-secret`, `repo webhook-signing-token`, `review trigger`, and `activity list` or `activity summary` with `--repo <path>`
 - `repository:write` for `repo add`, `repo enable`, `repo disable`, `repo set`, `repo delete`, `repo refresh-path`, `repo webhook-secret`, and `repo webhook-signing-token`
-- `activity:read` for `activity list`, `activity summary`, `activity show`, `activity status`, `activity artifact`, and `activity log`
+- `activity:read` for `activity list`, `activity summary`, `activity show`, `activity status`, `activity artifact`, `activity log`, and `activity cancel`
 - `activity:write` for `activity cancel` and `activity retry`
 - `model:read` for `model list`, `model show`, `model available`, and `model catalog`
 - `model:write` for `model add`, `model set`, `model api-key`, `model verify`, `model check`, `model reset-limit`, and `model delete`
-- `access:read` for `access list`, `access show`, `access repository`, and `repo add`
-- `access:write` for `access add`, `access test`, `access check`, `access token`, `access set`, `access auto-create`, and `access delete`
+- `access:read` for `access list`, `access show`, `access repository`, `repo add`, `access set`, `access auto-create enable`, and `access auto-create disable`
+- `access:write` for `access add`, `access test`, `access check`, `access token`, `access set`, `access auto-create enable`, `access auto-create disable`, and `access delete`
 - `settings:read` for `settings get`, `settings prompt get`, and `settings set`
 - `settings:write` for `settings set`, `settings prompt set`, and `settings prompt clear`
 
-`repo add` needs both `access:read` and `repository:write`.
+`repo add` needs both `access:read` and `repository:write`. `settings set` needs both `settings:read` and `settings:write`.
 
 `auth login` and `auth whoami` call `/api/auth/me`, which is available without a scope. `auth status` calls it only when credentials are present, and `auth logout` does not call the API.
 
@@ -123,13 +123,13 @@ Version output works without credentials, a config file, or network access.
 - `proval repo list [--match <text>]` requires `repository:read`
 - `proval repo show <repo>` requires `repository:read`
 - `proval repo add --access <id> --repository <id|fullName> --model-provider <id> --model-name <name> (--secret-stdin|--secret-file <path>) [--signing-token]` requires `access:read` and `repository:write`
-- `proval repo enable <repo>` requires `repository:write`
-- `proval repo disable <repo>` requires `repository:write`
-- `proval repo set <repo> <field> <value>` requires `repository:write`
-- `proval repo delete <repo> --yes` requires `repository:write`
-- `proval repo refresh-path <repo>` requires `repository:write`
-- `proval repo webhook-secret <repo> (--secret-stdin|--secret-file <path>)` requires `repository:write`
-- `proval repo webhook-signing-token <repo> (--secret-stdin|--secret-file <path>)` requires `repository:write`
+- `proval repo enable <repo>` requires `repository:read` and `repository:write`
+- `proval repo disable <repo>` requires `repository:read` and `repository:write`
+- `proval repo set <repo> <field> <value>` requires `repository:read` and `repository:write`
+- `proval repo delete <repo> --yes` requires `repository:read` and `repository:write`
+- `proval repo refresh-path <repo>` requires `repository:read` and `repository:write`
+- `proval repo webhook-secret <repo> (--secret-stdin|--secret-file <path>)` requires `repository:read` and `repository:write`
+- `proval repo webhook-signing-token <repo> (--secret-stdin|--secret-file <path>)` requires `repository:read` and `repository:write`
 - `proval repo bot <repo>` requires `repository:read`
 
 A repository may be given as a numeric Proval id or as its path.
@@ -152,19 +152,19 @@ Other repository boolean fields are `prEnabled`, `prReviewOnTrigger`, `prReviewO
 
 ### Reviews
 
-- `proval review trigger <repo> <iid> [--force]` starts a review when the instance exposes the review endpoint
+- `proval review trigger <repo> <iid> [--force]` starts a review when the instance exposes the review endpoint and requires `repository:read` for repository lookup
 
-Review trigger requires a dedicated API route from issue #67. On instances without that route the CLI reports that the trigger is unavailable.
+Review trigger requires a dedicated API route from issue #67. The POST route has no scope rule yet, so a token cannot call it. On instances without that route the CLI reports that the trigger is unavailable.
 
 ### Activity
 
-- `proval activity list [--status <list>] [--type <list>] [--repo <id|path>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [--page <n>] [--limit <n>]` requires `activity:read`
-- `proval activity summary [--range <24h|7d|30d|mtd|year>] [--repo <id|path>]` requires `activity:read`
+- `proval activity list [--status <list>] [--type <list>] [--repo <id|path>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [--page <n>] [--limit <n>]` requires `activity:read`. With `--repo <path>` it also requires `repository:read`.
+- `proval activity summary [--range <24h|7d|30d|mtd|year>] [--repo <id|path>]` requires `activity:read`. With `--repo <path>` it also requires `repository:read`.
 - `proval activity show <id>` requires `activity:read`
 - `proval activity status <id>` requires `activity:read`
 - `proval activity artifact <id> [--name <name>]` requires `activity:read`
 - `proval activity log <id> [--follow]` requires `activity:read`
-- `proval activity cancel <id> [--yes]` requires `activity:write`
+- `proval activity cancel <id> [--yes]` requires `activity:read` and `activity:write`
 - `proval activity retry <id> [--model-provider <id> --model-name <name> [--reasoning-effort <value>]] [--delete-comment --yes]` requires `activity:write`
 
 Activity status values are `queued`, `started`, `completed`, `failed`, and `canceled`. Activity type values are `pr_review`, `pr_reply`, `issue_open`, and `issue_reply`. Status and type filters accept comma separated lists and reject unknown values before the request. `--from` and `--to` use `YYYY-MM-DD`. Page and limit must be positive integers. The list limit defaults to `20`.
@@ -208,16 +208,16 @@ Activity status values are `queued`, `started`, `completed`, `failed`, and `canc
 - `proval access test <id>` requires `access:write`
 - `proval access check --provider <gitlab|forgejo> --base-url <url> (--secret-stdin|--secret-file <path>)` requires `access:write`
 - `proval access token <id> (--secret-stdin|--secret-file <path>)` requires `access:write`
-- `proval access set <id> <name|baseUrl> <value>` requires `access:write`
-- `proval access auto-create enable <id> --config <json>` requires `access:write`
-- `proval access auto-create disable <id> --yes` requires `access:write`
+- `proval access set <id> <name|baseUrl> <value>` requires `access:read` and `access:write`
+- `proval access auto-create enable <id> (--config <json>|--config-file <path>)` requires `access:read` and `access:write`
+- `proval access auto-create disable <id> --yes` requires `access:read` and `access:write`
 - `proval access delete <id> --yes` requires `access:write`
 
 `access check` tests candidate credentials without saving them. `access test` tests the saved credential.
 
 `access set` reads the current access configuration and preserves its fields, including auto create defaults. The request excludes `id`, timestamps, and `hasDefault*` flags. Stored secrets are omitted so the server keeps the existing values.
 
-`access auto-create enable --config <json>` accepts only `default*` fields of the access update input. Unknown keys are rejected. The JSON may contain `defaultWebhookSecret` or `defaultWebhookSigningToken`, so protect the file or shell history that stores it. The command preserves existing default fields and turns `autoCreateEnabled` on.
+`access auto-create enable` accepts exactly one of `--config <json>` or `--config-file <path>`. The config accepts only `default*` fields of the access update input. Unknown keys and invalid value types are rejected before the request. The JSON may contain `defaultWebhookSecret` or `defaultWebhookSigningToken`, so use `--config-file` and protect that file instead of passing secrets as an argument. The command preserves existing default fields and turns `autoCreateEnabled` on.
 
 `access auto-create disable --yes` clears stored auto create defaults and secrets. `access delete --yes` removes the access configuration.
 
@@ -244,7 +244,7 @@ Errors and guidance are written to stderr so machine output stays clean. `--agen
 
 ## Secret input and confirmation
 
-Commands that accept a webhook secret, API key, access token, or signing token use exactly one of `--secret-stdin` or `--secret-file <path>`. The CLI removes one trailing newline and rejects an empty value. Secrets are never accepted as command line arguments, so they do not land in shell history. `auth login --token` remains the exception for existing scripts.
+Commands that accept a webhook secret, API key, access token, or signing token use exactly one of `--secret-stdin` or `--secret-file <path>`. The CLI removes one trailing newline and rejects an empty value. Secrets are never accepted as command line arguments, so they do not land in shell history. `auth login --token` remains the exception for existing scripts. `access auto-create enable` also accepts `--config-file <path>` so a config that contains webhook secrets can stay out of shell history.
 
 Destructive commands require `--yes`. This covers repository, model provider, access, and prompt deletion, auto create disable, comment deletion before retry, and cancellation of a running activity. Missing confirmation is a usage error and no change request is sent.
 
@@ -300,7 +300,7 @@ Linux musl, Intel Macs, and Windows ARM64 are not supported. Use glibc Linux on 
 
 ### The installer reports a checksum mismatch
 
-The downloaded archive does not match `SHA256SUMS`. The existing binary stays in place. Retry the install. If the mismatch continues, download the files from GitHub Releases and compare them with `sha256sum --check SHA256SUMS` or `shasum -a 256 -c SHA256SUMS`.
+The downloaded archive does not match `SHA256SUMS`. The existing binary stays in place. Retry the install. If the mismatch continues, download the archive and `SHA256SUMS` from GitHub Releases and run `sha256sum <archive>` or `shasum -a 256 <archive>`. Compare the printed hash with the matching line in `SHA256SUMS`. When you downloaded all four archives and `SHA256SUMS` into one folder, check them together with `sha256sum --check SHA256SUMS` or `shasum -a 256 -c SHA256SUMS`.
 
 ### The installer cannot write to the install directory
 
