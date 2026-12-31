@@ -50,6 +50,7 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
     } = await import("@proval/db");
     const { encrypt } = await import("../../util/encrypt.js");
     const { ActivityService, recoverLegacyReplyTargetComment } = await import("./activity.service.js");
+    const { activityQueue } = await import("./activity.queue.js");
     const { GitLabProvider } = await import("../../git-provider/gitlab.js");
 
     migrate(db, { migrationsFolder: resolve(import.meta.dir, "../../../../../packages/db/src/migration") });
@@ -262,6 +263,43 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
                 deleteSpy.mockRestore();
             }
         });
+    });
+
+    it.each(["head", "new-head"])("keeps the retry options when %s is queued during deletion", async (headSha) => {
+        const targetIid = headSha === "head" ? 43 : 44;
+        const id = await insertFailedActivity({ type: "pr_review", targetIid });
+        await db
+            .update(activityTable)
+            .set({ status: "completed", headSha: "head", completedAt: new Date() })
+            .where(eq(activityTable.id, id));
+        await db.insert(commentTable).values({ activityId: id, type: "comment", commentId: 3, body: "summary" });
+        const callCount = runPullRequestReviewMock.mock.calls.length;
+        const deleteSpy = spyOn(GitLabProvider.prototype, "deleteComment").mockImplementation(async () => {
+            await activityQueue.push({
+                repositoryId: repository.id,
+                modelProviderId: modelProvider.id,
+                modelName: "test-model",
+                type: "pr_review",
+                targetIid,
+                headSha,
+            });
+        });
+        try {
+            await service.retry(id, {
+                model: { modelProviderId: modelProvider.id, modelName: "other-model", reasoningEffort: "high" },
+                deleteComment: true,
+            });
+            const retried = await waitForRetriedActivity(id);
+            expect(retried).toMatchObject({
+                headSha,
+                modelName: "other-model",
+                reasoningEffort: "high",
+                forced: true,
+            });
+            expect(runPullRequestReviewMock.mock.calls.length).toBe(callCount + 1);
+        } finally {
+            deleteSpy.mockRestore();
+        }
     });
 
     describe("legacy reply recovery", () => {

@@ -111,6 +111,17 @@
     let retryReasoningEffort = $state("");
     let retryModelIdList = $state<string[]>([]);
     let isDeleteComment = $state(false);
+    const retryAuthMethod = $derived(
+        modelProviderList.find((item) => item.id === Number(retryModelProviderId))?.authMethod,
+    );
+    // The OAuth APIs reject other values. Keep in sync with RepositoryForm.
+    const retryReasoningEffortList = $derived(
+        retryAuthMethod === "xai_oauth"
+            ? ["low", "medium", "high", "xhigh"]
+            : retryAuthMethod === "openai_oauth"
+              ? ["minimal", "low", "medium", "high", "xhigh"]
+              : ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+    );
     let selectedLabel = $state<string | null>(null);
 
     const canRetry = $derived(
@@ -139,32 +150,40 @@
     };
 
     async function openRetryModal(): Promise<void> {
-        const [repositoryResponse, modelProviderResponse] = await Promise.all([
-            fetchApi(`/repository/${review.repositoryId}`),
-            fetchApi("/model-provider"),
-        ]);
-        if (!repositoryResponse.ok || !modelProviderResponse.ok) {
+        try {
+            const [repositoryResponse, modelProviderResponse] = await Promise.all([
+                fetchApi(`/repository/${review.repositoryId}`),
+                fetchApi("/model-provider"),
+            ]);
+            if (!repositoryResponse.ok || !modelProviderResponse.ok) {
+                await openAlert("Failed to load model settings");
+                return;
+            }
+            const repository = (await repositoryResponse.json()) as RepositoryResponse;
+            modelProviderList = (await modelProviderResponse.json()) as ModelProviderResponse[];
+            retryModelProviderId = String(repository.modelProviderId ?? "");
+            retryModelName = repository.modelName;
+            retryReasoningEffort = repository.reasoningEffort ?? "";
+            isDeleteComment = false;
+            retryModalOpen = true;
+            void loadRetryModelList();
+        } catch {
             await openAlert("Failed to load model settings");
-            return;
         }
-        const repository = (await repositoryResponse.json()) as RepositoryResponse;
-        modelProviderList = (await modelProviderResponse.json()) as ModelProviderResponse[];
-        retryModelProviderId = String(repository.modelProviderId ?? "");
-        retryModelName = repository.modelName;
-        retryReasoningEffort = repository.reasoningEffort ?? "";
-        isDeleteComment = false;
-        retryModalOpen = true;
-        void loadRetryModelList();
     }
 
     async function loadRetryModelList(): Promise<void> {
         const id = retryModelProviderId;
         retryModelIdList = [];
         if (!id) return;
-        const response = await fetchApi(`/model-provider/${id}/model`);
-        if (!response.ok) return;
-        const { models } = (await response.json()) as ModelProviderModelListResponse;
-        if (id === retryModelProviderId) retryModelIdList = models.map((model) => model.id);
+        try {
+            const response = await fetchApi(`/model-provider/${id}/model`);
+            if (!response.ok) return;
+            const { models } = (await response.json()) as ModelProviderModelListResponse;
+            if (id === retryModelProviderId) retryModelIdList = models.map((model) => model.id);
+        } catch {
+            // The list only feeds suggestions, so a model ID can still be typed.
+        }
     }
 
     async function onRetry(): Promise<void> {
@@ -191,6 +210,8 @@
                 return;
             }
             await goto(backToListHref);
+        } catch {
+            await openAlert("Failed to retry activity");
         } finally {
             isRetrying = false;
         }
@@ -726,7 +747,7 @@
             bind:value={retryReasoningEffort}
             options={[
                 { value: "", label: "Default" },
-                ...["none", "minimal", "low", "medium", "high", "xhigh", "max"].map((value) => ({
+                ...retryReasoningEffortList.map((value) => ({
                     value,
                     label: value,
                 })),

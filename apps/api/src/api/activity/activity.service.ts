@@ -704,6 +704,8 @@ export class ActivityService {
                     eq(activityTable.type, "pr_review"),
                     eq(activityTable.status, "queued"),
                     eq(activityTable.headSha, pullRequestHeadSha),
+                    // A forced review may use another model, so the running review does not replace it.
+                    eq(activityTable.forced, false),
                 ),
             );
     }
