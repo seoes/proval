@@ -333,5 +333,7 @@ export class MockProvider implements GitProvider {
         this.emojiList.push({ target, emoji });
     }
 
+    public async deleteComment(): Promise<void> {}
+
     public async removeEmoji(_target: GitEmojiTarget, _emoji: GitEmoji): Promise<void> {}
 }

@@ -90,6 +90,7 @@ class ActivityQueue {
                     headSha: activityTable.headSha,
                     queuedAt: activityTable.queuedAt,
                     retryCount: activityTable.retryCount,
+                    forced: activityTable.forced,
                 })
                 .from(activityTable)
                 .where(eq(activityTable.status, "started"));
@@ -141,6 +142,7 @@ class ActivityQueue {
                         logVersion: "1",
                         queuedAt: started.queuedAt,
                         retryCount: started.retryCount,
+                        forced: started.forced,
                     });
                 } catch (error) {
                     logError("Failed to requeue interrupted activity", error);

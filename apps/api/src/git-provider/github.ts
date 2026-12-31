@@ -2,6 +2,7 @@ import { Octokit } from "@octokit/rest";
 import {
     emojiList,
     type GitComment,
+    type GitCommentTarget,
     type GitCodeSearchResult,
     type GitDiffMultiLine,
     type GitDiffSingleLine,
@@ -480,6 +481,15 @@ export class GitHubProvider implements GitProvider {
 
     public async createPullRequestComment(prNumber: number, body: string): Promise<GitComment> {
         return this.createIssueComment(prNumber, body);
+    }
+
+    public async deleteComment(target: GitCommentTarget): Promise<void> {
+        const params = { owner: this.owner, repo: this.repo, comment_id: target.commentId };
+        if (target.type === "inline_review_comment") {
+            await this.octokit.pulls.deleteReviewComment(params);
+        } else {
+            await this.octokit.issues.deleteComment(params);
+        }
     }
 
     public takeFlushedInlineCommentList(): GitComment[] {

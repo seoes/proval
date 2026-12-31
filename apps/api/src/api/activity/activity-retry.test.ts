@@ -42,6 +42,7 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
         gt,
         migrate,
         activityTable,
+        commentTable,
         instanceSettingTable,
         gitProviderAccessTable,
         modelProviderTable,
@@ -49,6 +50,7 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
     } = await import("@proval/db");
     const { encrypt } = await import("../../util/encrypt.js");
     const { ActivityService, recoverLegacyReplyTargetComment } = await import("./activity.service.js");
+    const { GitLabProvider } = await import("../../git-provider/gitlab.js");
 
     migrate(db, { migrationsFolder: resolve(import.meta.dir, "../../../../../packages/db/src/migration") });
 
@@ -205,6 +207,60 @@ if (process.env.PROVAL_ACTIVITY_RETRY_TEST_CHILD !== "1") {
 
             await expect(service.retry(failedId)).rejects.toThrow("This activity has no comment to reply to");
             expect(runPullRequestReplyMock.mock.calls.length).toBe(callCount);
+        });
+    });
+
+    describe("completed review retry", () => {
+        async function insertCompletedReview(targetIid: number) {
+            const id = await insertFailedActivity({ type: "pr_review", targetIid });
+            await db
+                .update(activityTable)
+                .set({ status: "completed", headSha: "head", completedAt: new Date() })
+                .where(eq(activityTable.id, id));
+            await db.insert(commentTable).values([
+                { activityId: id, type: "comment", commentId: 1, body: "summary" },
+                { activityId: id, type: "inline_review", commentId: 2, body: "finding" },
+            ]);
+            return id;
+        }
+
+        it("reviews the same head again with the chosen model", async () => {
+            const id = await insertCompletedReview(41);
+            const callCount = runPullRequestReviewMock.mock.calls.length;
+
+            await service.retry(id, {
+                model: { modelProviderId: modelProvider.id, modelName: "other-model", reasoningEffort: "high" },
+            });
+
+            const retried = await waitForRetriedActivity(id);
+            expect(retried).toMatchObject({ modelName: "other-model", reasoningEffort: "high", forced: true });
+            expect(runPullRequestReviewMock.mock.calls.length).toBe(callCount + 1);
+            expect(runPullRequestReviewMock).toHaveBeenLastCalledWith(
+                expect.objectContaining({ previousHeadSha: null }),
+            );
+            expect(await db.select().from(commentTable).where(eq(commentTable.activityId, id))).toHaveLength(2);
+        });
+
+        it("deletes comments first and does not queue when a deletion fails", async () => {
+            const id = await insertCompletedReview(42);
+            const deleteSpy = spyOn(GitLabProvider.prototype, "deleteComment")
+                .mockRejectedValueOnce(Object.assign(new Error("gone"), { status: 404 }))
+                .mockRejectedValueOnce(Object.assign(new Error("forbidden"), { status: 403 }))
+                .mockResolvedValue(undefined);
+            try {
+                await expect(service.retry(id, { deleteComment: true })).rejects.toThrow("forbidden");
+                expect(await service.hasQueuedOrStartedPullRequestReview(repository.id, 42)).toBe(false);
+                const remaining = await db.select().from(commentTable).where(eq(commentTable.activityId, id));
+                expect(remaining.map((comment) => comment.commentId)).toEqual([2]);
+
+                await service.retry(id, { deleteComment: true });
+                await waitForRetriedActivity(id);
+                expect(deleteSpy).toHaveBeenLastCalledWith({ type: "inline_review_comment", prIid: 42, commentId: 2 });
+                expect(await db.select().from(commentTable).where(eq(commentTable.activityId, id))).toHaveLength(0);
+                expect(await service.findById(id)).not.toBeNull();
+            } finally {
+                deleteSpy.mockRestore();
+            }
         });
     });
 

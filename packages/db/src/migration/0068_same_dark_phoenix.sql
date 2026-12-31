@@ -1,0 +1,1 @@
+ALTER TABLE `activity` ADD `forced` integer DEFAULT false NOT NULL;

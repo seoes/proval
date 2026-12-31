@@ -1,6 +1,7 @@
 import {
     emojiList,
     type GitComment,
+    type GitCommentTarget,
     type GitCodeSearchResult,
     type GitDiffMultiLine,
     type GitDiffSingleLine,
@@ -43,6 +44,8 @@ export class ForgejoProvider implements GitProvider {
     private reviewBufferCommitId: string | null = null;
     private reviewBufferSeq = 0;
     private flushedInlineCommentList: GitComment[] = [];
+    /** Loaded once so deleting many inline comments does not list every review each time. */
+    private reviewIdByCommentId: Map<number, number | null> | null = null;
 
     private instanceType: "gitea" | "forgejo" | null = null;
     private instanceTypeRequest: Promise<Response> | null = null;
@@ -412,6 +415,41 @@ export class ForgejoProvider implements GitProvider {
     public async createPullRequestComment(prIid: number, body: string): Promise<GitComment> {
         await this.submitPullRequestReview(prIid);
         return this.createIssueComment(prIid, body);
+    }
+
+    public async deleteComment(target: GitCommentTarget): Promise<void> {
+        const path = `/repos/${this.owner}/${this.repo}/issues/comments/${target.commentId}`;
+        if (target.type !== "inline_review_comment") {
+            await this.requestJson(path, { method: "DELETE" });
+            return;
+        }
+
+        if ((await this.getInstanceType()) === "forgejo") {
+            // The issue comment endpoint answers 204 for an inline comment without deleting it.
+            this.reviewIdByCommentId ??= new Map(
+                (await this.fetchPullRequestInlineReviewCommentList(target.prIid)).map((comment) => [
+                    comment.id,
+                    comment.reviewId ?? null,
+                ]),
+            );
+            const reviewId = this.reviewIdByCommentId.get(target.commentId);
+            if (reviewId == null) return;
+            await this.requestJson(
+                `/repos/${this.owner}/${this.repo}/pulls/${target.prIid}/reviews/${reviewId}/comments/${target.commentId}`,
+                { method: "DELETE" },
+            );
+            return;
+        }
+
+        await this.requestJson(path, { method: "DELETE" });
+        // Older Gitea versions answer 204 without deleting an inline comment, so confirm it is gone.
+        try {
+            await this.requestJson(path);
+        } catch (error) {
+            if ((error as { status?: number }).status === 404) return;
+            throw error;
+        }
+        throw new Error("This Gitea version cannot delete inline review comments");
     }
 
     public takeFlushedInlineCommentList(): GitComment[] {

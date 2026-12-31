@@ -57,3 +57,10 @@ export type ActivityStatusResponse = Pick<
 
 /** Activity row as returned by list/detail APIs (logs loaded separately). */
 export type ActivityResponse = Omit<Activity, "logs">;
+
+export type ActivityRetryInput = {
+    /** Used for this retry only. Omitted uses the repository model. */
+    model?: { modelProviderId: number; modelName: string; reasoningEffort: string | null };
+    /** Deletes the comments this activity posted before the retry is queued. */
+    deleteComment?: boolean;
+};
