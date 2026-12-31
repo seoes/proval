@@ -47,6 +47,12 @@ function isPublicAuthPath(
     if (path === "/auth/logout" && method === "POST") {
         return true;
     }
+    if ((path === "/auth/oidc/start" || path === "/auth/oidc/callback") && method === "GET") {
+        return true;
+    }
+    if (path === "/auth/recovery" && method === "POST") {
+        return true;
+    }
     if (path === "/auth/setup" && method === "POST" && isSetupRequired) {
         return true;
     }

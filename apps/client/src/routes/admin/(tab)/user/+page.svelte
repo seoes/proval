@@ -1,5 +1,4 @@
 <script lang="ts">
-    import DefaultLayout from "$lib/components/layout/DefaultLayout.svelte";
     import SummaryPannel from "$lib/components/molecule/SummaryPannel.svelte";
     import Badge from "$lib/components/atom/Badge.svelte";
     import Button from "$lib/components/atom/Button.svelte";
@@ -79,38 +78,42 @@
     }
 </script>
 
-<DefaultLayout title="User">
-    <div class="mb-4 grid max-w-md grid-cols-2 gap-3">
-        <SummaryPannel label="Total User" value={userList.length} />
-        <SummaryPannel label="Admin" value={adminCount} />
-    </div>
-
-    {#if userList.length === 0}
-        <div class="surface px-4 py-8 text-center">
-            <p class="text-sm text-muted-foreground">No users.</p>
-        </div>
-    {:else}
-        <div class="space-y-1 surface">
-            {#each userList as user (user.id)}
-                <button
-                    type="button"
-                    class="flex w-full cursor-pointer items-center gap-2 rounded-lg bg-muted/50 px-4 py-2.5 text-left transition-colors hover:bg-muted"
-                    onclick={() => openUserDetail(user)}
-                    aria-label={`View ${user.email}`}>
-                    <span
-                        class="flex size-8 shrink-0 items-center justify-center rounded-full bg-card select-none"
-                        aria-hidden="true">
-                        <UserIcon class="size-4 text-muted-foreground" weight="fill" />
-                    </span>
-                    <span class="min-w-0 truncate text-sm text-foreground">{user.email}</span>
-                    {#if user.role === "admin"}
-                        <Badge class="shrink-0 select-none" variant="primary">admin</Badge>
-                    {/if}
-                </button>
-            {/each}
-        </div>
+<div class="mb-4 grid max-w-md gap-3 {data.auth.isSsoConfigured ? 'grid-cols-3' : 'grid-cols-2'}">
+    <SummaryPannel label="Total User" value={userList.length} />
+    <SummaryPannel label="Admin" value={adminCount} />
+    {#if data.auth.isSsoConfigured}
+        <SummaryPannel label="SSO" value={userList.filter((user) => user.hasOidc).length} />
     {/if}
-</DefaultLayout>
+</div>
+
+{#if userList.length === 0}
+    <div class="surface px-4 py-8 text-center">
+        <p class="text-sm text-muted-foreground">No users.</p>
+    </div>
+{:else}
+    <div class="space-y-1 surface">
+        {#each userList as user (user.id)}
+            <button
+                type="button"
+                class="flex w-full cursor-pointer items-center gap-2 rounded-lg bg-muted/50 px-4 py-2.5 text-left transition-colors hover:bg-muted"
+                onclick={() => openUserDetail(user)}
+                aria-label={`View ${user.email}`}>
+                <span
+                    class="flex size-8 shrink-0 items-center justify-center rounded-full bg-card select-none"
+                    aria-hidden="true">
+                    <UserIcon class="size-4 text-muted-foreground" weight="fill" />
+                </span>
+                <span class="min-w-0 truncate text-sm text-foreground">{user.email}</span>
+                {#if user.role === "admin"}
+                    <Badge class="shrink-0 select-none" variant="primary">admin</Badge>
+                {/if}
+                {#if data.auth.isSsoConfigured && user.hasOidc}
+                    <Badge class="shrink-0 select-none" variant="success">SSO</Badge>
+                {/if}
+            </button>
+        {/each}
+    </div>
+{/if}
 
 {#if selectedUser}
     <Modal bind:open={detailModalOpen} onclose={() => (selectedUser = null)} class="max-w-md">
@@ -125,6 +128,9 @@
                 <p class="min-w-0 truncate text-base font-medium text-foreground">{selectedUser.email}</p>
                 {#if selectedUser.role === "admin"}
                     <Badge class="shrink-0" variant="primary">admin</Badge>
+                {/if}
+                {#if data.auth.isSsoConfigured && selectedUser.hasOidc}
+                    <Badge class="shrink-0" variant="success">SSO</Badge>
                 {/if}
             </div>
 

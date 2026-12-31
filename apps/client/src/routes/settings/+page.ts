@@ -4,17 +4,6 @@ import type { ApiTokenResponse, InstanceSettingResponse } from "@proval/types";
 
 export const load: PageLoad = async ({ parent }) => {
     const { auth } = await parent();
-    const response = await fetchApi("/settings");
-    const setting: InstanceSettingResponse = response.ok
-        ? await response.json()
-        : {
-              isAuthEnabled: auth.isAuthEnabled,
-              isRegistrationEnabled: auth.isRegistrationEnabled,
-              isRerunInterruptedActivity: false,
-              isWaitForRunningActivityOnShutdown: false,
-              userPrompt: null,
-          };
-
     // Token management needs a session, so an anonymous or token authenticated
     // visitor simply gets an empty list rather than an error.
     let tokenList: ApiTokenResponse[] = [];
@@ -25,5 +14,13 @@ export const load: PageLoad = async ({ parent }) => {
         }
     }
 
-    return { auth, setting, tokenList };
+    let oidcIssuer: string | null = null;
+    if (auth.user && auth.isSsoConfigured) {
+        const settingResponse = await fetchApi("/settings");
+        if (settingResponse.ok) {
+            oidcIssuer = ((await settingResponse.json()) as InstanceSettingResponse).oidcIssuer;
+        }
+    }
+
+    return { auth, tokenList, oidcIssuer };
 };

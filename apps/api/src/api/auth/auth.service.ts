@@ -12,11 +12,13 @@ import { normalizeUserPrompt } from "../../util/user-prompt.js";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const SESSION_COOKIE_NAME = "proval_session";
 
-function toUserResponse(user: typeof userTable.$inferSelect): UserResponse {
+export function toUserResponse(user: typeof userTable.$inferSelect): UserResponse {
     return {
         id: user.id,
         email: user.email,
         role: user.role,
+        hasPassword: !!user.passwordHash,
+        hasOidc: !!user.oidcSubject,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
         lastActiveAt: user.lastActiveAt,
@@ -79,6 +81,12 @@ export class AuthService {
             isRerunInterruptedActivity: setting.rerunInterruptedActivity,
             isWaitForRunningActivityOnShutdown: setting.waitForRunningActivityOnShutdown,
             userPrompt: setting.userPrompt,
+            oidcIssuer: setting.oidcIssuer,
+            oidcClientId: setting.oidcClientId,
+            hasOidcClientSecret: !!setting.oidcClientSecret,
+            oidcScopes: setting.oidcScopes,
+            isSsoRequired: setting.ssoRequired,
+            isSsoRegistrationEnabled: setting.ssoRegistrationEnabled,
         };
     }
 
@@ -88,8 +96,10 @@ export class AuthService {
         return {
             user,
             isAuthEnabled: setting.authEnabled,
-            isRegistrationEnabled: setting.registrationEnabled,
+            isRegistrationEnabled: setting.registrationEnabled && !setting.ssoRequired,
             isSetupRequired,
+            isSsoConfigured: !!setting.oidcIssuer,
+            isSsoRequired: setting.ssoRequired,
         };
     }
 
@@ -113,9 +123,9 @@ export class AuthService {
         return toUserResponse(user);
     }
 
-    private async createSession(userId: string): Promise<{ token: string; expiresAt: Date }> {
+    public async createSession(userId: string, ttlMs = SESSION_TTL_MS): Promise<{ token: string; expiresAt: Date }> {
         const token = createSessionToken();
-        const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+        const expiresAt = new Date(Date.now() + ttlMs);
         await db.insert(sessionTable).values({
             token,
             userId,
@@ -246,7 +256,7 @@ export class AuthService {
         if (!setting.authEnabled) {
             throw new Error("Registration requires authentication to be enabled");
         }
-        if (!setting.registrationEnabled) {
+        if (!setting.registrationEnabled || setting.ssoRequired) {
             throw new Error("Registration is disabled");
         }
 
@@ -264,13 +274,16 @@ export class AuthService {
         if (!email || !input.password) {
             throw new Error("Email and password are required");
         }
+        if ((await this.getOrCreateInstanceSetting()).ssoRequired) {
+            throw new Error("Password sign in is turned off. Use SSO");
+        }
 
         const userList = await db.select().from(userTable).where(eq(userTable.email, email)).limit(1);
         if (userList.length === 0) {
             throw new Error("Invalid email or password");
         }
         const user = userList[0];
-        const isValid = await Bun.password.verify(input.password, user.passwordHash);
+        const isValid = !!user.passwordHash && (await Bun.password.verify(input.password, user.passwordHash));
         if (!isValid) {
             throw new Error("Invalid email or password");
         }

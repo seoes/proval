@@ -173,6 +173,26 @@ spec:
           targetPort: webhook
 ```
 
+## Single sign-on
+
+Users can sign in through any OpenID Connect provider such as Pocket ID, Authelia, Authentik, Keycloak or Zitadel, next to their email and password. An admin sets it up on the Admin page.
+
+1. Choose Set up SSO and register a client in your identity provider with the redirect URI shown there. It looks like `https://<your proval>/api/auth/oidc/callback`.
+2. Enter the issuer URL, client ID and client secret, then sign in with the provider. The setting is saved and your account is connected only after that works.
+3. Turn on Allow new users through SSO if the provider should create accounts on first sign in.
+
+Existing users choose Connect SSO in Settings and keep their password. A user who signs in with SSO first is matched by verified email. Their old password, sessions and API tokens are then removed, because Proval never verified who registered that email. Admins are never matched by email and always connect from Settings.
+
+### Require SSO
+
+Require SSO turns off passwords and password registration for everyone, admins included, and signs everyone else out. Proval shows a recovery key first. Save it outside Proval.
+
+If the identity provider is lost, choose Recover admin access on the login page and enter an admin email, a new password and the recovery key. This turns off Require SSO, so everyone can use their password again. The key works once. Connect SSO again from Settings afterwards.
+
+### When someone leaves
+
+Removing a user from the identity provider ends their dashboard access within 24 hours if they signed in with SSO. Their Proval password and API tokens keep working, so delete the user in Proval too.
+
 ## How it works
 
 ```text
@@ -219,7 +239,6 @@ I believe everyone will get their own Local LLM someday. Models keep getting sma
 
 - Custom User Prompt
 - Authentication and authorization
-- SSO support
 - Enhance review quality
     - Reduce False Positives
     - Focus on critical issues only

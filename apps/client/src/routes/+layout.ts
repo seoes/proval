@@ -19,6 +19,8 @@ export const load: LayoutLoad = async ({ url }) => {
                 isAuthEnabled: false,
                 isRegistrationEnabled: false,
                 isSetupRequired: false,
+                isSsoConfigured: false,
+                isSsoRequired: false,
             },
         };
     }
@@ -37,7 +39,7 @@ export const load: LayoutLoad = async ({ url }) => {
     }
 
     if (auth.isAuthEnabled && !auth.user && !isAuthPagePath(pathname)) {
-        throw redirect(302, "/login");
+        throw redirect(302, `/login?next=${encodeURIComponent(pathname + url.search)}`);
     }
 
     if (auth.user && (pathname === "/login" || pathname === "/register")) {

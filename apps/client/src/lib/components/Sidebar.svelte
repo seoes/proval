@@ -9,7 +9,7 @@
         GitBranchIcon,
         ChatCircleTextIcon,
         GearIcon,
-        UsersIcon,
+        SlidersHorizontalIcon,
     } from "phosphor-svelte";
     import type { Component } from "svelte";
 
@@ -59,9 +59,9 @@
             label: "SETTINGS",
             items: [
                 {
-                    label: "User",
-                    href: "/user",
-                    icon: UsersIcon,
+                    label: "Admin",
+                    href: "/admin",
+                    icon: SlidersHorizontalIcon,
                 },
                 {
                     label: "Settings",
@@ -92,7 +92,7 @@
                 <!-- <h2 class="h-6 leading-6 tracking-tight cursor-default text-muted-foreground text-sm px-2">{itemGroup.label}</h2> -->
                 <ul class="space-y-1">
                     {#each itemGroup.items as item}
-                        {#if item.href === "/user" && $page.data.auth?.user?.role !== "admin"}
+                        {#if item.href === "/admin" && $page.data.auth?.isAuthEnabled !== false && $page.data.auth?.user?.role !== "admin"}
                             <!-- skip non-admin -->
                         {:else}
                             <li>

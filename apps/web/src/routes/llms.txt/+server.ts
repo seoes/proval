@@ -40,6 +40,7 @@ ${COMPETITOR_LIST.map((item) => `- ${item.name}: ${SITE_URL}/alternatives/${item
 - Set LLM: ${SITE_URL}/docs/set-llm
 - llama.cpp: ${SITE_URL}/docs/llama-cpp
 - OpenRouter: ${SITE_URL}/docs/openrouter
+- Single sign-on: ${SITE_URL}/docs/sso
 `;
 
     return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
