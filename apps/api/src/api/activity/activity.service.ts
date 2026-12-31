@@ -1,6 +1,7 @@
 import db, {
     activityTable,
     artifactTable,
+    commentTable,
     repositoryTable,
     type ActivityLogEntryJson,
     and,
@@ -25,6 +26,7 @@ import type {
     ApprovalStatus,
     CommonLogEntry,
     ActivityResponse,
+    ActivityRetryInput,
     ActivityStats,
     ArtifactResponse,
     DashboardRange,
@@ -199,6 +201,9 @@ export type ActivityStartInput = {
     targetCommentId?: number | null;
     targetInlineReviewId?: string | null;
     headSha?: string | null;
+    /** Omitted uses the repository value. */
+    reasoningEffort?: string | null;
+    forced?: boolean;
 };
 
 export type ActivityCompleteOptions = Pick<Activity, "inputToken" | "cachedInputToken" | "outputToken">;
@@ -699,6 +704,8 @@ export class ActivityService {
                     eq(activityTable.type, "pr_review"),
                     eq(activityTable.status, "queued"),
                     eq(activityTable.headSha, pullRequestHeadSha),
+                    // A forced review may use another model, so the running review does not replace it.
+                    eq(activityTable.forced, false),
                 ),
             );
     }
@@ -812,7 +819,8 @@ export class ActivityService {
                 ...input,
                 repositoryPath: repository.path,
                 provider: repository.provider,
-                reasoningEffort: repository.reasoningEffort,
+                reasoningEffort:
+                    input.reasoningEffort === undefined ? repository.reasoningEffort : input.reasoningEffort,
                 logVersion: "1",
                 status,
                 startedAt: status === "started" ? new Date() : null,
@@ -879,15 +887,12 @@ export class ActivityService {
                 .select({
                     autoRetry: repositoryTable.autoRetry,
                     maxRetries: repositoryTable.maxRetries,
-                    modelProviderId: repositoryTable.modelProviderId,
-                    modelName: repositoryTable.modelName,
-                    reasoningEffort: repositoryTable.reasoningEffort,
                 })
                 .from(repositoryTable)
                 .where(eq(repositoryTable.id, failed.repositoryId))
                 .get();
             if (!repository?.autoRetry || !isValidMaxRetries(repository.maxRetries)) return false;
-            if (failed.retryCount >= repository.maxRetries || repository.modelProviderId == null) return true;
+            if (failed.retryCount >= repository.maxRetries || failed.modelProviderId == null) return true;
 
             const delayMs = AUTO_RETRY_DELAY_MS[failed.retryCount];
             const retryCount = failed.retryCount + 1;
@@ -897,14 +902,15 @@ export class ActivityService {
                     repositoryId: failed.repositoryId,
                     repositoryPath: failed.repositoryPath,
                     provider: failed.provider,
-                    modelProviderId: repository.modelProviderId,
-                    modelName: repository.modelName,
-                    reasoningEffort: repository.reasoningEffort,
+                    modelProviderId: failed.modelProviderId,
+                    modelName: failed.modelName,
+                    reasoningEffort: failed.reasoningEffort,
                     type: failed.type,
                     targetIid: failed.targetIid,
                     targetCommentId: failed.targetCommentId,
                     targetInlineReviewId: failed.targetInlineReviewId,
                     headSha: failed.headSha,
+                    forced: failed.forced,
                     status: "queued",
                     logVersion: "1",
                     retryCount,
@@ -1009,8 +1015,8 @@ export class ActivityService {
             if (activity.type === "pr_review") {
                 const isManualReview = activity.targetCommentId != null;
                 const previous = await this.findLastReviewedPullRequest(activity.repositoryId, activity.targetIid);
-                // Keep the discussion for a manual review but cover the entire pull request.
-                const baseline = isManualReview ? null : previous;
+                // Keep the discussion for a manual or forced review but cover the entire pull request.
+                const baseline = isManualReview || activity.forced ? null : previous;
                 if (baseline?.headSha === activity.headSha) {
                     await this.appendLog(id, {
                         type: "common",
@@ -1142,13 +1148,13 @@ export class ActivityService {
         }
     }
 
-    public async retry(id: number): Promise<void> {
+    public async retry(id: number, input: ActivityRetryInput = {}): Promise<void> {
         const activity = await this.findById(id);
         if (activity === null) {
             throw new Error("Activity not found");
         }
-        if (activity.status !== "failed" && activity.status !== "canceled") {
-            throw new Error("Only failed or canceled activities can be retried");
+        if (activity.status === "queued" || activity.status === "started") {
+            throw new Error("Queued or started activities cannot be retried");
         }
         if (!RETRY_TYPES.includes(activity.type)) {
             throw new Error("This activity type cannot be retried");
@@ -1159,9 +1165,11 @@ export class ActivityService {
         }
         const repositoryService = new RepositoryService();
         const repository = await repositoryService.findById(activity.repositoryId);
-        if (repository.modelProviderId == null) {
+        const modelProviderId = input.model?.modelProviderId ?? repository.modelProviderId;
+        if (modelProviderId == null) {
             throw new Error("Model provider is no longer linked to this activity");
         }
+        await new ModelProviderService().findById(modelProviderId);
 
         if (activity.type === "pr_review") {
             if (await this.hasQueuedOrStartedPullRequestReview(activity.repositoryId, activity.targetIid)) {
@@ -1174,10 +1182,37 @@ export class ActivityService {
             throw new Error("This activity has no comment to reply to");
         }
 
+        if (input.deleteComment) {
+            const gitProvider = await repositoryService.createGitProvider(activity.repositoryId);
+            const commentList = await db.select().from(commentTable).where(eq(commentTable.activityId, id));
+            for (const { id: rowId, type, commentId } of commentList) {
+                try {
+                    await gitProvider.deleteComment(
+                        type === "inline_review"
+                            ? { type: "inline_review_comment", prIid: activity.targetIid, commentId }
+                            : activity.type === "pr_review" || activity.type === "pr_reply"
+                              ? { type: "pull_request_comment", prIid: activity.targetIid, commentId }
+                              : { type: "issue_comment", issueIid: activity.targetIid, commentId },
+                    );
+                } catch (error) {
+                    if ((error as { status?: number }).status !== 404) {
+                        const message = error instanceof Error ? error.message : String(error);
+                        throw new Error(`Retry was not started because a comment could not be deleted. ${message}`, {
+                            cause: error,
+                        });
+                    }
+                }
+                // Removed one by one so a retry after a partial failure continues with the rest.
+                await db.delete(commentTable).where(eq(commentTable.id, rowId));
+            }
+        }
+
         await activityQueue.push({
             repositoryId: activity.repositoryId,
-            modelProviderId: repository.modelProviderId,
-            modelName: repository.modelName,
+            modelProviderId,
+            modelName: input.model?.modelName ?? repository.modelName,
+            reasoningEffort: input.model ? input.model.reasoningEffort : repository.reasoningEffort,
+            forced: activity.forced || activity.status === "completed" || input.deleteComment === true,
             type: activity.type,
             targetIid: activity.targetIid,
             targetCommentId: activity.targetCommentId,
@@ -1221,6 +1256,7 @@ export class ActivityService {
                         logVersion: "1",
                         queuedAt: activity.queuedAt,
                         retryCount: activity.retryCount,
+                        forced: activity.forced,
                     })
                     .returning({ id: activityTable.id });
                 await this.addEyesEmoji(created.id);

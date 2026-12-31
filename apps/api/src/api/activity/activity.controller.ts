@@ -1,5 +1,7 @@
 import type { Handler } from "hono";
+import { z } from "zod";
 import type { Activity } from "@proval/db";
+import type { ActivityRetryInput } from "@proval/types";
 import { parseDateOnlyEndExclusive, parseDateOnlyStart } from "../../util/date.js";
 import { ActivityService, parseDashboardRange, resolveRange } from "./activity.service.js";
 
@@ -115,7 +117,7 @@ export const findActivityById: Handler = async (c) => {
 const RETRY_NOT_FOUND_ERRORS = new Set(["Activity not found", "Repository not found", "Model provider not found"]);
 
 const RETRY_CLIENT_ERRORS = new Set([
-    "Only failed or canceled activities can be retried",
+    "Queued or started activities cannot be retried",
     "This activity type cannot be retried",
     "This activity has no comment to reply to",
     "Repository is no longer linked to this activity",
@@ -127,6 +129,19 @@ const CANCEL_NOT_FOUND_ERRORS = new Set(["Activity not found"]);
 
 const CANCEL_CLIENT_ERRORS = new Set(["Only queued or started activities can be canceled"]);
 
+const retryInputSchema = z
+    .object({
+        model: z
+            .object({
+                modelProviderId: z.number().int().positive(),
+                modelName: z.string().trim().min(1),
+                reasoningEffort: z.string().trim().min(1).nullable(),
+            })
+            .optional(),
+        deleteComment: z.boolean().optional(),
+    })
+    .strict();
+
 export const retryActivity: Handler = async (c) => {
     const id = c.req.param("id");
     if (!id) {
@@ -136,9 +151,16 @@ export const retryActivity: Handler = async (c) => {
     if (!Number.isFinite(activityId)) {
         return c.json({ error: "Invalid activity ID" }, 400);
     }
+    let input: ActivityRetryInput;
+    try {
+        const body = await c.req.text();
+        input = retryInputSchema.parse(body ? JSON.parse(body) : {});
+    } catch {
+        return c.json({ error: "Invalid retry input" }, 400);
+    }
     const activityService = new ActivityService();
     try {
-        await activityService.retry(activityId);
+        await activityService.retry(activityId, input);
         return c.json({ message: "Retry started" }, 202);
     } catch (error) {
         const message = error instanceof Error ? error.message : "Failed to retry activity";

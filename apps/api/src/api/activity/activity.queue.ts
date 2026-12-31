@@ -31,12 +31,24 @@ class ActivityQueue {
                     "queued",
                 );
                 if (queuedPullRequestReview) {
-                    if (!input.headSha || queuedPullRequestReview.headSha === input.headSha) {
+                    if (!input.forced && (!input.headSha || queuedPullRequestReview.headSha === input.headSha)) {
                         return queuedPullRequestReview.id;
                     }
                     const updated = await db
                         .update(activityTable)
-                        .set({ headSha: input.headSha, retryCount: 0, retryAt: null })
+                        .set(
+                            input.forced
+                                ? {
+                                      // Keep the queued head because a push may have made it newer than the retried one.
+                                      forced: true,
+                                      modelProviderId: input.modelProviderId,
+                                      modelName: input.modelName,
+                                      reasoningEffort: input.reasoningEffort,
+                                      retryCount: 0,
+                                      retryAt: null,
+                                  }
+                                : { headSha: input.headSha, retryCount: 0, retryAt: null },
+                        )
                         .where(
                             and(eq(activityTable.id, queuedPullRequestReview.id), eq(activityTable.status, "queued")),
                         )
@@ -48,7 +60,9 @@ class ActivityQueue {
                     input.targetIid,
                     "started",
                 );
-                if (startedPullRequestReview?.headSha === input.headSha) return startedPullRequestReview.id;
+                if (!input.forced && startedPullRequestReview?.headSha === input.headSha) {
+                    return startedPullRequestReview.id;
+                }
             }
 
             try {
@@ -90,6 +104,7 @@ class ActivityQueue {
                     headSha: activityTable.headSha,
                     queuedAt: activityTable.queuedAt,
                     retryCount: activityTable.retryCount,
+                    forced: activityTable.forced,
                 })
                 .from(activityTable)
                 .where(eq(activityTable.status, "started"));
@@ -141,6 +156,7 @@ class ActivityQueue {
                         logVersion: "1",
                         queuedAt: started.queuedAt,
                         retryCount: started.retryCount,
+                        forced: started.forced,
                     });
                 } catch (error) {
                     logError("Failed to requeue interrupted activity", error);

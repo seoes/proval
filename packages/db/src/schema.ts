@@ -293,6 +293,8 @@ export const activityTable = sqliteTable(
         cachedInputToken: integer(),
         outputToken: integer(),
         errorMessage: text(),
+        // Reviews the whole pull request again even when its head was already reviewed.
+        forced: integer({ mode: "boolean" }).notNull().default(false),
         logVersion: text({ enum: ["1"] }),
         logs: text({ mode: "json" }).$type<ActivityLogEntryJson[]>().notNull().default([]),
         retryCount: integer().notNull().default(0),

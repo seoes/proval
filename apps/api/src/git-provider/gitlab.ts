@@ -3,6 +3,7 @@ import { Gitlab, type MergeRequestReviewerSchema } from "@gitbeaker/rest";
 import {
     emojiList,
     type GitComment,
+    type GitCommentTarget,
     type GitCodeSearchResult,
     type GitDiffMultiLine,
     type GitDiffSingleLine,
@@ -431,6 +432,14 @@ export class GitLabProvider implements GitProvider {
             author: comment.author.username,
             createdAt: comment.created_at,
         };
+    }
+
+    public async deleteComment(target: GitCommentTarget): Promise<void> {
+        const parent = target.type === "issue_comment" ? `issues/${target.issueIid}` : `merge_requests/${target.prIid}`;
+        await this.requestJson(
+            `/projects/${encodeURIComponent(String(this.projectId))}/${parent}/notes/${target.commentId}`,
+            { method: "DELETE" },
+        );
     }
 
     public takeFlushedInlineCommentList(): GitComment[] {

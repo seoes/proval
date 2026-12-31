@@ -26,6 +26,11 @@
     import Modal from "../atom/Modal.svelte";
     import { openAlert, openConfirm } from "$lib/store/modal";
     import { approvalNotice } from "$lib/utils/label";
+    import {
+        loadCatalogReasoningEffort,
+        oauthReasoningEffortRecord,
+        reasoningEffortOptionList,
+    } from "$lib/utils/reasoningEffort";
     import Description from "../atom/Description.svelte";
     import ToggleSwitch from "../atom/ToggleSwitch.svelte";
     import FieldTitle from "../atom/FieldTitle.svelte";
@@ -117,38 +122,27 @@
     let reasoningEffort = $state<string>(config.reasoningEffort ?? "");
 
     const authMethod = $derived(modelList.find((item) => item.id === Number(selectedModelProviderId))?.authMethod);
-    // Reasoning effort values the OAuth APIs accept. The server sends the value as is.
-    const oauthReasoningEffortList = $derived(
-        authMethod === "xai_oauth"
-            ? ["low", "medium", "high", "xhigh"]
-            : authMethod === "openai_oauth"
-              ? ["minimal", "low", "medium", "high", "xhigh"]
-              : null,
-    );
-    // Shown only when the catalog has no effort list for the model.
-    const fallbackReasoningEffortList = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
     let catalogReasoningEffortList = $state<string[] | null>(null);
-    const reasoningEffortSelectOptionList = $derived([
-        {
-            value: "",
-            label: "Default",
-        },
-        ...(catalogReasoningEffortList ?? fallbackReasoningEffortList)
-            .filter((value) => !oauthReasoningEffortList || oauthReasoningEffortList.includes(value))
-            .map((value) => ({
-                value,
-                label: value,
-            })),
-    ]);
+    const reasoningEffortSelectOptionList = $derived(reasoningEffortOptionList(authMethod, catalogReasoningEffortList));
     $effect(() => {
-        if (oauthReasoningEffortList && reasoningEffort && !oauthReasoningEffortList.includes(reasoningEffort))
+        // Without a known limit the stored value stays, because the fallback list may not contain it.
+        const isLimited = catalogReasoningEffortList !== null || (authMethod && oauthReasoningEffortRecord[authMethod]);
+        if (isLimited && !reasoningEffortSelectOptionList.some((option) => option.value === reasoningEffort)) {
             reasoningEffort = "";
+        }
     });
+    let previousModelName = modelName.trim();
     $effect(() => {
         const id = modelName.trim();
+        if (id !== previousModelName) {
+            previousModelName = id;
+            reasoningEffort = "";
+        }
         catalogReasoningEffortList = null;
         if (!id) return;
-        void loadCatalogReasoningEffort(id);
+        void loadCatalogReasoningEffort(id).then((list) => {
+            if (id === modelName.trim()) catalogReasoningEffortList = list;
+        });
     });
     let availableModels = $state<{ id: string }[]>([]);
     let isLoadingModels = $state(false);
@@ -243,19 +237,6 @@
             if (id === selectedModelProviderId) availableModels = [];
         } finally {
             if (id === selectedModelProviderId) isLoadingModels = false;
-        }
-    }
-
-    async function loadCatalogReasoningEffort(id: string) {
-        try {
-            const res = await fetchApi(`/catalog/model?id=${encodeURIComponent(id)}`);
-            if (id !== modelName.trim() || !res.ok) return;
-            const body = (await res.json()) as { reasoningEffort?: unknown };
-            if (id !== modelName.trim() || !Array.isArray(body.reasoningEffort)) return;
-            const effortList = body.reasoningEffort.filter((value): value is string => typeof value === "string");
-            if (effortList.length > 0) catalogReasoningEffortList = effortList;
-        } catch {
-            return;
         }
     }
 

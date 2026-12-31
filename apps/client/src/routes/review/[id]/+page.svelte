@@ -6,6 +6,9 @@
     import Button from "$lib/components/atom/Button.svelte";
     import { openAlert, openConfirm } from "$lib/store/modal";
     import Modal from "$lib/components/atom/Modal.svelte";
+    import Select from "$lib/components/atom/Select.svelte";
+    import InputCombobox from "$lib/components/atom/InputCombobox.svelte";
+    import FormField from "$lib/components/molecule/FormField.svelte";
     import Spinner from "$lib/components/atom/Spinner.svelte";
     import {
         activityModelLabel,
@@ -21,8 +24,12 @@
         ActivityLogEntry,
         ActivityLogResponse,
         ActivityResponse,
+        ActivityRetryInput,
         ActivityStatusResponse,
         ArtifactResponse,
+        ModelProviderModelListResponse,
+        ModelProviderResponse,
+        RepositoryResponse,
     } from "@proval/types";
     import type { PageProps } from "./$types";
     import { readReviewListBackHref } from "../filterQuery.js";
@@ -36,6 +43,11 @@
     import tokenCss from "@proval/asset/token.css?raw";
     import { theme } from "$lib/store/theme.js";
     import { toolIconRecord, transformToolName } from "$lib/utils/tool.js";
+    import {
+        loadCatalogReasoningEffort,
+        oauthReasoningEffortRecord,
+        reasoningEffortOptionList,
+    } from "$lib/utils/reasoningEffort.js";
 
     const POLL_MS = 1000;
     const ARTIFACT_BASE_CSS = `${tokenCss}
@@ -97,10 +109,55 @@
     });
 
     let isRetrying = $state(false);
+    let retryModalOpen = $state(false);
+    let modelProviderList = $state<ModelProviderResponse[]>([]);
+    let retryModelProviderId = $state("");
+    let retryModelName = $state("");
+    let retryReasoningEffort = $state("");
+    let retryModelIdList = $state<string[]>([]);
+    let isDeleteComment = $state(false);
+    const retryAuthMethod = $derived(
+        modelProviderList.find((item) => item.id === Number(retryModelProviderId))?.authMethod,
+    );
+    let retryCatalogReasoningEffortList = $state<string[] | null>(null);
+    const retryReasoningEffortOptionList = $derived(
+        reasoningEffortOptionList(retryAuthMethod, retryCatalogReasoningEffortList),
+    );
+    let previousRetryModelName = "";
+    $effect(() => {
+        const id = retryModelName.trim();
+        if (id !== previousRetryModelName) {
+            previousRetryModelName = id;
+            retryReasoningEffort = "";
+        }
+        retryCatalogReasoningEffortList = null;
+        if (!id) return;
+        let isStale = false;
+        // The model name changes on every key press.
+        const timer = setTimeout(() => {
+            void loadCatalogReasoningEffort(id).then((list) => {
+                if (!isStale) retryCatalogReasoningEffortList = list;
+            });
+        }, 300);
+        return () => {
+            isStale = true;
+            clearTimeout(timer);
+        };
+    });
+    $effect(() => {
+        // Without a known limit the stored value stays, because the fallback list may not contain it.
+        const isLimited =
+            retryCatalogReasoningEffortList !== null ||
+            (retryAuthMethod && oauthReasoningEffortRecord[retryAuthMethod]);
+        if (isLimited && !retryReasoningEffortOptionList.some((option) => option.value === retryReasoningEffort)) {
+            retryReasoningEffort = "";
+        }
+    });
     let selectedLabel = $state<string | null>(null);
 
     const canRetry = $derived(
-        (review.status === "failed" || review.status === "canceled") &&
+        review.status !== "queued" &&
+            review.status !== "started" &&
             review.repositoryId != null &&
             (review.type === "pr_review" ||
                 review.type === "issue_open" ||
@@ -116,34 +173,78 @@
     const targetWebUrl = $derived(activityTargetWebUrl(review, data.provider));
     const viewInGitLabel = $derived(viewInProviderLabel(review.provider));
 
+    const retryMessageRecord: Record<ActivityResponse["type"], string> = {
+        pr_review: "Queues a new activity and reviews the pull request again.",
+        pr_reply: "Queues a new activity and replies to the same pull request comment again.",
+        issue_open: "Queues a new activity and runs the issue open workflow again.",
+        issue_reply: "Queues a new activity and replies to the same issue comment again.",
+    };
+
+    async function openRetryModal(): Promise<void> {
+        try {
+            const [repositoryResponse, modelProviderResponse] = await Promise.all([
+                fetchApi(`/repository/${review.repositoryId}`),
+                fetchApi("/model-provider"),
+            ]);
+            if (!repositoryResponse.ok || !modelProviderResponse.ok) {
+                await openAlert("Failed to load model settings");
+                return;
+            }
+            const repository = (await repositoryResponse.json()) as RepositoryResponse;
+            modelProviderList = (await modelProviderResponse.json()) as ModelProviderResponse[];
+            retryModelProviderId = String(repository.modelProviderId ?? "");
+            retryModelName = repository.modelName;
+            // Opening the modal is not a model change, so the repository effort stays.
+            previousRetryModelName = repository.modelName.trim();
+            retryReasoningEffort = repository.reasoningEffort ?? "";
+            isDeleteComment = false;
+            retryModalOpen = true;
+            void loadRetryModelList();
+        } catch {
+            await openAlert("Failed to load model settings");
+        }
+    }
+
+    async function loadRetryModelList(): Promise<void> {
+        const id = retryModelProviderId;
+        retryModelIdList = [];
+        if (!id) return;
+        try {
+            const response = await fetchApi(`/model-provider/${id}/model`);
+            if (!response.ok) return;
+            const { models } = (await response.json()) as ModelProviderModelListResponse;
+            if (id === retryModelProviderId) retryModelIdList = models.map((model) => model.id);
+        } catch {
+            // The list only feeds suggestions, so a model ID can still be typed.
+        }
+    }
+
     async function onRetry(): Promise<void> {
         if (isRetrying || !canRetry) return;
 
-        const retryMessageRecord: Record<ActivityResponse["type"], string> = {
-            pr_review:
-                "Queue a new activity and run the pull request review again? This may post another review or comment on the pull request.",
-            pr_reply:
-                "Queue a new activity and reply to the same pull request comment again? This may post another comment on the pull request.",
-            issue_open:
-                "Queue a new activity and run the issue open workflow again? This may post another comment on the issue.",
-            issue_reply:
-                "Queue a new activity and reply to the same issue comment again? This may post another comment on the issue.",
-        };
-
-        const message = retryMessageRecord[review.type];
-
-        const confirmed = await openConfirm(message, { title: "Retry activity", confirmText: "Retry" });
-        if (!confirmed) return;
-
         isRetrying = true;
         try {
-            const response = await fetchApi(`/activity/${review.id}/retry`, { method: "POST" });
+            const input: ActivityRetryInput = {
+                model: {
+                    modelProviderId: Number(retryModelProviderId),
+                    modelName: retryModelName.trim(),
+                    reasoningEffort: retryReasoningEffort || null,
+                },
+                deleteComment: isDeleteComment,
+            };
+            const response = await fetchApi(`/activity/${review.id}/retry`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(input),
+            });
             if (!response.ok) {
                 const body = (await response.json().catch(() => null)) as { error?: string } | null;
                 await openAlert(body?.error ?? "Failed to retry activity");
                 return;
             }
             await goto(backToListHref);
+        } catch {
+            await openAlert("Failed to retry activity");
         } finally {
             isRetrying = false;
         }
@@ -474,9 +575,7 @@
                                 {isCanceling ? "Canceling…" : "Cancel job"}
                             </Button>
                         {:else if canRetry}
-                            <Button primary type="button" disabled={isRetrying} onclick={() => void onRetry()}>
-                                {isRetrying ? "Retrying…" : "Retry"}
-                            </Button>
+                            <Button primary type="button" onclick={() => void openRetryModal()}>Retry</Button>
                         {/if}
                     </div>
                 {/if}
@@ -649,3 +748,48 @@
         </div>
     </Modal>
 {/if}
+
+<Modal bind:open={retryModalOpen} class="max-w-lg">
+    <form
+        class="space-y-5"
+        onsubmit={(event) => {
+            event.preventDefault();
+            void onRetry();
+        }}>
+        <div>
+            <h3 class="text-lg font-semibold tracking-tight text-foreground">Retry activity</h3>
+            <p class="mt-1 text-sm text-muted-foreground">{retryMessageRecord[review.type]}</p>
+        </div>
+        <Select
+            label="Model Provider"
+            bind:value={retryModelProviderId}
+            placeholder="Select a model provider"
+            options={modelProviderList.map((item) => ({ value: String(item.id), label: item.label }))}
+            onValueChange={() => {
+                retryModelName = "";
+                retryReasoningEffort = "";
+                void loadRetryModelList();
+            }} />
+        <FormField label="Model" description="Used for this retry only. Repository settings stay the same.">
+            {#snippet children({ id })}
+                <InputCombobox {id} bind:value={retryModelName} suggestionList={retryModelIdList} />
+            {/snippet}
+        </FormField>
+        <Select label="Reasoning effort" bind:value={retryReasoningEffort} options={retryReasoningEffortOptionList} />
+        <label class="flex items-start gap-2 text-sm text-foreground">
+            <input type="checkbox" class="mt-1 rounded border-border" bind:checked={isDeleteComment} />
+            <span>
+                Delete comments from this activity
+                <span class="block text-xs text-muted-foreground">
+                    Comments are deleted before the retry starts and cannot be restored, even if the retry fails.
+                </span>
+            </span>
+        </label>
+        <div class="flex justify-end gap-3">
+            <Button text type="button" onclick={() => (retryModalOpen = false)}>Cancel</Button>
+            <Button primary type="submit" disabled={isRetrying || !retryModelProviderId || !retryModelName.trim()}>
+                {isRetrying ? "Retrying…" : "Retry"}
+            </Button>
+        </div>
+    </form>
+</Modal>

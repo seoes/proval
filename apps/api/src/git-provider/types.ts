@@ -176,6 +176,8 @@ export type GitEmojiTarget =
     | { type: "issue_comment"; issueIid: number; commentId: number }
     | { type: "inline_review_comment"; prIid: number; commentId: number };
 
+export type GitCommentTarget = Extract<GitEmojiTarget, { commentId: number }>;
+
 export interface GitProvider {
     fetchCurrentUser(): Promise<GitUser>;
     fetchRepositoryDetail(): Promise<GitRepository>;
@@ -216,6 +218,7 @@ export interface GitProvider {
     /** Read file at ref (branch name or commit SHA). Omit ref only when no MR context. */
     fetchFileContent(filePath: string, ref?: string): Promise<string>;
     createPullRequestComment(prIid: number, body: string): Promise<GitComment>;
+    deleteComment(target: GitCommentTarget): Promise<void>;
     takeFlushedInlineCommentList(): GitComment[];
     /** Attach an HTML page to the pull request. The same name replaces the earlier page. Only GitHub supports it. */
     uploadArtifact?(prIid: number, name: string, html: string): Promise<void>;

@@ -382,6 +382,7 @@ type DemoActivity = Omit<
     | "queuedAt"
     | "retryAt"
     | "retryCount"
+    | "forced"
     | "approvalStatus"
 > & {
     approvalStatus?: ActivityResponse["approvalStatus"];
@@ -394,6 +395,7 @@ function withReplyTarget(activity: DemoActivity): ActivityResponse {
         approvalStatus: activity.approvalStatus ?? null,
         queuedAt: activity.createdAt,
         retryCount: 0,
+        forced: false,
         retryAt: null,
         reasoningEffort: null,
         targetCommentId: isReply ? 700000000 + activity.id : null,
