@@ -15,6 +15,7 @@ type ScopeRule = {
  */
 const scopeRuleList: ScopeRule[] = [
     { method: "GET", pattern: /^\/repository(\/\d+)?$/, scope: "repository:read" },
+    { method: "GET", pattern: /^\/repository\/\d+\/bot-username$/, scope: "repository:read" },
     { method: "POST", pattern: /^\/repository$/, scope: "repository:write" },
     { method: "PUT", pattern: /^\/repository\/\d+$/, scope: "repository:write" },
     {
@@ -33,6 +34,9 @@ const scopeRuleList: ScopeRule[] = [
     { method: "POST", pattern: /^\/activity\/\d+\/(retry|cancel)$/, scope: "activity:write" },
 
     { method: "GET", pattern: /^\/model-provider(\/\d+)?$/, scope: "model:read" },
+    { method: "POST", pattern: /^\/model-provider\/\d+\/verify$/, scope: "model:write" },
+    { method: "POST", pattern: /^\/model-provider\/\d+\/rate-limit\/reset$/, scope: "model:write" },
+    { method: "GET", pattern: /^\/catalog\/model$/, scope: "model:read" },
     { method: "GET", pattern: /^\/model-provider\/\d+\/model$/, scope: "model:read" },
     { method: "POST", pattern: /^\/model-provider$/, scope: "model:write" },
     { method: "POST", pattern: /^\/model-provider\/verify$/, scope: "model:write" },

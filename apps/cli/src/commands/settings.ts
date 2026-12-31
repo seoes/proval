@@ -1,6 +1,8 @@
+import { readFile } from "node:fs/promises";
+import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
 import type { InstanceSettingResponse, InstanceSettingUpdateInput } from "@proval/types";
 import { renderOne } from "../output.js";
-import { type CommandContext, UsageError } from "./shared.js";
+import { flagString, requireConfirmation, type CommandContext, UsageError } from "./shared.js";
 
 const settableFieldList = [
     "isAuthEnabled",
@@ -15,6 +17,39 @@ export async function runSettingsCommand(context: CommandContext): Promise<void>
     if (!verb || verb === "get") {
         context.write(renderOne(context.mode, await context.client.get<InstanceSettingResponse>("/settings")));
         return;
+    }
+
+    if (verb === "prompt") {
+        const action = field;
+        if (!action || action === "get") {
+            const settings = await context.client.get<InstanceSettingResponse>("/settings");
+            context.write(renderOne(context.mode, { userPrompt: settings.userPrompt }));
+            return;
+        }
+        if (action === "set") {
+            const filePath = flagString(context.flagMap, "file");
+            if (!filePath) {
+                throw new UsageError("proval settings prompt set --file <path>");
+            }
+            const userPrompt = (await readFile(filePath, "utf8")).trim();
+            if (userPrompt.length > USER_PROMPT_MAX_LENGTH) {
+                throw new UsageError(`Custom instructions must be at most ${USER_PROMPT_MAX_LENGTH} characters`);
+            }
+            const updated = await context.client.put<InstanceSettingResponse>("/settings/user-prompt", {
+                userPrompt,
+            });
+            context.write(renderOne(context.mode, { userPrompt: updated.userPrompt }));
+            return;
+        }
+        if (action === "clear") {
+            requireConfirmation(context.flagMap, "Clear the instance prompt? Pass --yes to confirm.");
+            const updated = await context.client.put<InstanceSettingResponse>("/settings/user-prompt", {
+                userPrompt: null,
+            });
+            context.write(renderOne(context.mode, { userPrompt: updated.userPrompt }));
+            return;
+        }
+        throw new UsageError("proval settings prompt get | set --file <path> | clear --yes");
     }
 
     if (verb === "set") {

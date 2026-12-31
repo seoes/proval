@@ -4,8 +4,10 @@ import { parseCommandLine } from "./args.js";
 import { ApiClient, ApiError } from "./client.js";
 import { readStoredCredentials, resolveCredentials } from "./config.js";
 import { HELP_TEXT } from "./help.js";
+import { runAccessCommand } from "./commands/access.js";
 import { runActivityCommand } from "./commands/activity.js";
 import { runAuthCommand } from "./commands/auth.js";
+import { runModelCommand } from "./commands/model.js";
 import { runRepoCommand } from "./commands/repo.js";
 import { runReviewCommand } from "./commands/review.js";
 import { runSettingsCommand } from "./commands/settings.js";
@@ -16,6 +18,8 @@ const commandMap = {
     repo: runRepoCommand,
     review: runReviewCommand,
     activity: runActivityCommand,
+    model: runModelCommand,
+    access: runAccessCommand,
     token: runTokenCommand,
     settings: runSettingsCommand,
 } as const;

@@ -1,3 +1,4 @@
+import type { AuthMeResponse } from "@proval/types";
 import { ApiClient } from "../client.js";
 import {
     clearStoredCredentials,
@@ -39,6 +40,20 @@ export async function runAuthCommand(input: AuthCommandInput): Promise<void> {
         return;
     }
 
+    if (verb === "whoami") {
+        const resolved = resolveCredentials(input.env, await readStoredCredentials(input.env));
+        if (!resolved.credentials) {
+            throw new UsageError(
+                "Not authenticated. Run 'proval auth login --url <instance> --token <token>', " +
+                    "or set PROVAL_API_URL and PROVAL_API_TOKEN.",
+            );
+        }
+        const me = await new ApiClient(resolved.credentials).get<AuthMeResponse>("/auth/me");
+        const display = input.mode === "table" ? { ...me, user: me.user ? JSON.stringify(me.user) : "null" } : me;
+        input.write(renderOne(input.mode, display));
+        return;
+    }
+
     if (verb === "status") {
         const resolved = resolveCredentials(input.env, await readStoredCredentials(input.env));
         if (!resolved.credentials) {
@@ -68,5 +83,5 @@ export async function runAuthCommand(input: AuthCommandInput): Promise<void> {
         return;
     }
 
-    throw new UsageError("proval auth login | status | logout");
+    throw new UsageError("proval auth login | status | logout | whoami");
 }
