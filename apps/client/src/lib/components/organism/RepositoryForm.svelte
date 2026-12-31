@@ -122,15 +122,22 @@
     let reasoningEffort = $state<string>(config.reasoningEffort ?? "");
 
     const authMethod = $derived(modelList.find((item) => item.id === Number(selectedModelProviderId))?.authMethod);
-    const oauthReasoningEffortList = $derived(authMethod && oauthReasoningEffortRecord[authMethod]);
     let catalogReasoningEffortList = $state<string[] | null>(null);
     const reasoningEffortSelectOptionList = $derived(reasoningEffortOptionList(authMethod, catalogReasoningEffortList));
     $effect(() => {
-        if (oauthReasoningEffortList && reasoningEffort && !oauthReasoningEffortList.includes(reasoningEffort))
+        // Without a known limit the stored value stays, because the fallback list may not contain it.
+        const isLimited = catalogReasoningEffortList !== null || (authMethod && oauthReasoningEffortRecord[authMethod]);
+        if (isLimited && !reasoningEffortSelectOptionList.some((option) => option.value === reasoningEffort)) {
             reasoningEffort = "";
+        }
     });
+    let previousModelName = modelName.trim();
     $effect(() => {
         const id = modelName.trim();
+        if (id !== previousModelName) {
+            previousModelName = id;
+            reasoningEffort = "";
+        }
         catalogReasoningEffortList = null;
         if (!id) return;
         void loadCatalogReasoningEffort(id).then((list) => {

@@ -123,8 +123,13 @@
     const retryReasoningEffortOptionList = $derived(
         reasoningEffortOptionList(retryAuthMethod, retryCatalogReasoningEffortList),
     );
+    let previousRetryModelName = "";
     $effect(() => {
         const id = retryModelName.trim();
+        if (id !== previousRetryModelName) {
+            previousRetryModelName = id;
+            retryReasoningEffort = "";
+        }
         retryCatalogReasoningEffortList = null;
         if (!id) return;
         let isStale = false;
@@ -189,6 +194,8 @@
             modelProviderList = (await modelProviderResponse.json()) as ModelProviderResponse[];
             retryModelProviderId = String(repository.modelProviderId ?? "");
             retryModelName = repository.modelName;
+            // Opening the modal is not a model change, so the repository effort stays.
+            previousRetryModelName = repository.modelName.trim();
             retryReasoningEffort = repository.reasoningEffort ?? "";
             isDeleteComment = false;
             retryModalOpen = true;
