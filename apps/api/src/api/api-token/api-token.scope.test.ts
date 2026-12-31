@@ -49,6 +49,7 @@ describe("findRequiredScope", () => {
         expect(findRequiredScope("GET", "/activity")).toBe("activity:read");
         expect(findRequiredScope("GET", "/activity/12")).toBe("activity:read");
         expect(findRequiredScope("GET", "/activity/12/log")).toBe("activity:read");
+        expect(findRequiredScope("GET", "/activity/12/artifact")).toBe("activity:read");
         expect(findRequiredScope("GET", "/activity/12/status")).toBe("activity:read");
         expect(findRequiredScope("POST", "/activity/12/cancel")).toBe("activity:write");
     });
