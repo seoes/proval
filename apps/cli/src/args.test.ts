@@ -60,4 +60,29 @@ describe("parseCommandLine", () => {
     test("returns an empty path for no arguments, which the caller shows help for", () => {
         expect(parseCommandLine([]).pathList).toEqual([]);
     });
+
+    test.each([
+        "access",
+        "repository",
+        "model-provider",
+        "model-name",
+        "secret-file",
+        "type",
+        "repo",
+        "from",
+        "to",
+        "page",
+        "range",
+        "name",
+        "reasoning-effort",
+        "provider",
+        "label",
+        "base-url",
+        "config",
+        "file",
+    ])("takes a value for --%s instead of treating it as a switch", (flag) => {
+        const parsed = parseCommandLine([`--${flag}`, "value"]);
+        expect(flagString(parsed.flagMap, flag)).toBe("value");
+        expect(parsed.pathList).toEqual([]);
+    });
 });

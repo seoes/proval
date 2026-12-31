@@ -17,7 +17,31 @@ export interface ParsedCommandLine {
  * Only flags that take a value consume the next token. A switch such as --json
  * or --yes would otherwise swallow the following command or id.
  */
-const valueFlagSet = new Set(["url", "token", "match", "status", "limit"]);
+const valueFlagSet = new Set([
+    "url",
+    "token",
+    "match",
+    "status",
+    "limit",
+    "access",
+    "repository",
+    "model-provider",
+    "model-name",
+    "secret-file",
+    "type",
+    "repo",
+    "from",
+    "to",
+    "page",
+    "range",
+    "name",
+    "reasoning-effort",
+    "provider",
+    "label",
+    "base-url",
+    "config",
+    "file",
+]);
 
 export function parseCommandLine(argvList: string[]): ParsedCommandLine {
     const pathList: string[] = [];

@@ -36,10 +36,16 @@ export function buildUrl(baseUrl: string, path: string, query: Record<string, Qu
  * meaning when the body does not.
  */
 export function describeFailure(status: number, body: unknown): ApiError {
-    const fromBody =
-        body && typeof body === "object" && typeof (body as { error?: unknown }).error === "string"
-            ? (body as { error: string }).error
-            : null;
+    const record = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+    const errorText = typeof record?.error === "string" ? record.error : null;
+    const messageText = typeof record?.message === "string" ? record.message : null;
+    const fromBody = errorText && messageText ? `${errorText}: ${messageText}` : (errorText ?? null);
+
+    // Connection and credential checks answer 401 with this shape. The 401 is
+    // about the remote service, not the Proval token, so no login hint applies.
+    if (record?.success === false && messageText !== null) {
+        return new ApiError(status, fromBody ?? messageText);
+    }
     if (status === 401) {
         return new ApiError(
             status,
@@ -48,6 +54,13 @@ export function describeFailure(status: number, body: unknown): ApiError {
         );
     }
     if (status === 403) {
+        if (errorText === "This route is not available to api token") {
+            return new ApiError(
+                status,
+                errorText,
+                "This route may not exist on this instance yet; its version may be older than the CLI. Update the instance or check 'proval --version'.",
+            );
+        }
         return new ApiError(
             status,
             fromBody ?? "Forbidden",
@@ -123,6 +136,9 @@ export class ApiClient {
     }
     public put<T>(path: string, body: unknown) {
         return this.request<T>("PUT", path, { body });
+    }
+    public patch<T>(path: string, body: unknown) {
+        return this.request<T>("PATCH", path, { body });
     }
     public delete<T>(path: string) {
         return this.request<T>("DELETE", path);

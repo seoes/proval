@@ -47,6 +47,29 @@ describe("describeFailure", () => {
     test("falls back to the status when the body carries no message", () => {
         expect(describeFailure(500, {}).message).toContain("500");
     });
+
+    test("shows a failed verification message on 401 without a login hint", () => {
+        const error = describeFailure(401, { success: false, message: "Invalid credentials for GitLab" });
+        expect(error.status).toBe(401);
+        expect(error.message).toBe("Invalid credentials for GitLab");
+        expect(error.hint).toBeUndefined();
+    });
+
+    test("shows both error and message when the body carries both", () => {
+        const error = describeFailure(502, {
+            error: "Failed to refresh repository path from Git provider",
+            message: "connect timeout",
+        });
+        expect(error.message).toContain("Failed to refresh repository path from Git provider");
+        expect(error.message).toContain("connect timeout");
+    });
+
+    test("keeps the route message and hints at an older instance", () => {
+        const error = describeFailure(403, { error: "This route is not available to api token" });
+        expect(error.status).toBe(403);
+        expect(error.message).toBe("This route is not available to api token");
+        expect(error.hint).toContain("older");
+    });
 });
 
 describe("ApiClient", () => {
@@ -62,6 +85,21 @@ describe("ApiClient", () => {
         expect(result).toEqual([{ id: 1 }]);
         expect(seenUrl).toBe("https://proval.example/api/repository");
         expect((seenInit?.headers as Record<string, string>).Authorization).toBe("Bearer secret-token");
+    });
+
+    test("sends a PATCH body", async () => {
+        let seenMethod = "";
+        let seenInit: RequestInit | undefined;
+        const client = new ApiClient(credentials, async (_url, init) => {
+            seenMethod = init?.method ?? "";
+            seenInit = init;
+            return responseOf(200, { id: 1, label: "updated" });
+        });
+        const result = await client.patch<{ id: number; label: string }>("/model-provider/1", { label: "updated" });
+        expect(result.label).toBe("updated");
+        expect(seenMethod).toBe("PATCH");
+        expect(JSON.parse(String(seenInit?.body))).toEqual({ label: "updated" });
+        expect((seenInit?.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
     });
 
     test("sends a json body only when there is one", async () => {

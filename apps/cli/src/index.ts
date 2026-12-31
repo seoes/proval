@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import packageJson from "../package.json";
 import { parseCommandLine } from "./args.js";
 import { ApiClient, ApiError } from "./client.js";
 import { readStoredCredentials, resolveCredentials } from "./config.js";
@@ -26,6 +27,16 @@ export async function main(argvList: string[], env: NodeJS.ProcessEnv = process.
     const write = (line: string) => {
         if (line.length > 0) process.stdout.write(line + "\n");
     };
+
+    const askedForVersion = Boolean(parsed.flagMap.version || parsed.flagMap.v || parsed.pathList[0] === "version");
+    if (askedForVersion) {
+        if (parsed.mode === "json" || parsed.mode === "agent") {
+            write(JSON.stringify({ name: "proval", version: packageJson.version }));
+        } else {
+            write(`proval ${packageJson.version}`);
+        }
+        return 0;
+    }
 
     if (parsed.help || parsed.pathList.length === 0) {
         write(HELP_TEXT.trimEnd());

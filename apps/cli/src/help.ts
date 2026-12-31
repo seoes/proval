@@ -3,6 +3,11 @@ export const HELP_TEXT = `proval, a command line client for a Proval instance
 Usage
   proval <command> [arguments] [flags]
 
+Version
+  proval --version
+  proval -v
+  proval version
+
 Authentication
   proval auth login --url <instance> --token <token>
   proval auth status
