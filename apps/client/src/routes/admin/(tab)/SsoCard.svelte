@@ -46,6 +46,11 @@
                 await openAlert(errorBody.error ?? "Failed to update SSO");
                 return null;
             }
+            // Keep the controls disabled until the reload ends, because they send values from setting.
+            // A new recovery key changes nothing on the page and must not depend on a reload.
+            if (method !== "POST") {
+                await invalidateAll();
+            }
             return response;
         } finally {
             isSaving = false;
@@ -53,9 +58,7 @@
     }
 
     async function saveOption(option: SsoOptionUpdateInput) {
-        if (await request("/settings/sso", "PUT", option)) {
-            await invalidateAll();
-        }
+        await request("/settings/sso", "PUT", option);
         isRequired = setting.isSsoRequired;
         isRegistrationEnabled = setting.isSsoRegistrationEnabled;
     }
@@ -128,8 +131,8 @@
                 : "Nobody can sign in with SSO after this. Continue?",
             { title: "Remove SSO", confirmText: "Remove" },
         );
-        if (confirmed && (await request("/settings/sso", "DELETE"))) {
-            await invalidateAll();
+        if (confirmed) {
+            await request("/settings/sso", "DELETE");
         }
     }
 
