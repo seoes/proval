@@ -225,14 +225,6 @@
     let modelListModalOpen = $state(false);
     let modelNameDraft = $state("");
 
-    $effect(() => {
-        console.log(prReviewOnPush);
-        console.log(prReviewOnPush === "off");
-        console.log(!prReviewOnTrigger);
-        console.log(provider.type === "github" || !prReviewOnReviewer);
-        console.log(reviewOff);
-    });
-
     async function loadModelList() {
         const id = selectedModelProviderId;
         if (!id) return;
