@@ -851,5 +851,2490 @@ export function clearAuditEvent(): void {
     },
 };
 
-/** Same repository pairs use even IID at index 0 and odd IID at index 1. */
-export const scenarioList: Scenario[] = [webAppInvoiceExportScenario];
+export const webAppNotificationScenario: Scenario = {
+    repositoryPath: "dowonseo/web-app",
+    title: "Move unread notification count into a shared store",
+    description:
+        "Moves the unread notification count from local bell state into a shared store. Adds a small API client and a socket gateway that refresh the count when notification events arrive.",
+    author: "Jonas Reed",
+    sourceBranch: "feature/shared-notification-count",
+    fileList: [
+        {
+            path: "src/notifications/unread-store.ts",
+            status: "added",
+            body: addedBody(String.raw`import {
+    markAllNotificationRead as markAllNotificationReadRequest,
+    markNotificationRead as markNotificationReadRequest,
+} from "./notification-api.js";
+import type { NotificationStoreListener } from "./notification.types.js";
+
+let unreadCount = 0;
+const listenerList: NotificationStoreListener[] = [];
+
+export function getUnreadCount(): number {
+    return unreadCount;
+}
+
+export function setUnreadCount(nextCount: number): void {
+    unreadCount = Math.max(0, Math.trunc(nextCount));
+    publishUnreadCount();
+}
+
+export function incrementUnreadCount(delta = 1): void {
+    setUnreadCount(unreadCount + delta);
+}
+
+export function decrementUnreadCount(delta = 1): void {
+    setUnreadCount(unreadCount - delta);
+}
+
+export function subscribeUnreadCount(listener: NotificationStoreListener): () => void {
+    listenerList.push(listener);
+    listener(0);
+    return () => {
+        const index = listenerList.indexOf(listener);
+        if (index >= 0) listenerList.splice(index, 1);
+    };
+}
+
+function publishUnreadCount(): void {
+    for (const listener of listenerList) {
+        listener(unreadCount);
+    }
+}
+
+export async function markNotificationRead(notificationId: string): Promise<void> {
+    await markNotificationReadRequest(notificationId);
+    decrementUnreadCount();
+}
+
+export async function markAllNotificationRead(): Promise<void> {
+    const previousCount = unreadCount;
+    setUnreadCount(0);
+    try {
+        await markAllNotificationReadRequest();
+    } catch (error) {
+        setUnreadCount(previousCount);
+        throw error;
+    }
+}`),
+        },
+        {
+            path: "src/notifications/notification-bell.ts",
+            status: "added",
+            body: addedBody(String.raw`import { readNotificationPreference } from "./notification-preference.js";
+import { getUnreadCount, subscribeUnreadCount } from "./unread-store.js";
+import type { BellViewState } from "./notification.types.js";
+
+export function formatBellLabel(count: number): string {
+    if (count === 0) return "No unread notifications";
+    if (count === 1) return "1 unread notification";
+    return String(count) + " unread notifications";
+}
+
+function toBellViewState(count: number): BellViewState {
+    return {
+        count,
+        label: formatBellLabel(count),
+        visible: count > 0 && readNotificationPreference().bellEnabled,
+    };
+}
+
+export function createNotificationBell(element: HTMLElement): () => void {
+    const render = (count: number): void => {
+        const state = toBellViewState(count);
+        element.textContent = state.count > 99 ? "99+" : String(state.count);
+        element.setAttribute("data-empty", state.count === 0 ? "true" : "false");
+        element.setAttribute("aria-label", state.label);
+        element.hidden = !state.visible;
+    };
+    render(getUnreadCount());
+    return subscribeUnreadCount(render);
+}
+
+export function isBellVisible(count: number): boolean {
+    return toBellViewState(count).visible;
+}`),
+        },
+        {
+            path: "src/notifications/notification-api.ts",
+            status: "added",
+            body: addedBody(String.raw`import type { NotificationCountResponse } from "./notification.types.js";
+
+async function readJson<T>(response: Response): Promise<T> {
+    if (!response.ok) {
+        throw new Error("Notification request failed with status " + response.status);
+    }
+    return (await response.json()) as T;
+}
+
+export async function fetchUnreadCount(signal?: AbortSignal): Promise<number> {
+    const response = await fetch("/api/notifications/unread-count", { signal });
+    const body = await readJson<NotificationCountResponse>(response);
+    return body.count;
+}
+
+export async function markNotificationRead(notificationId: string): Promise<void> {
+    const encodedId = encodeURIComponent(notificationId);
+    const response = await fetch("/api/notifications/" + encodedId + "/read", {
+        method: "POST",
+    });
+    if (!response.ok) {
+        throw new Error("Failed to mark notification read");
+    }
+}
+
+export async function markAllNotificationRead(): Promise<void> {
+    await fetch("/api/notifications/read-all", { method: "POST" });
+}
+
+export async function clearNotificationCache(): Promise<void> {
+    if (typeof caches === "undefined") return;
+    await caches.delete("notification-cache");
+}`),
+        },
+        {
+            path: "src/notifications/notification-gateway.ts",
+            status: "added",
+            body: addedBody(String.raw`import { openNotificationSocket } from "./notification-socket.js";
+import { syncUnreadCount } from "./notification-sync.js";
+import { decrementUnreadCount } from "./unread-store.js";
+import type { NotificationEvent } from "./notification.types.js";
+
+const RECONNECT_DELAY_MS = 1000;
+
+function isNotificationEvent(value: unknown): value is NotificationEvent {
+    if (!value || typeof value !== "object") return false;
+    const event = value as { type?: unknown; notificationId?: unknown };
+    if (event.type === "notification.created") return true;
+    return event.type === "notification.read" && typeof event.notificationId === "string";
+}
+
+export function connectNotificationGateway(socketUrl: string): () => void {
+    const socket = openNotificationSocket(socketUrl);
+    socket.addEventListener("message", (messageEvent) => {
+        let payload: unknown;
+        try {
+            payload = JSON.parse(String(messageEvent.data));
+        } catch {
+            return;
+        }
+        if (!isNotificationEvent(payload)) return;
+        if (payload.type === "notification.created") {
+            void syncUnreadCount();
+            return;
+        }
+        decrementUnreadCount();
+    });
+    socket.addEventListener("close", () => {
+        setTimeout(() => connectNotificationGateway(socketUrl), RECONNECT_DELAY_MS);
+    });
+    return () => {
+        if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+            socket.close();
+        }
+    };
+}`),
+        },
+        {
+            path: "src/notifications/notification.types.ts",
+            status: null,
+            body: contextBody(String.raw`export type NotificationEventType = "notification.created" | "notification.read";
+
+export type NotificationEvent =
+    | { type: "notification.created"; notificationId: string }
+    | { type: "notification.read"; notificationId: string };
+
+export interface NotificationItem {
+    id: string;
+    title: string;
+    readAt: string | null;
+    createdAt: string;
+}
+
+export interface NotificationCountResponse {
+    count: number;
+}
+
+export interface NotificationPreference {
+    bellEnabled: boolean;
+    desktopEnabled: boolean;
+}
+
+export type NotificationStoreListener = (count: number) => void;
+
+export interface BellViewState {
+    count: number;
+    label: string;
+    visible: boolean;
+}
+
+export interface NotificationListResponse {
+    itemList: NotificationItem[];
+    total: number;
+}
+
+export function isUnreadNotification(item: NotificationItem): boolean {
+    return item.readAt === null;
+}`),
+        },
+        {
+            path: "src/notifications/notification-preference.ts",
+            status: null,
+            body: contextBody(String.raw`import type { NotificationPreference } from "./notification.types.js";
+
+const STORAGE_KEY = "notification-preference";
+
+const DEFAULT_PREFERENCE: NotificationPreference = {
+    bellEnabled: true,
+    desktopEnabled: false,
+};
+
+export function readNotificationPreference(): NotificationPreference {
+    if (typeof localStorage === "undefined") {
+        return { ...DEFAULT_PREFERENCE };
+    }
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (!stored) {
+        return { ...DEFAULT_PREFERENCE };
+    }
+    try {
+        const parsed = JSON.parse(stored) as Partial<NotificationPreference>;
+        return {
+            bellEnabled: parsed.bellEnabled ?? DEFAULT_PREFERENCE.bellEnabled,
+            desktopEnabled: parsed.desktopEnabled ?? DEFAULT_PREFERENCE.desktopEnabled,
+        };
+    } catch {
+        return { ...DEFAULT_PREFERENCE };
+    }
+}
+
+export function writeNotificationPreference(preference: NotificationPreference): void {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(preference));
+}`),
+        },
+        {
+            path: "src/notifications/notification-sync.ts",
+            status: null,
+            body: contextBody(String.raw`import { fetchUnreadCount } from "./notification-api.js";
+import { getUnreadCount, setUnreadCount } from "./unread-store.js";
+
+export async function syncUnreadCount(): Promise<number> {
+    const nextCount = await fetchUnreadCount();
+    setUnreadCount(nextCount);
+    return nextCount;
+}
+
+export async function refreshUnreadCountIfChanged(): Promise<boolean> {
+    const previousCount = getUnreadCount();
+    const nextCount = await syncUnreadCount();
+    return nextCount !== previousCount;
+}
+
+export function getUnreadSummaryLabel(): string {
+    const count = getUnreadCount();
+    if (count === 0) return "You are all caught up";
+    return String(count) + " notification waiting";
+}
+
+export function shouldShowUnreadBadge(count: number, enabled: boolean): boolean {
+    return enabled && count > 0;
+}
+
+export function clearUnreadCount(): void {
+    setUnreadCount(0);
+}
+
+export function hasUnreadNotification(): boolean {
+    return getUnreadCount() > 0;
+}`),
+        },
+        {
+            path: "src/notifications/notification-socket.ts",
+            status: null,
+            body: contextBody(String.raw`const SOCKET_PROTOCOL = "proval-notifications";
+
+export function openNotificationSocket(socketUrl: string): WebSocket {
+    const socket = new WebSocket(socketUrl, SOCKET_PROTOCOL);
+    socket.binaryType = "text";
+    return socket;
+}
+
+export function isNotificationSocketOpen(socket: WebSocket): boolean {
+    return socket.readyState === WebSocket.OPEN;
+}
+
+export function closeNotificationSocket(socket: WebSocket): void {
+    if (socket.readyState === WebSocket.CLOSED) return;
+    socket.close();
+}
+
+export function sendNotificationPing(socket: WebSocket, timestamp: number): boolean {
+    if (!isNotificationSocketOpen(socket)) return false;
+    socket.send(JSON.stringify({ type: "ping", timestamp }));
+    return true;
+}
+
+export function parseSocketMessage(message: string): unknown {
+    try {
+        return JSON.parse(message);
+    } catch {
+        return null;
+    }
+}`),
+        },
+    ],
+    grepList: [
+        { pattern: "unreadCount" },
+        { pattern: "subscribeUnreadCount" },
+        { pattern: "markNotificationRead" },
+        { pattern: "markAllNotificationRead" },
+        { pattern: "fetchUnreadCount" },
+        { pattern: "NotificationEventType" },
+        { pattern: "NotificationListResponse" },
+        { pattern: "setUnreadCount" },
+        { pattern: "decrementUnreadCount" },
+        { pattern: "openNotificationSocket" },
+        { pattern: "readNotificationPreference" },
+        { pattern: "createNotificationBell" },
+        { pattern: "formatBellLabel" },
+        { pattern: "NotificationEvent" },
+    ],
+    unitList: [
+        {
+            name: "Unread notification store",
+            description:
+                "Groups the shared unread count store with the bell that subscribes to it because both define how count changes reach the UI.",
+            files: ["src/notifications/unread-store.ts", "src/notifications/notification-bell.ts"],
+            related: [
+                {
+                    path: "src/notifications/notification.types.ts",
+                    reason: "Defines the listener and view state contracts consumed by the store and bell.",
+                },
+                {
+                    path: "src/notifications/notification-preference.ts",
+                    reason: "Bell visibility reads the stored notification preference.",
+                },
+            ],
+            summary:
+                "The store keeps a single unread count, lets listeners subscribe and unsubscribe, and updates the count after read operations. The bell renders that count into a badge and label and hides itself when notifications are disabled or empty.",
+            findingList: [
+                {
+                    path: "src/notifications/unread-store.ts",
+                    anchor: "listener(0);",
+                    severity: "problem",
+                    title: "Send the current count to new subscribers",
+                    verification:
+                        "Checked every call to subscribeUnreadCount in the bell and gateway code. The bell renders the initial count before subscribing, then the subscriber callback immediately overwrites it with zero. Any existing unread count disappears on mount.",
+                    problem:
+                        "subscribeUnreadCount immediately invokes the listener with zero instead of the current unreadCount. A new subscriber therefore replaces the real badge count with an empty state.",
+                    impact: "Users can see the notification badge disappear even when unread notifications exist, which hides pending work until the next event arrives.",
+                    fix: "Call listener(unreadCount) during subscription and add a test with a preloaded count.",
+                },
+                {
+                    path: "src/notifications/notification-bell.ts",
+                    anchor: 'element.setAttribute("data-empty", state.count === 0 ? "true" : "false");',
+                    severity: "suggestion",
+                    title: "Use dataset for the empty badge flag",
+                    verification:
+                        "Reviewed the bell render path and the surrounding UI conventions. The data-empty flag is only read from dataset in other components, so the direct attribute call is inconsistent with the rest of the UI code.",
+                    problem:
+                        "The bell writes the data-empty attribute with setAttribute while the rest of the UI code reads dataset flags. Two ways of touching the same attribute make the state harder to trace.",
+                    impact: "Using one access pattern keeps the attribute easy to find and avoids mismatched casing in future edits.",
+                    fix: 'Assign element.dataset.empty = state.count === 0 ? "true" : "false" instead.',
+                },
+            ],
+            ruledOut:
+                "Checked whether unsubscribe removes only one listener. The index check keeps repeated cleanup callbacks harmless.",
+        },
+        {
+            name: "Notification API client",
+            description:
+                "Groups the HTTP notification client because it owns response handling for unread count refresh and mark-read requests.",
+            files: ["src/notifications/notification-api.ts"],
+            related: [
+                {
+                    path: "src/notifications/notification-sync.ts",
+                    reason: "Sync helper calls fetchUnreadCount and expects request failures to throw.",
+                },
+                {
+                    path: "src/notifications/notification.types.ts",
+                    reason: "Defines the unread count response shape parsed by the client.",
+                },
+            ],
+            summary:
+                "The API client wraps the unread count fetch, single notification read request, mark-all request, and cache cleanup. It validates the count response through a shared JSON helper and throws for failed single read requests.",
+            findingList: [
+                {
+                    path: "src/notifications/notification-api.ts",
+                    anchor: 'await fetch("/api/notifications/read-all", { method: "POST" });',
+                    severity: "problem",
+                    title: "Check the mark-all response status",
+                    verification:
+                        "Traced markAllNotificationRead into the store markAllNotificationRead flow. The store resets the count before the request and only restores it when the client throws. This client returns normally for any HTTP status.",
+                    problem:
+                        "markAllNotificationRead ignores the fetch response. A server error such as an expired session leaves the client believing the request succeeded, so the unread count stays at zero.",
+                    impact: "Users see an empty badge after a failed request and miss notifications until a later refresh corrects the count.",
+                    fix: "Check response.ok and throw an error when the mark-all request fails.",
+                },
+            ],
+            ruledOut:
+                "Checked whether fetchUnreadCount can return an undefined count. The shared JSON helper parses the response and the count field is used directly by the sync helper.",
+        },
+        {
+            name: "Notification event gateway",
+            description:
+                "Groups the socket gateway because it connects transport events to the shared unread count store and synchronization helper.",
+            files: ["src/notifications/notification-gateway.ts"],
+            related: [
+                {
+                    path: "src/notifications/notification-socket.ts",
+                    reason: "Gateway opens sockets through the shared socket helper.",
+                },
+                {
+                    path: "src/notifications/notification-sync.ts",
+                    reason: "Gateway refreshes the unread count when a created event arrives.",
+                },
+                {
+                    path: "src/notifications/unread-store.ts",
+                    reason: "Gateway decrements the shared unread count on read events.",
+                },
+            ],
+            summary:
+                "The gateway opens a notification socket, validates incoming message payloads, and routes created and read events into the unread count flow. It also schedules reconnect attempts when the socket closes.",
+            findingList: [
+                {
+                    path: "src/notifications/notification-gateway.ts",
+                    anchor: "setTimeout(() => connectNotificationGateway(socketUrl), RECONNECT_DELAY_MS);",
+                    severity: "suggestion",
+                    title: "Track the reconnect timer so cleanup can cancel it",
+                    verification:
+                        "Reviewed the cleanup returned by connectNotificationGateway and the close listener. The close handler schedules a timer without storing its id, so the cleanup only closes the current socket.",
+                    problem:
+                        "The close handler schedules a reconnect without keeping the timer id. If cleanup runs while a reconnect is pending, the timer still opens a new socket after the caller disposed the gateway.",
+                    impact: "Stale timers can create background sockets after a component unmounts, which makes connection leaks harder to diagnose.",
+                    fix: "Store the timer id, clear it during cleanup, and skip scheduling a reconnect when the gateway is disposed.",
+                },
+            ],
+            ruledOut:
+                "Checked whether malformed message payloads crash the gateway. The JSON parse and event guard both return before touching store state.",
+        },
+    ],
+    planSummary:
+        "The pull request moves the unread notification count into a shared store, adds a bell view that subscribes to that store, and adds an API client plus socket gateway so badge counts stay current after read actions and notification events.",
+    reviewComment: [
+        "Hi Jonas, thanks for consolidating the notification badge state into one shared store.",
+        "",
+        "## Overview",
+        "",
+        "This change introduces a shared unread count store, a bell renderer that subscribes to it, and a socket gateway that refreshes the count from server events. The API client now owns unread count and mark-read requests for the client.",
+        "",
+        "## Main Issues",
+        "",
+        "⚫️ [PROBLEM] Send the current count to new subscribers",
+        "",
+        "`subscribeUnreadCount` calls the listener with zero instead of the current count. Mounting the bell overrides its initial render with an empty badge. Pass `unreadCount` during subscription and cover the preloaded case in a test.",
+        "",
+        "`src/notifications/unread-store.ts`.",
+        "",
+        "⚫️ [PROBLEM] Check the mark-all response status",
+        "",
+        "`markAllNotificationRead` ignores the fetch response, so a failed request still leaves the store reset to zero. Check `response.ok` and throw on failure.",
+        "",
+        "`src/notifications/notification-api.ts`.",
+        "",
+        "## Additional Notes",
+        "",
+        "`src/notifications/notification-bell.ts`, use `dataset` for the empty badge flag to match the rest of the UI.",
+        "`src/notifications/notification-gateway.ts`, keep the reconnect timer id so cleanup can cancel pending reconnects.",
+        "",
+        "This pull request should not be approved until the subscriber count and mark-all response issues are fixed.",
+    ].join("\n"),
+    thread: {
+        path: "src/notifications/unread-store.ts",
+        anchor: "export function subscribeUnreadCount(listener: NotificationStoreListener): () => void {",
+        author: "Jonas Reed",
+        question: "Should a new subscriber receive the current unread count immediately?",
+        reply: "Yes. I will pass unreadCount into the initial callback and add a test for a preloaded count.",
+    },
+    issue: {
+        title: "Notification badge resets to zero when the bell mounts",
+        description:
+            "After the notification store change, opening the bell panel clears the badge even when unread notifications are present. The badge returns after a new notification arrives.",
+        author: "Priya Shah",
+        label: "bug",
+        openComment:
+            "Thanks for the report. The new subscriber callback receives zero instead of the current count, so the bell renders an empty badge on mount. I will fix the initial callback and add a regression test.",
+        question: "Can we cover the preloaded count case in the bell test?",
+        reply: "Yes. The regression test will set an unread count before mounting the bell and assert the badge stays visible.",
+        relatedList: [
+            { number: 212, title: "Add shared notification store for the header badge", state: "merged" },
+            { number: 214, title: "Reconnect notification socket after sleep", state: "opened" },
+            { number: 216, title: "Cache notification counts in the service worker", state: "closed" },
+        ],
+    },
+};
+
+export const webAuthRefreshRotationScenario: Scenario = {
+    repositoryPath: "dowonseo/web-auth",
+    title: "Rotate refresh tokens on every session refresh",
+    description:
+        "Adds single use refresh token rotation to the session refresh path. A successful refresh issues a new token, revokes the old record, and returns updated cookies to the browser.",
+    author: "Nora Ellis",
+    sourceBranch: "feature/refresh-token-rotation",
+    fileList: [
+        {
+            path: "src/auth/refresh-token-store.ts",
+            status: "added",
+            body: addedBody(String.raw`import { createOpaqueToken, hashToken } from "./token-crypto.js";
+import type { RefreshTokenRecord } from "./session.types.js";
+
+const RECORD_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
+const recordMap = new Map<string, RefreshTokenRecord>();
+
+export async function issueRefreshToken(sessionId: string, userId: string): Promise<RefreshTokenRecord> {
+    const token = createOpaqueToken(32);
+    const record: RefreshTokenRecord = {
+        id: "rt-" + token.slice(0, 8),
+        sessionId,
+        userId,
+        tokenHash: hashToken(token),
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + RECORD_EXPIRY_MS),
+    };
+    recordMap.set(record.tokenHash, record);
+    return { ...record, token };
+}
+
+export async function findRefreshToken(tokenHash: string): Promise<RefreshTokenRecord | undefined> {
+    return recordMap.get(tokenHash);
+}
+
+export async function revokeRefreshToken(tokenHash: string): Promise<void> {
+    const record = recordMap.get(tokenHash);
+    if (record) {
+        record.revokedAt = new Date();
+    }
+}
+
+export async function rotateRefreshToken(tokenHash: string): Promise<RefreshTokenRecord> {
+    const existing = await findRefreshToken(tokenHash);
+    if (!existing || existing.revokedAt !== null) {
+        throw new Error("Refresh token is not active");
+    }
+    const nextToken = await issueRefreshToken(existing.sessionId, existing.userId);
+    await revokeRefreshToken(tokenHash);
+    return nextToken;
+}
+
+export function countActiveRefreshToken(): number {
+    let count = 0;
+    for (const record of recordMap.values()) {
+        if (record.revokedAt === null) count += 1;
+    }
+    return count;
+}`),
+        },
+        {
+            path: "src/auth/refresh-session.ts",
+            status: "added",
+            body: addedBody(String.raw`import { rotateRefreshToken } from "./refresh-token-store.js";
+import { findSessionById } from "./session.repository.js";
+import { readRefreshCookie } from "./session-cookie.js";
+import { hashToken } from "./token-crypto.js";
+import type { Session, SessionRefreshPayload } from "./session.types.js";
+
+export class MissingRefreshTokenError extends Error {
+    constructor() {
+        super("Missing refresh token");
+        this.name = "MissingRefreshTokenError";
+    }
+}
+
+export async function refreshSessionFromRequest(
+    request: Request,
+): Promise<{ session: Session; refreshToken: string }> {
+    const rawToken = readRefreshCookie(request);
+    if (!rawToken) {
+        throw new MissingRefreshTokenError();
+    }
+    const rotated = await rotateRefreshToken(hashToken(rawToken));
+    const session = await findSessionById(rotated.sessionId);
+    if (!session || session.userId !== rotated.userId) {
+        throw new Error("Session is no longer valid");
+    }
+    return { session, refreshToken: rotated.token ?? "" };
+}
+
+export function buildRefreshResponsePayload(session: Session, refreshToken: string): SessionRefreshPayload {
+    return {
+        sessionId: session.id,
+        userId: session.userId,
+        expiresAt: session.expiresAt.toISOString(),
+        refreshToken,
+    };
+}`),
+        },
+        {
+            path: "src/auth/refresh-token.route.ts",
+            status: "added",
+            body: addedBody(String.raw`import {
+    buildRefreshResponsePayload,
+    MissingRefreshTokenError,
+    refreshSessionFromRequest,
+} from "./refresh-session.js";
+import { buildSessionCookie, clearSessionCookie } from "./session-cookie.js";
+
+export async function handleRefreshTokenRequest(request: Request): Promise<Response> {
+    try {
+        const { session, refreshToken } = await refreshSessionFromRequest(request);
+        const payload = buildRefreshResponsePayload(session, refreshToken);
+        const cookieHeader = "session=" + session.id + "; Path=/; HttpOnly; SameSite=Lax";
+        const response = Response.json(payload);
+        response.headers.append("Set-Cookie", cookieHeader);
+        response.headers.append("Set-Cookie", buildRefreshTokenCookie(refreshToken));
+        return response;
+    } catch (error) {
+        if (error instanceof MissingRefreshTokenError) {
+            const response = Response.json({ error: "Missing refresh token" }, { status: 401 });
+            response.headers.append("Set-Cookie", clearSessionCookie());
+            return response;
+        }
+        return Response.json({ error: "Invalid refresh token" }, { status: 401 });
+    }
+}
+
+function buildRefreshTokenCookie(refreshToken: string): string {
+    return "refresh_token=" + refreshToken + "; Path=/auth; HttpOnly; Secure; SameSite=Lax";
+}
+
+export function isRefreshRequestAllowed(method: string): boolean {
+    return method === "POST";
+}`),
+        },
+        {
+            path: "src/auth/refresh-token.test.ts",
+            status: "added",
+            body: addedBody(String.raw`import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { issueRefreshToken, revokeRefreshToken, rotateRefreshToken } from "./refresh-token-store.js";
+import { hashToken } from "./token-crypto.js";
+
+describe("refresh token rotation", () => {
+    test("issues a new token and revokes the previous record", async () => {
+        const first = await issueRefreshToken("session-1", "user-1");
+        const second = await rotateRefreshToken(first.tokenHash);
+        assert.notEqual(second.tokenHash, first.tokenHash);
+        assert.equal(second.sessionId, first.sessionId);
+        await assert.rejects(() => rotateRefreshToken(first.tokenHash), /not active/);
+    });
+
+    test("rejects a revoked token", async () => {
+        const record = await issueRefreshToken("session-2", "user-2");
+        await revokeRefreshToken(record.tokenHash);
+        await assert.rejects(() => rotateRefreshToken(record.tokenHash), /not active/);
+    });
+
+    test("hashes the same raw token consistently", () => {
+        const rawToken = "demo-refresh-token-value";
+        assert.equal(hashToken(rawToken), hashToken(rawToken));
+    });
+
+    test("keeps session and user on the rotated record", async () => {
+        const record = await issueRefreshToken("session-3", "user-3");
+        const next = await rotateRefreshToken(record.tokenHash);
+        assert.equal(next.sessionId, "session-3");
+        assert.equal(next.userId, "user-3");
+    });
+});`),
+        },
+        {
+            path: "src/auth/session.types.ts",
+            status: null,
+            body: contextBody(String.raw`export interface Session {
+    id: string;
+    userId: string;
+    createdAt: Date;
+    expiresAt: Date;
+    userAgent: string | null;
+}
+
+export interface RefreshTokenRecord {
+    id: string;
+    sessionId: string;
+    userId: string;
+    tokenHash: string;
+    token?: string;
+    revokedAt: Date | null;
+    expiresAt: Date;
+}
+
+export interface SessionRefreshPayload {
+    sessionId: string;
+    userId: string;
+    expiresAt: string;
+    refreshToken: string;
+}
+
+export function isSessionExpired(session: Session, now: Date): boolean {
+    return session.expiresAt.getTime() <= now.getTime();
+}
+
+export function isSessionActive(session: Session, now: Date): boolean {
+    return session.expiresAt.getTime() > now.getTime();
+}`),
+        },
+        {
+            path: "src/auth/token-crypto.ts",
+            status: null,
+            body: contextBody(String.raw`import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+
+export function createOpaqueToken(byteCount: number): string {
+    return randomBytes(byteCount).toString("base64url");
+}
+
+export function hashToken(rawToken: string): string {
+    return createHash("sha256").update(rawToken).digest("hex");
+}
+
+export function safeTokenEqual(leftHash: string, rightHash: string): boolean {
+    const leftBuffer = Buffer.from(leftHash, "hex");
+    const rightBuffer = Buffer.from(rightHash, "hex");
+    if (leftBuffer.length !== rightBuffer.length) return false;
+    return timingSafeEqual(leftBuffer, rightBuffer);
+}
+
+export function tokenPrefix(rawToken: string): string {
+    return rawToken.slice(0, 8);
+}
+
+export function createTokenFingerprint(rawToken: string): string {
+    return hashToken(rawToken).slice(0, 12);
+}
+
+export function isOpaqueToken(value: string): boolean {
+    return value.length >= 32 && /^[A-Za-z0-9_-]+$/.test(value);
+}
+
+export function tokenByteLength(rawToken: string): number {
+    return Buffer.byteLength(rawToken, "utf8");
+}`),
+        },
+        {
+            path: "src/auth/session-cookie.ts",
+            status: null,
+            body: contextBody(String.raw`const SESSION_COOKIE = "session";
+const REFRESH_COOKIE = "refresh_token";
+
+function readCookie(request: Request, name: string): string | null {
+    const cookieHeader = request.headers.get("cookie");
+    if (!cookieHeader) return null;
+    for (const part of cookieHeader.split(";")) {
+        const [key, ...rest] = part.trim().split("=");
+        if (key === name) return rest.join("=") || null;
+    }
+    return null;
+}
+
+export function readRefreshCookie(request: Request): string | null {
+    return readCookie(request, REFRESH_COOKIE);
+}
+
+export function buildSessionCookie(sessionId: string, maxAgeSecond: number): string {
+    return (
+        SESSION_COOKIE +
+        "=" +
+        sessionId +
+        "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" +
+        String(maxAgeSecond)
+    );
+}
+
+export function clearSessionCookie(): string {
+    return SESSION_COOKIE + "=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
+}`),
+        },
+        {
+            path: "src/auth/session.repository.ts",
+            status: null,
+            body: contextBody(String.raw`import type { Session } from "./session.types.js";
+
+const sessionMap = new Map<string, Session>();
+
+export async function findSessionById(sessionId: string): Promise<Session | undefined> {
+    return sessionMap.get(sessionId);
+}
+
+export async function saveSession(session: Session): Promise<void> {
+    sessionMap.set(session.id, session);
+}
+
+export async function deleteSession(sessionId: string): Promise<void> {
+    sessionMap.delete(sessionId);
+}
+
+export async function listSessionByUser(userId: string): Promise<Session[]> {
+    return [...sessionMap.values()].filter((session) => session.userId === userId);
+}
+
+export function clearSessionStore(): void {
+    sessionMap.clear();
+}
+
+export async function countSessionByUser(userId: string): Promise<number> {
+    let count = 0;
+    for (const session of sessionMap.values()) {
+        if (session.userId === userId) count += 1;
+    }
+    return count;
+}`),
+        },
+    ],
+    grepList: [
+        { pattern: "rotateRefreshToken" },
+        { pattern: "revokeRefreshToken" },
+        { pattern: "issueRefreshToken" },
+        { pattern: "findRefreshToken" },
+        { pattern: "hashToken" },
+        { pattern: "createOpaqueToken" },
+        { pattern: "readRefreshCookie" },
+        { pattern: "buildSessionCookie" },
+        { pattern: "clearSessionCookie" },
+        { pattern: "RefreshTokenRecord" },
+        { pattern: "refreshToken" },
+        { pattern: "sessionId" },
+        { pattern: "findSessionById" },
+        { pattern: "refreshSessionFromRequest" },
+        { pattern: "buildRefreshResponsePayload" },
+    ],
+    unitList: [
+        {
+            name: "Refresh token rotation store",
+            description:
+                "Groups the refresh token store and its tests because both define token issuance, revocation, and rotation behavior.",
+            files: ["src/auth/refresh-token-store.ts", "src/auth/refresh-token.test.ts"],
+            related: [
+                {
+                    path: "src/auth/session.types.ts",
+                    reason: "Refresh token records and session fields are defined there.",
+                },
+                {
+                    path: "src/auth/token-crypto.ts",
+                    reason: "Token generation and hashing helpers are used by the store.",
+                },
+            ],
+            summary:
+                "The store issues opaque refresh tokens, maps their hashes to session records, revokes old hashes, and rotates a token by issuing a replacement before revoking the previous hash. The tests cover rotation, revoked tokens, and deterministic hashing.",
+            findingList: [
+                {
+                    path: "src/auth/refresh-token-store.ts",
+                    anchor: "const existing = await findRefreshToken(tokenHash);",
+                    severity: "problem",
+                    title: "Make refresh token rotation atomic",
+                    verification:
+                        "Traced rotateRefreshToken across concurrent calls. The active check reads the record map, then awaits issueRefreshToken before revokeRefreshToken. Two parallel requests using the same token can both pass the active check before either revocation runs.",
+                    problem:
+                        "Rotation reads the token record, issues a new token, and only then revokes the old record. Two concurrent refresh requests can both see an active token and each issue a replacement.",
+                    impact: "A stolen or replayed refresh token can produce multiple active sessions, which defeats single use rotation and makes detection of token reuse harder.",
+                    fix: "Consume the old record with one atomic compare and set before issuing the replacement, and reject when the record was already revoked.",
+                },
+            ],
+            ruledOut:
+                "Checked whether a revoked token can be rotated again. The revokedAt check rejects it before issuing a replacement.",
+        },
+        {
+            name: "Session refresh service",
+            description:
+                "Groups the refresh session service because it coordinates cookie reading, token rotation, and session lookup.",
+            files: ["src/auth/refresh-session.ts"],
+            related: [
+                {
+                    path: "src/auth/session.repository.ts",
+                    reason: "Session lookup validates the rotated token owner against the stored session.",
+                },
+                {
+                    path: "src/auth/session-cookie.ts",
+                    reason: "Refresh cookie parsing comes from the shared cookie helper.",
+                },
+            ],
+            summary:
+                "The refresh service reads the refresh cookie, hashes the value, rotates the stored token, validates that the owning session still matches the user, and returns a payload for the route. Missing cookies raise a typed error.",
+            findingList: [
+                {
+                    path: "src/auth/refresh-session.ts",
+                    anchor: 'return { session, refreshToken: rotated.token ?? "" };',
+                    severity: "suggestion",
+                    title: "Make the rotated token field required",
+                    verification:
+                        "Reviewed IssueRefreshToken and rotateRefreshToken return shapes. Both always include a token string, so the empty string fallback is only hiding a type gap between RefreshTokenRecord and the issued token shape.",
+                    problem:
+                        "The token field is optional on RefreshTokenRecord, so the service falls back to an empty string when returning the rotated token. That weakens the contract between the store and the route.",
+                    impact: "A future store change that drops the token field would silently emit an empty refresh token cookie instead of failing at compile time.",
+                    fix: "Return an issued token type with a required token field from issueRefreshToken and rotateRefreshToken.",
+                },
+            ],
+            ruledOut:
+                "Checked whether missing cookies produce a server error. The typed error is handled by the route as a 401 response.",
+        },
+        {
+            name: "Refresh token route",
+            description:
+                "Groups the refresh route because it maps the refresh service result into response payloads and cookie headers.",
+            files: ["src/auth/refresh-token.route.ts"],
+            related: [
+                {
+                    path: "src/auth/session-cookie.ts",
+                    reason: "Route sets session and refresh cookies using the shared cookie helpers.",
+                },
+                {
+                    path: "src/auth/session.types.ts",
+                    reason: "Response payload fields come from the shared session refresh type.",
+                },
+            ],
+            summary:
+                "The route handles a refresh request, builds the JSON payload, appends session and rotated refresh cookies, and returns 401 responses for missing or invalid refresh tokens.",
+            findingList: [
+                {
+                    path: "src/auth/refresh-token.route.ts",
+                    anchor: 'const cookieHeader = "session=" + session.id + "; Path=/; HttpOnly; SameSite=Lax";',
+                    severity: "suggestion",
+                    title: "Reuse buildSessionCookie for the session header",
+                    verification:
+                        "Compared the manual cookie header with buildSessionCookie in session-cookie.ts. The helper adds the Secure flag and max age that the route string omits.",
+                    problem:
+                        "The route builds the session cookie by hand instead of calling the existing buildSessionCookie helper. The manual value omits the Secure flag and max age used elsewhere.",
+                    impact: "Cookie attributes can drift between login and refresh responses, which weakens browser security and session lifetime consistency.",
+                    fix: "Call buildSessionCookie with the session lifetime and append its result instead of the manual string.",
+                },
+            ],
+            ruledOut:
+                "Checked whether a missing refresh token leaves the old cookie in place. The error branch clears the session cookie before returning.",
+        },
+    ],
+    planSummary:
+        "The pull request adds single use refresh token rotation for auth sessions. It introduces a token store, a session refresh service, a refresh route, and tests covering rotation and revoked token rejection.",
+    reviewComment: [
+        "Hi Nora, thanks for adding refresh token rotation and covering the basic rotation path with tests.",
+        "",
+        "## Overview",
+        "",
+        "This change adds a refresh token store, a service that rotates the token while validating the session owner, and a route that returns the refreshed payload with new cookies. Tests cover rotation, revocation, and hashing.",
+        "",
+        "## Main Issues",
+        "",
+        "⚫️ [PROBLEM] Make refresh token rotation atomic",
+        "",
+        "`rotateRefreshToken` reads the active record and revokes it only after issuing the next token. Two concurrent requests with the same token can both pass the active check. Consume the old record atomically before issuing the replacement.",
+        "",
+        "`src/auth/refresh-token-store.ts`.",
+        "",
+        "## Additional Notes",
+        "",
+        "`src/auth/refresh-session.ts`, make the rotated token required in the return type instead of falling back to an empty string.",
+        "`src/auth/refresh-token.route.ts`, reuse `buildSessionCookie` so the refresh response keeps the same Secure and max age attributes as login.",
+        "",
+        "This pull request should not be approved until refresh token rotation is made atomic.",
+    ].join("\n"),
+    thread: {
+        path: "src/auth/refresh-token-store.ts",
+        anchor: "export async function rotateRefreshToken(tokenHash: string): Promise<RefreshTokenRecord> {",
+        author: "Nora Ellis",
+        question: "Should rotation consume the old record before issuing the replacement?",
+        reply: "Yes. I will switch to an atomic compare and set and add a concurrent reuse test.",
+    },
+    issue: {
+        title: "Concurrent refresh requests create two active sessions",
+        description:
+            "When two tabs refresh at the same time, both requests succeed and produce two different refresh tokens for the same session. Only one token should remain active after rotation.",
+        author: "Owen Price",
+        label: "security",
+        openComment:
+            "Thanks for the report. Rotation checks the active record before revoking it, so parallel refreshes can both pass the check. I will make consumption atomic and add a reuse test.",
+        question: "Can we test two parallel rotations with the same token?",
+        reply: "Yes. The test will start both rotations together and assert that exactly one succeeds.",
+        relatedList: [
+            { number: 71, title: "Store refresh tokens with hashed values", state: "merged" },
+            { number: 74, title: "Clear session cookie when refresh fails", state: "closed" },
+            { number: 79, title: "Add same site cookie flags to login", state: "merged" },
+        ],
+    },
+};
+
+export const webAuthPasswordResetScenario: Scenario = {
+    repositoryPath: "dowonseo/web-auth",
+    title: "Throttle password reset requests per account",
+    description:
+        "Adds a fixed window limiter and service path for password reset requests. The route rejects repeated requests before any reset email is sent.",
+    author: "Nora Ellis",
+    sourceBranch: "feature/password-reset-throttle",
+    fileList: [
+        {
+            path: "src/auth/password-reset-limiter.ts",
+            status: "added",
+            body: addedBody(String.raw`import type { PasswordResetLimitBucket } from "./password-reset.types.js";
+
+const WINDOW_MS = 15 * 60 * 1000;
+const MAX_REQUEST = 5;
+const bucketMap = new Map<string, PasswordResetLimitBucket>();
+
+export function checkPasswordResetLimit(identifier: string, now: number): boolean {
+    const bucket = bucketMap.get(identifier);
+    if (!bucket || bucket.expiresAt <= now) {
+        return true;
+    }
+    return bucket.count < MAX_REQUEST;
+}
+
+export function recordPasswordResetRequest(identifier: string, now: number): void {
+    const bucket = bucketMap.get(identifier);
+    if (!bucket || bucket.expiresAt <= now) {
+        bucketMap.set(identifier, { count: 1, expiresAt: now + WINDOW_MS });
+        return;
+    }
+    bucket.count += 1;
+}
+
+export function clearPasswordResetLimit(identifier: string): void {
+    bucketMap.delete(identifier);
+}
+
+export function getPasswordResetLimitRemaining(identifier: string, now: number): number {
+    const bucket = bucketMap.get(identifier);
+    if (!bucket || bucket.expiresAt <= now) {
+        return MAX_REQUEST;
+    }
+    return Math.max(0, MAX_REQUEST - bucket.count);
+}`),
+        },
+        {
+            path: "src/auth/password-reset.route.ts",
+            status: "added",
+            body: addedBody(String.raw`import {
+    checkPasswordResetLimit,
+    recordPasswordResetRequest,
+} from "./password-reset-limiter.js";
+import { requestPasswordReset } from "./password-reset.service.js";
+
+interface PasswordResetBody {
+    email?: unknown;
+}
+
+export async function handlePasswordResetRequest(request: Request): Promise<Response> {
+    const body = (await request.json().catch(() => ({}))) as PasswordResetBody;
+    const email = typeof body.email === "string" ? body.email.trim() : "";
+    if (!email) {
+        return Response.json({ error: "Email required" }, { status: 400 });
+    }
+    const now = Date.now();
+    if (!checkPasswordResetLimit(email.toLowerCase(), now)) {
+        return Response.json({ error: "Too many requests" }, { status: 429 });
+    }
+    recordPasswordResetRequest(email, now);
+    await requestPasswordReset(email);
+    return new Response(null, { status: 204 });
+}
+
+export function isPasswordResetPath(pathname: string): boolean {
+    return pathname === "/auth/password-reset";
+}
+
+export function passwordResetEmailFrom(value: unknown): string {
+    return typeof value === "string" ? value.trim() : "";
+}`),
+        },
+        {
+            path: "src/auth/password-reset.service.ts",
+            status: "added",
+            body: addedBody(String.raw`import { randomBytes } from "node:crypto";
+import { sendPasswordResetEmail } from "./email-sender.js";
+import {
+    findPasswordResetToken,
+    markPasswordResetTokenUsed,
+    savePasswordResetToken,
+} from "./password-reset.repository.js";
+import { hashToken } from "./token-crypto.js";
+import type { PasswordResetRecord } from "./password-reset.types.js";
+
+const TOKEN_TTL_MS = 30 * 60 * 1000;
+
+export async function requestPasswordReset(email: string): Promise<PasswordResetRecord> {
+    const token = randomBytes(32).toString("hex");
+    const record: PasswordResetRecord = {
+        email: email.toLowerCase(),
+        tokenHash: hashToken(token),
+        expiresAt: new Date(Date.now() + TOKEN_TTL_MS),
+        usedAt: null,
+    };
+    await savePasswordResetToken(record);
+    await sendPasswordResetEmail(record.email, token);
+    return record;
+}
+
+export async function consumePasswordResetToken(token: string, now: number): Promise<string | null> {
+    const tokenHash = hashToken(token);
+    const record = await findPasswordResetToken(tokenHash);
+    if (!record || record.usedAt !== null || record.expiresAt.getTime() <= now) {
+        return null;
+    }
+    await markPasswordResetTokenUsed(tokenHash, new Date(now));
+    return record.email;
+}`),
+        },
+        {
+            path: "src/auth/password-reset.test.ts",
+            status: "added",
+            body: addedBody(String.raw`import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import {
+    checkPasswordResetLimit,
+    clearPasswordResetLimit,
+    getPasswordResetLimitRemaining,
+    recordPasswordResetRequest,
+} from "./password-reset-limiter.js";
+
+describe("password reset limiter", () => {
+    test("allows requests until the window limit is reached", () => {
+        clearPasswordResetLimit("demo-account-one");
+        const now = 1_000_000;
+        for (let index = 0; index < 5; index += 1) {
+            assert.equal(checkPasswordResetLimit("demo-account-one", now), true);
+            recordPasswordResetRequest("demo-account-one", now);
+        }
+        assert.equal(checkPasswordResetLimit("demo-account-one", now), false);
+        assert.equal(getPasswordResetLimitRemaining("demo-account-one", now), 0);
+    });
+
+    test("resets the count after the window expires", () => {
+        clearPasswordResetLimit("demo-account-two");
+        recordPasswordResetRequest("demo-account-two", 1_000_000);
+        assert.equal(checkPasswordResetLimit("demo-account-two", 1_000_000 + 15 * 60 * 1000), true);
+    });
+
+    test("clear restores the full quota", () => {
+        clearPasswordResetLimit("demo-account-three");
+        recordPasswordResetRequest("demo-account-three", 2_000_000);
+        clearPasswordResetLimit("demo-account-three");
+        assert.equal(getPasswordResetLimitRemaining("demo-account-three", 2_000_000), 5);
+    });
+});`),
+        },
+        {
+            path: "src/auth/password-reset.types.ts",
+            status: null,
+            body: contextBody(String.raw`export interface PasswordResetLimitBucket {
+    count: number;
+    expiresAt: number;
+}
+
+export interface PasswordResetRecord {
+    email: string;
+    tokenHash: string;
+    expiresAt: Date;
+    usedAt: Date | null;
+}
+
+export interface PasswordResetResponse {
+    requested: boolean;
+    retryAfterSecond: number | null;
+}
+
+export function isPasswordResetExpired(record: PasswordResetRecord, now: Date): boolean {
+    return record.expiresAt.getTime() <= now.getTime();
+}
+
+export function isPasswordResetUsable(record: PasswordResetRecord, now: Date): boolean {
+    return record.usedAt === null && !isPasswordResetExpired(record, now);
+}
+
+export function resetAttemptRemaining(limit: number, count: number): number {
+    if (count >= limit) return 0;
+    return limit - count;
+}
+
+export function isResetEmailAllowed(value: string): boolean {
+    return value.includes("@") && value.length <= 254;
+}`),
+        },
+        {
+            path: "src/auth/password-reset.repository.ts",
+            status: null,
+            body: contextBody(String.raw`import type { PasswordResetRecord } from "./password-reset.types.js";
+
+const tokenRecordMap = new Map<string, PasswordResetRecord>();
+
+export async function savePasswordResetToken(record: PasswordResetRecord): Promise<void> {
+    tokenRecordMap.set(record.tokenHash, record);
+}
+
+export async function findPasswordResetToken(tokenHash: string): Promise<PasswordResetRecord | undefined> {
+    return tokenRecordMap.get(tokenHash);
+}
+
+export async function markPasswordResetTokenUsed(tokenHash: string, usedAt: Date): Promise<void> {
+    const record = tokenRecordMap.get(tokenHash);
+    if (!record) return;
+    record.usedAt = usedAt;
+}
+
+export async function deletePasswordResetToken(tokenHash: string): Promise<void> {
+    tokenRecordMap.delete(tokenHash);
+}
+
+export function listPasswordResetToken(): PasswordResetRecord[] {
+    return [...tokenRecordMap.values()];
+}
+
+export async function deleteExpiredPasswordResetToken(now: Date): Promise<void> {
+    for (const [tokenHash, record] of tokenRecordMap) {
+        if (record.expiresAt.getTime() <= now.getTime()) {
+            tokenRecordMap.delete(tokenHash);
+        }
+    }
+}`),
+        },
+        {
+            path: "src/auth/email-sender.ts",
+            status: null,
+            body: contextBody(String.raw`const RESET_SUBJECT = "Reset your demo account password";
+
+export interface EmailMessage {
+    to: string;
+    subject: string;
+    body: string;
+}
+
+export function buildPasswordResetBody(resetToken: string): string {
+    return [
+        "Use the link below to choose a new password.",
+        "https://example.com/reset?token=" + encodeURIComponent(resetToken),
+        "The link expires in 30 minutes.",
+    ].join("\n\n");
+}
+
+export async function sendPasswordResetEmail(email: string, resetToken: string): Promise<EmailMessage> {
+    const message: EmailMessage = {
+        to: email,
+        subject: RESET_SUBJECT,
+        body: buildPasswordResetBody(resetToken),
+    };
+    await deliverEmail(message);
+    return message;
+}
+
+async function deliverEmail(message: EmailMessage): Promise<void> {
+    if (!message.to.includes("@")) {
+        throw new Error("Email address is invalid");
+    }
+}`),
+        },
+        {
+            path: "src/auth/token-crypto.ts",
+            status: null,
+            body: contextBody(String.raw`import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+
+export function createOpaqueToken(byteCount: number): string {
+    return randomBytes(byteCount).toString("hex");
+}
+
+export function hashToken(rawToken: string): string {
+    return createHash("sha256").update(rawToken).digest("hex");
+}
+
+export function safeTokenEqual(leftHash: string, rightHash: string): boolean {
+    const leftBuffer = Buffer.from(leftHash, "hex");
+    const rightBuffer = Buffer.from(rightHash, "hex");
+    if (leftBuffer.length !== rightBuffer.length) return false;
+    return timingSafeEqual(leftBuffer, rightBuffer);
+}
+
+export function maskTokenPrefix(rawToken: string): string {
+    if (rawToken.length <= 8) return rawToken;
+    return rawToken.slice(0, 8) + "...";
+}
+
+export function tokenFingerprint(rawToken: string): string {
+    return hashToken(rawToken).slice(0, 12);
+}
+
+export function isValidTokenLength(rawToken: string): boolean {
+    return rawToken.length === 64;
+}
+
+export function tokenHashPrefix(tokenHash: string): string {
+    return tokenHash.slice(0, 8);
+}`),
+        },
+    ],
+    grepList: [
+        { pattern: "PasswordReset" },
+        { pattern: "checkPasswordResetLimit" },
+        { pattern: "recordPasswordResetRequest" },
+        { pattern: "clearPasswordResetLimit" },
+        { pattern: "getPasswordResetLimitRemaining" },
+        { pattern: "handlePasswordResetRequest" },
+        { pattern: "requestPasswordReset" },
+        { pattern: "consumePasswordResetToken" },
+        { pattern: "sendPasswordResetEmail" },
+        { pattern: "savePasswordResetToken" },
+        { pattern: "findPasswordResetToken" },
+        { pattern: "markPasswordResetTokenUsed" },
+        { pattern: "PasswordResetLimitBucket" },
+        { pattern: "PasswordResetRecord" },
+        { pattern: "MAX_REQUEST" },
+        { pattern: "WINDOW_MS" },
+    ],
+    unitList: [
+        {
+            name: "Password reset limiter",
+            description:
+                "Groups the fixed window limiter and its tests because both define when a reset request is allowed or rejected.",
+            files: ["src/auth/password-reset-limiter.ts", "src/auth/password-reset.test.ts"],
+            related: [
+                {
+                    path: "src/auth/password-reset.types.ts",
+                    reason: "Limit buckets and remaining quota types are defined there.",
+                },
+            ],
+            summary:
+                "The limiter stores per identifier request buckets with a fifteen minute window and a five request cap. It checks remaining quota, records attempts, clears a bucket, and returns the remaining count. Tests cover the cap, expiry, and explicit clear.",
+            findingList: [
+                {
+                    path: "src/auth/password-reset-limiter.ts",
+                    anchor: "const bucketMap = new Map<string, PasswordResetLimitBucket>();",
+                    severity: "problem",
+                    title: "Prune expired limiter buckets",
+                    verification:
+                        "Checked every write and delete path for bucketMap. Expired buckets are only replaced when the same identifier returns, so identifiers that appear once remain in memory indefinitely.",
+                    problem:
+                        "The limiter stores one bucket per identifier and never removes expired entries. A stream of unique email addresses or client keys grows the map without bound.",
+                    impact: "An attacker can send requests with many distinct identifiers and gradually exhaust server memory.",
+                    fix: "Remove expired buckets during record checks or maintain an expiry index that sweeps buckets on a timer.",
+                },
+            ],
+            ruledOut:
+                "Checked whether the limit check allows one extra request. The cap check runs before recording, so the fifth request is accepted and the sixth is rejected.",
+        },
+        {
+            name: "Password reset route",
+            description:
+                "Groups the HTTP route because it validates the email body and calls the limiter before the reset service.",
+            files: ["src/auth/password-reset.route.ts"],
+            related: [
+                {
+                    path: "src/auth/password-reset-limiter.ts",
+                    reason: "Route calls the limiter check and record helpers with the normalized email key.",
+                },
+                {
+                    path: "src/auth/password-reset.service.ts",
+                    reason: "Route delegates reset token creation and email delivery to the service.",
+                },
+            ],
+            summary:
+                "The route parses a JSON body, rejects missing email values, checks the limiter, records the request, and delegates reset creation to the service. It returns 204 on success and 429 when the limit is exceeded.",
+            findingList: [
+                {
+                    path: "src/auth/password-reset.route.ts",
+                    anchor: "recordPasswordResetRequest(email, now);",
+                    severity: "problem",
+                    title: "Record reset attempts with the normalized email",
+                    verification:
+                        "Compared the limiter check and record calls in the route. The check uses email.toLowerCase while the record call uses the original trimmed email. Mixed case addresses create a different bucket on every casing.",
+                    problem:
+                        "The limit check normalizes the email to lowercase but the record call stores the original casing. Changing letter case creates separate buckets and bypasses the threshold.",
+                    impact: "A caller can send unlimited reset emails for one account by varying the case of the address.",
+                    fix: "Compute the normalized email once and pass that value to both the limiter check and the record call.",
+                },
+            ],
+            ruledOut:
+                "Checked whether malformed JSON crashes the route. The parse catch returns an empty body and the missing email branch returns 400.",
+        },
+        {
+            name: "Password reset service",
+            description:
+                "Groups the reset service because it creates token records, sends reset mail, and consumes reset tokens.",
+            files: ["src/auth/password-reset.service.ts"],
+            related: [
+                {
+                    path: "src/auth/password-reset.repository.ts",
+                    reason: "Service saves, loads, and marks reset token records through the repository.",
+                },
+                {
+                    path: "src/auth/email-sender.ts",
+                    reason: "Service sends the reset email with the generated token.",
+                },
+                {
+                    path: "src/auth/token-crypto.ts",
+                    reason: "Service hashes reset tokens and should reuse the shared token generator.",
+                },
+            ],
+            summary:
+                "The service generates a reset token, stores its hash with an expiry, sends a reset email, and consumes unused unexpired tokens by marking them used.",
+            findingList: [
+                {
+                    path: "src/auth/password-reset.service.ts",
+                    anchor: 'const token = randomBytes(32).toString("hex");',
+                    severity: "suggestion",
+                    title: "Reuse createOpaqueToken for reset tokens",
+                    verification:
+                        "Compared the inline randomBytes call with createOpaqueToken in token-crypto.ts. Both produce a hex token from secure random bytes, and the helper is already imported by other auth modules.",
+                    problem:
+                        "The service builds reset tokens with an inline randomBytes call while token-crypto.ts already exposes createOpaqueToken for the same purpose.",
+                    impact: "Using one token helper keeps token encoding consistent and makes future format changes apply to every auth flow.",
+                    fix: "Call createOpaqueToken(32) from token-crypto.ts instead of formatting randomBytes locally.",
+                },
+            ],
+            ruledOut:
+                "Checked whether a consumed token can be reused. The consume path returns null when usedAt is set before marking the record used.",
+        },
+    ],
+    planSummary:
+        "The pull request adds throttling for password reset requests. It introduces a fixed window limiter, a route that validates email input and applies the limit, a service that stores and sends reset tokens, and limiter tests.",
+    reviewComment: [
+        "Hi Nora, thanks for adding password reset throttling and tests for the limiter window.",
+        "",
+        "## Overview",
+        "",
+        "This change adds a fixed window limiter for reset requests, a route that validates email input, and a service that creates and consumes reset tokens. Tests cover the cap, expiry, and clear behavior.",
+        "",
+        "## Main Issues",
+        "",
+        "⚫️ [PROBLEM] Prune expired limiter buckets",
+        "",
+        "The limiter map keeps every identifier bucket after its window expires. A stream of unique addresses grows memory without bound. Prune expired buckets or keep an expiry index.",
+        "",
+        "`src/auth/password-reset-limiter.ts`.",
+        "",
+        "⚫️ [PROBLEM] Record reset attempts with the normalized email",
+        "",
+        "The route checks the lowercase email but records the original casing. Mixed case addresses bypass the limit. Normalize once and use the same key for both calls.",
+        "",
+        "`src/auth/password-reset.route.ts`.",
+        "",
+        "## Additional Notes",
+        "",
+        "`src/auth/password-reset.service.ts`, reuse `createOpaqueToken` instead of calling `randomBytes` inline.",
+        "",
+        "This pull request should not be approved until the limiter retention and email normalization issues are fixed.",
+    ].join("\n"),
+    thread: {
+        path: "src/auth/password-reset.route.ts",
+        anchor: "recordPasswordResetRequest(email, now);",
+        author: "Nora Ellis",
+        question: "Should the limiter key be normalized before both calls?",
+        reply: "Yes. I will normalize the email once and use that value for the check and the record call.",
+    },
+    issue: {
+        title: "Password reset emails can be requested without a limit",
+        description:
+            "Changing the letter case of an email address lets the same account request reset emails past the configured limit. Repeated requests should share one bucket.",
+        author: "Owen Price",
+        label: "bug",
+        openComment:
+            "Thanks for the report. The route checks the lowercase address but records the original casing, so mixed case requests land in different buckets. I will normalize the key before both calls.",
+        question: "Could we add a test for mixed case email addresses?",
+        reply: "Yes. The route test will send the same address with two casings and assert the limiter rejects the extra request.",
+        relatedList: [
+            { number: 72, title: "Add password reset token repository", state: "merged" },
+            { number: 76, title: "Send reset email with expiry copy", state: "closed" },
+            { number: 81, title: "Limit login attempts per account", state: "opened" },
+        ],
+    },
+};
+
+export const expenseBudgetAlertScenario: Scenario = {
+    repositoryPath: "somedude/expense-tracker",
+    title: "Add monthly budget overrun alerts",
+    description:
+        "Adds a budget alert calculator and service that compares monthly spending with each category budget. A scheduled job runs the check and sends alert messages for categories over their limit.",
+    author: "Tariq Walsh",
+    sourceBranch: "feature/budget-overrun-alert",
+    fileList: [
+        {
+            path: "expense_tracker/budget/alert.py",
+            status: "added",
+            body: addedBody(String.raw`from dataclasses import dataclass
+from decimal import Decimal
+from expense_tracker.budget.model import Budget
+
+
+@dataclass(frozen=True)
+class BudgetAlert:
+    category: str
+    limit_amount: Decimal
+    spent_amount: Decimal
+    overrun_amount: Decimal
+    ratio: float
+
+
+def build_budget_alert(budget: Budget, spent_amount: Decimal) -> BudgetAlert | None:
+    if spent_amount <= budget.limit_amount:
+        return None
+    overrun_amount = spent_amount - budget.limit_amount
+    ratio = float(spent_amount / budget.limit_amount)
+    return BudgetAlert(
+        category=budget.category,
+        limit_amount=budget.limit_amount,
+        spent_amount=spent_amount,
+        overrun_amount=overrun_amount,
+        ratio=ratio,
+    )
+
+
+def describe_budget_alert(alert: BudgetAlert) -> str:
+    percent = round((alert.ratio - 1) * 100, 1)
+    return f"{alert.category} is over budget by {alert.overrun_amount} ({percent}% over)"
+
+
+def is_severe_alert(alert: BudgetAlert) -> bool:
+    return alert.ratio >= 1.25`),
+        },
+        {
+            path: "expense_tracker/budget/alert_service.py",
+            status: "added",
+            body: addedBody(String.raw`from decimal import Decimal
+from expense_tracker.budget.alert import BudgetAlert, build_budget_alert, describe_budget_alert
+from expense_tracker.expense.repository import ExpenseRepository
+from expense_tracker.notification.notifier import AlertNotifier
+
+
+class BudgetAlertService:
+    def __init__(self, repository: ExpenseRepository, notifier: AlertNotifier) -> None:
+        self.repository = repository
+        self.notifier = notifier
+
+    def check_month(self, month: str) -> list[BudgetAlert]:
+        alert_list: list[BudgetAlert] = []
+        for budget in self.repository.list_budget(month):
+            spent_amount = self.repository.sum_expense(budget.category, month)
+            alert = build_budget_alert(budget, spent_amount)
+            if alert is None:
+                continue
+            self.notifier.send(describe_budget_alert(alert))
+            alert_list.append(alert)
+        return alert_list
+
+    def total_overrun(self, alert_list: list[BudgetAlert]) -> Decimal:
+        total = Decimal("0")
+        for alert in alert_list:
+            total += alert.overrun_amount
+        return total
+
+    def count_severe_alert(self, alert_list: list[BudgetAlert]) -> int:
+        return sum(1 for alert in alert_list if alert.ratio >= 1.25)`),
+        },
+        {
+            path: "expense_tracker/budget/monthly_job.py",
+            status: "added",
+            body: addedBody(String.raw`from datetime import date
+from expense_tracker.budget.alert import BudgetAlert
+from expense_tracker.budget.alert_service import BudgetAlertService
+from expense_tracker.budget.period import month_key_for
+
+
+def should_run_monthly_check(today: date, last_run_month: str | None) -> bool:
+    return last_run_month != month_key_for(today)
+
+
+def run_monthly_budget_check(service: BudgetAlertService, today: date) -> list[BudgetAlert]:
+    month = month_key_for(today)
+    return service.check_month(month)
+
+
+def run_first_day_budget_check(
+    service: BudgetAlertService,
+    today: date,
+    last_run_month: str | None,
+) -> list[BudgetAlert]:
+    if today.day != 1:
+        return []
+    if not should_run_monthly_check(today, last_run_month):
+        return []
+    return run_monthly_budget_check(service, today)
+
+
+def describe_job_run(today: date, alert_list: list[BudgetAlert]) -> str:
+    month = month_key_for(today)
+    return "budget check for " + month + " produced " + str(len(alert_list)) + " alerts"`),
+        },
+        {
+            path: "expense_tracker/budget/test_budget_alert.py",
+            status: "added",
+            body: addedBody(String.raw`import unittest
+from decimal import Decimal
+from expense_tracker.budget.alert import build_budget_alert, describe_budget_alert, is_severe_alert
+from expense_tracker.budget.model import Budget
+
+
+class BudgetAlertTest(unittest.TestCase):
+    def test_no_alert_below_limit(self) -> None:
+        budget = Budget(category="food", month="2026-04", limit_amount=Decimal("400.00"))
+        alert = build_budget_alert(budget, Decimal("380.00"))
+        self.assertIsNone(alert)
+
+    def test_builds_alert_over_limit(self) -> None:
+        budget = Budget(category="travel", month="2026-04", limit_amount=Decimal("200.00"))
+        alert = build_budget_alert(budget, Decimal("250.00"))
+        self.assertIsNotNone(alert)
+        self.assertEqual(alert.overrun_amount, Decimal("50.00"))
+        self.assertAlmostEqual(alert.ratio, 1.25)
+        self.assertTrue(is_severe_alert(alert))
+
+    def test_describes_alert(self) -> None:
+        budget = Budget(category="food", month="2026-04", limit_amount=Decimal("100.00"))
+        alert = build_budget_alert(budget, Decimal("120.00"))
+        self.assertIsNotNone(alert)
+        text = describe_budget_alert(alert)
+        self.assertIn("food", text)
+        self.assertIn("20.0%", text)
+
+
+if __name__ == "__main__":
+    unittest.main()`),
+        },
+        {
+            path: "expense_tracker/budget/model.py",
+            status: null,
+            body: contextBody(String.raw`from dataclasses import dataclass
+from decimal import Decimal
+
+
+@dataclass(frozen=True)
+class Budget:
+    category: str
+    month: str
+    limit_amount: Decimal
+
+    def __post_init__(self) -> None:
+        if self.limit_amount < Decimal("0"):
+            raise ValueError("Budget limit cannot be negative")
+        if not self.category.strip():
+            raise ValueError("Budget category is required")
+
+    def remaining(self, spent_amount: Decimal) -> Decimal:
+        return self.limit_amount - spent_amount
+
+    def is_exceeded(self, spent_amount: Decimal) -> bool:
+        return spent_amount > self.limit_amount
+
+
+def budget_period_label(month: str, category: str) -> str:
+    return month + ":" + category
+
+
+def format_limit(amount: Decimal) -> str:
+    return str(amount.quantize(Decimal("0.01")))
+
+
+def limit_is_positive(limit_amount: Decimal) -> bool:
+    return limit_amount > Decimal("0")`),
+        },
+        {
+            path: "expense_tracker/expense/repository.py",
+            status: null,
+            body: contextBody(String.raw`from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from expense_tracker.budget.model import Budget
+
+
+@dataclass(frozen=True)
+class Expense:
+    category: str
+    amount: Decimal
+    spent_on: date
+    memo: str
+
+
+class ExpenseRepository:
+    def __init__(self) -> None:
+        self.budget_list: list[Budget] = []
+        self.expense_list: list[Expense] = []
+
+    def list_budget(self, month: str) -> list[Budget]:
+        return [budget for budget in self.budget_list if budget.month == month]
+
+    def sum_expense(self, category: str, month: str) -> Decimal:
+        total = Decimal("0")
+        for expense in self.expense_list:
+            if expense.category == category and expense.spent_on.strftime("%Y-%m") == month:
+                total += expense.amount
+        return total
+
+    def add_expense(self, expense: Expense) -> None:
+        self.expense_list.append(expense)`),
+        },
+        {
+            path: "expense_tracker/notification/notifier.py",
+            status: null,
+            body: contextBody(String.raw`from typing import Protocol
+
+
+class AlertNotifier(Protocol):
+    def send(self, message: str) -> None:
+        ...
+
+
+class RecordingNotifier:
+    def __init__(self) -> None:
+        self.message_list: list[str] = []
+
+    def send(self, message: str) -> None:
+        self.message_list.append(message)
+
+    def latest_message(self) -> str | None:
+        if not self.message_list:
+            return None
+        return self.message_list[-1]
+
+    def clear(self) -> None:
+        self.message_list.clear()
+
+
+def format_alert_subject(month: str) -> str:
+    return "Budget alert for " + month
+
+
+def format_quiet_summary(month: str) -> str:
+    return "All budgets are within limits for " + month`),
+        },
+        {
+            path: "expense_tracker/budget/period.py",
+            status: null,
+            body: contextBody(String.raw`from datetime import date
+
+
+def month_key_for(day: date) -> str:
+    return day.strftime("%Y-%m")
+
+
+def previous_month_key(day: date) -> str:
+    if day.month == 1:
+        return str(day.year - 1) + "-12"
+    return str(day.year) + "-" + str(day.month - 1).zfill(2)
+
+
+def is_valid_month_key(value: str) -> bool:
+    parts = value.split("-")
+    if len(parts) != 2:
+        return False
+    if not parts[0].isdigit() or not parts[1].isdigit():
+        return False
+    month = int(parts[1])
+    return 1 <= month <= 12
+
+
+def month_label(value: str) -> str:
+    if not is_valid_month_key(value):
+        return value
+    year, month = value.split("-")
+    return month + "/" + year
+
+
+def month_start(value: str) -> str:
+    return value + "-01"`),
+        },
+    ],
+    grepList: [
+        { pattern: "build_budget_alert" },
+        { pattern: "describe_budget_alert" },
+        { pattern: "BudgetAlert" },
+        { pattern: "limit_amount" },
+        { pattern: "spent_amount" },
+        { pattern: "overrun_amount" },
+        { pattern: "check_month" },
+        { pattern: "list_budget" },
+        { pattern: "sum_expense" },
+        { pattern: "month_key_for" },
+        { pattern: "AlertNotifier" },
+        { pattern: "notifier" },
+        { pattern: "BudgetAlertService" },
+        { pattern: "run_monthly_budget_check" },
+        { pattern: "test_builds_alert_over_limit" },
+        { pattern: "remaining" },
+    ],
+    unitList: [
+        {
+            name: "Budget alert calculation",
+            description:
+                "Groups the alert calculator and its tests because both define overrun amounts, ratios, and alert text.",
+            files: ["expense_tracker/budget/alert.py", "expense_tracker/budget/test_budget_alert.py"],
+            related: [
+                {
+                    path: "expense_tracker/budget/model.py",
+                    reason: "Budget fields and zero limit validation are defined there.",
+                },
+            ],
+            summary:
+                "The alert module compares spent totals with budget limits, builds an alert object above the threshold, and formats a short description with the overrun and percentage. Tests cover within limit, over limit, and text formatting.",
+            findingList: [
+                {
+                    path: "expense_tracker/budget/alert.py",
+                    anchor: "ratio = float(spent_amount / budget.limit_amount)",
+                    severity: "problem",
+                    title: "Handle a zero budget limit without dividing by zero",
+                    verification:
+                        "Checked Budget validation in model.py and the alert builder. The model only rejects negative limits, so a zero limit reaches build_budget_alert and the ratio division raises ZeroDivisionError whenever spending is positive.",
+                    problem:
+                        "build_budget_alert divides by budget.limit_amount before checking for a zero limit. A zero limit with any spending crashes the calculation instead of producing an alert.",
+                    impact: "One zero limit budget prevents the monthly job from reporting overruns for every category in the same run.",
+                    fix: "Short circuit when limit_amount is zero and report the full spent amount as overrun with a bounded ratio or skip the ratio display.",
+                },
+            ],
+            ruledOut:
+                "Checked whether spending exactly at the limit raises an alert. The comparison returns None when spent equals limit.",
+        },
+        {
+            name: "Budget alert service",
+            description: "Groups the service that loads monthly budgets, sums spending, and sends alert notifications.",
+            files: ["expense_tracker/budget/alert_service.py"],
+            related: [
+                {
+                    path: "expense_tracker/expense/repository.py",
+                    reason: "Service reads budgets and sums expenses through the repository.",
+                },
+                {
+                    path: "expense_tracker/notification/notifier.py",
+                    reason: "Service delivers alert text through the notifier protocol.",
+                },
+                {
+                    path: "expense_tracker/budget/alert.py",
+                    reason: "Alert construction and message formatting live in the alert module.",
+                },
+            ],
+            summary:
+                "The service iterates monthly budgets, sums spent amounts per category, builds alerts, sends each message through the notifier, and totals overrun amounts. It counts severe alerts above a ratio threshold.",
+            findingList: [
+                {
+                    path: "expense_tracker/budget/alert_service.py",
+                    anchor: "self.notifier.send(describe_budget_alert(alert))",
+                    severity: "suggestion",
+                    title: "Build all alerts before sending notifications",
+                    verification:
+                        "Reviewed check_month ordering. Notifications are sent inside the loop before later categories are loaded, so a repository error on a later budget leaves earlier alerts already delivered.",
+                    problem:
+                        "The service sends each notification inside the budget loop. If a later category raises an error, earlier alerts have already been delivered while the method never returns a complete result.",
+                    impact: "A half completed run produces partial notifications and no alert list, which makes reruns duplicate some messages.",
+                    fix: "Collect all alerts first and send notifications after the loop completes.",
+                },
+            ],
+            ruledOut:
+                "Checked whether total_overrun mutates alert amounts. It uses a new Decimal accumulator and leaves each alert unchanged.",
+        },
+        {
+            name: "Monthly budget job",
+            description: "Groups the scheduled job entry points that decide when to run the monthly budget check.",
+            files: ["expense_tracker/budget/monthly_job.py"],
+            related: [
+                {
+                    path: "expense_tracker/budget/period.py",
+                    reason: "Job derives month keys and validates period strings through the period helpers.",
+                },
+                {
+                    path: "expense_tracker/budget/alert_service.py",
+                    reason: "Job calls the alert service to run the monthly check.",
+                },
+            ],
+            summary:
+                "The job module decides whether a month check already ran, runs the budget check for the current month, and gates the first day trigger on the stored last run month. It also builds a short run summary.",
+            findingList: [
+                {
+                    path: "expense_tracker/budget/monthly_job.py",
+                    anchor: "return service.check_month(month)",
+                    severity: "suggestion",
+                    title: "Pass the month key explicitly from the scheduler",
+                    verification:
+                        "Reviewed the job entry points and period helpers. The month key is derived from today inside the job while callers already track last_run_month as a string.",
+                    problem:
+                        "run_monthly_budget_check derives the month from today instead of accepting a month key. Replaying a missed run for another month is not possible without changing the system date.",
+                    impact: "Explicit month input would make reruns and tests clearer because the period is part of the request rather than implicit clock state.",
+                    fix: "Accept an optional month key argument and default it to month_key_for(today) only for scheduled calls.",
+                },
+            ],
+            ruledOut:
+                "Checked whether the first day check can run twice in one day. The last_run_month comparison prevents a second run in the same month.",
+        },
+    ],
+    planSummary:
+        "The pull request adds monthly budget overrun alerts for the expense tracker. It introduces alert calculation and tests, an alert service that reads budgets and sends notifications, and a monthly job that triggers checks for the active period.",
+    reviewComment: [
+        "Hi Tariq, thanks for adding monthly budget alerts and tests for the overrun calculation.",
+        "",
+        "## Overview",
+        "",
+        "This change adds a budget alert calculator, a service that checks monthly budgets and sends notifications, and a monthly job entry point. Tests cover within limit, over limit, and message formatting.",
+        "",
+        "## Main Issues",
+        "",
+        "⚫️ [PROBLEM] Handle a zero budget limit without dividing by zero",
+        "",
+        "`build_budget_alert` divides by `limit_amount` while the budget model allows zero limits. Any spending against a zero limit raises `ZeroDivisionError` and stops the whole monthly run. Short circuit zero limits and report the full spent amount as overrun.",
+        "",
+        "`expense_tracker/budget/alert.py`.",
+        "",
+        "## Additional Notes",
+        "",
+        "`expense_tracker/budget/alert_service.py`, collect alerts before sending notifications so a later error does not leave partial messages.",
+        "`expense_tracker/budget/monthly_job.py`, accept the month key explicitly so missed runs can be replayed.",
+        "",
+        "This pull request should not be approved until the zero limit case is handled.",
+    ].join("\n"),
+    thread: {
+        path: "expense_tracker/budget/alert.py",
+        anchor: "ratio = float(spent_amount / budget.limit_amount)",
+        author: "Tariq Walsh",
+        question: "Should a zero budget limit produce an alert instead of dividing by zero?",
+        reply: "Yes. I will report the full spent amount as overrun when the limit is zero and add a test.",
+    },
+    issue: {
+        title: "Monthly budget check stops when a category has a zero limit",
+        description:
+            "Running the monthly budget check with a zero amount budget raises a division error and no alerts are sent for other categories. A zero limit should still produce an overrun alert.",
+        author: "Jules Bennett",
+        label: "bug",
+        openComment:
+            "Thanks for the report. The alert builder divides by the budget limit without guarding zero, so the run stops before other categories are processed. I will handle zero limits and add a test.",
+        question: "Can we add a test for a zero limit budget with spending?",
+        reply: "Yes. The new test will set a zero limit and assert that the overrun equals the spent amount.",
+        relatedList: [
+            { number: 31, title: "Add category budgets for each month", state: "merged" },
+            { number: 33, title: "Send notification when a budget is exceeded", state: "closed" },
+            { number: 35, title: "Schedule monthly reports on the first day", state: "opened" },
+        ],
+    },
+};
+
+export const expenseCsvImportScenario: Scenario = {
+    repositoryPath: "somedude/expense-tracker",
+    title: "Add transaction CSV import for expense uploads",
+    description:
+        "Adds a CSV import path for expense transactions. The browser posts a file to the import route, the parser converts rows into expense records, and the repository stores the accepted rows.",
+    author: "Tariq Walsh",
+    sourceBranch: "feature/transaction-csv-import",
+    fileList: [
+        {
+            path: "expense_tracker/import/csv_importer.py",
+            status: "added",
+            body: addedBody(String.raw`from csv import DictReader
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from io import StringIO
+from expense_tracker.expense.model import Expense
+from expense_tracker.expense.repository import ExpenseRepository
+from expense_tracker.import.csv_format import DATE_FORMAT, REQUIRED_COLUMN_LIST
+from expense_tracker.import.import_error import CsvImportError
+
+
+def validate_header(fieldname_list: list[str] | None) -> None:
+    if not fieldname_list:
+        raise CsvImportError("CSV file has no header row")
+    missing_list = [column for column in REQUIRED_COLUMN_LIST if column not in fieldname_list]
+    if missing_list:
+        raise CsvImportError("Missing required columns: " + ", ".join(missing_list))
+
+
+def parse_expense_row(row: dict[str, str]) -> Expense:
+    spent_on = datetime.strptime((row.get("date") or "").strip(), DATE_FORMAT).date()
+    amount = Decimal((row.get("amount") or "").strip())
+    category = (row.get("category") or "").strip()
+    if amount <= Decimal("0") or not category:
+        raise ValueError("Row has an invalid amount or category")
+    return Expense(
+        category=category,
+        amount=amount,
+        spent_on=spent_on,
+        memo=(row.get("memo") or "").strip(),
+    )
+
+
+def import_expense_csv(csv_text: str, repository: ExpenseRepository) -> int:
+    reader = DictReader(StringIO(csv_text))
+    validate_header(reader.fieldnames)
+    imported_count = 0
+    for row in reader:
+        try:
+            expense = parse_expense_row(row)
+        except (InvalidOperation, ValueError):
+            continue
+        repository.add_expense(expense)
+        imported_count += 1
+    return imported_count`),
+        },
+        {
+            path: "expense_tracker/import/import_route.py",
+            status: "added",
+            body: addedBody(String.raw`from expense_tracker.expense.repository import ExpenseRepository
+from expense_tracker.import.csv_importer import import_expense_csv
+from expense_tracker.import.import_error import CsvImportError
+from expense_tracker.import.import_limits import MAX_IMPORT_BYTES
+
+
+async def import_transaction_csv(request) -> dict[str, object]:
+    form = await request.form()
+    upload = form["file"]
+    csv_text = (await upload.read()).decode("utf-8")
+    repository = ExpenseRepository()
+    try:
+        imported_count = import_expense_csv(csv_text, repository)
+    except CsvImportError as error:
+        return {"error": str(error), "imported": 0}
+    return {"imported": imported_count, "total": repository.total_amount()}
+
+
+def allowed_import_type(content_type: str | None) -> bool:
+    if not content_type:
+        return False
+    return content_type.startswith("text/csv") or content_type.startswith("application/csv")
+
+
+def import_limit_label() -> str:
+    return "Maximum upload size is " + str(MAX_IMPORT_BYTES) + " bytes"
+
+
+def upload_filename(form_file) -> str:
+    name = getattr(form_file, "filename", "") or ""
+    return name.rsplit("/", 1)[-1]`),
+        },
+        {
+            path: "expense_tracker/expense/repository.py",
+            status: "added",
+            body: addedBody(String.raw`from decimal import Decimal
+from expense_tracker.expense.model import Expense
+
+
+class ExpenseRepository:
+    def __init__(self) -> None:
+        self.expense_list: list[Expense] = []
+
+    def add_expense(self, expense: Expense) -> None:
+        self.expense_list.append(expense)
+
+    def list_expense(self) -> list[Expense]:
+        return list(self.expense_list)
+
+    def total_amount(self) -> Decimal:
+        total = Decimal("0")
+        for expense in self.expense_list:
+            total += expense.amount
+        return total
+
+    def find_by_category(self, category: str) -> list[Expense]:
+        return [expense for expense in self.expense_list if expense.category == category]
+
+    def clear(self) -> None:
+        self.expense_list.clear()
+
+    def remove_last_expense(self) -> Expense | None:
+        if not self.expense_list:
+            return None
+        return self.expense_list.pop()
+
+    def count_expense(self) -> int:
+        return len(self.expense_list)`),
+        },
+        {
+            path: "expense_tracker/import/test_csv_importer.py",
+            status: "added",
+            body: addedBody(String.raw`import unittest
+from decimal import Decimal
+from expense_tracker.expense.repository import ExpenseRepository
+from expense_tracker.import.csv_importer import import_expense_csv, parse_expense_row, validate_header
+from expense_tracker.import.import_error import CsvImportError
+
+
+class CsvImporterTest(unittest.TestCase):
+    def test_valid_csv_is_imported(self) -> None:
+        csv_text = "date,category,amount,memo\n2026-04-02,food,12.50,Lunch"
+        repository = ExpenseRepository()
+        count = import_expense_csv(csv_text, repository)
+        self.assertEqual(count, 1)
+        self.assertEqual(repository.total_amount(), Decimal("12.50"))
+
+    def test_parse_expense_row_reads_fields(self) -> None:
+        row = {"date": "2026-04-03", "category": "travel", "amount": "40.00", "memo": "Train"}
+        expense = parse_expense_row(row)
+        self.assertEqual(expense.category, "travel")
+        self.assertEqual(expense.amount, Decimal("40.00"))
+        self.assertEqual(expense.memo, "Train")
+
+    def test_missing_columns_raise_import_error(self) -> None:
+        with self.assertRaises(CsvImportError):
+            validate_header(["date", "category"])
+
+    def test_invalid_amount_is_rejected(self) -> None:
+        row = {"date": "2026-04-03", "category": "travel", "amount": "-5", "memo": ""}
+        with self.assertRaises(ValueError):
+            parse_expense_row(row)
+
+
+if __name__ == "__main__":
+    unittest.main()`),
+        },
+        {
+            path: "expense_tracker/expense/model.py",
+            status: null,
+            body: contextBody(String.raw`from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+
+@dataclass(frozen=True)
+class Expense:
+    category: str
+    amount: Decimal
+    spent_on: date
+    memo: str
+
+    def month_key(self) -> str:
+        return self.spent_on.strftime("%Y-%m")
+
+    def is_positive(self) -> bool:
+        return self.amount > Decimal("0")
+
+
+def expense_label(expense: Expense) -> str:
+    return expense.spent_on.isoformat() + " " + expense.category
+
+
+def normalize_memo(memo: str) -> str:
+    return memo.strip()[:200]
+
+
+def expense_month_key(expense: Expense) -> str:
+    return expense.spent_on.strftime("%Y-%m")
+
+
+def expense_total(expense_list: list[Expense]) -> Decimal:
+    total = Decimal("0")
+    for expense in expense_list:
+        total += expense.amount
+    return total
+
+
+def expense_category_list(expense_list: list[Expense]) -> list[str]:
+    return sorted({expense.category for expense in expense_list})`),
+        },
+        {
+            path: "expense_tracker/import/csv_format.py",
+            status: null,
+            body: contextBody(String.raw`DATE_FORMAT = "%Y-%m-%d"
+REQUIRED_COLUMN_LIST = ("date", "category", "amount", "memo")
+
+
+def build_expense_csv_row(date: str, category: str, amount: str, memo: str) -> str:
+    escaped_list = [escape_csv_cell(value) for value in (date, category, amount, memo)]
+    return ",".join(escaped_list)
+
+
+def escape_csv_cell(value: str) -> str:
+    if any(char in value for char in (",", "\"", "\n")):
+        return "\"" + value.replace("\"", "\"\"") + "\""
+    return value
+
+
+def csv_header_line() -> str:
+    return ",".join(REQUIRED_COLUMN_LIST)
+
+
+def is_csv_column_name(value: str) -> bool:
+    return value in REQUIRED_COLUMN_LIST
+
+
+def parse_header_line(line: str) -> list[str]:
+    return [part.strip() for part in line.split(",")]
+
+
+def has_required_columns(fieldname_list: list[str]) -> bool:
+    return all(column in fieldname_list for column in REQUIRED_COLUMN_LIST)
+
+
+def format_csv_date(value: str) -> str:
+    return value.strip()`),
+        },
+        {
+            path: "expense_tracker/import/import_limits.py",
+            status: null,
+            body: contextBody(String.raw`MAX_IMPORT_BYTES = 2 * 1024 * 1024
+MAX_ROW_COUNT = 5000
+ALLOWED_EXTENSION_LIST = (".csv",)
+
+
+def max_row_count_label() -> str:
+    return "A single import accepts at most " + str(MAX_ROW_COUNT) + " rows"
+
+
+def upload_size_label() -> str:
+    return "Uploaded CSV files must be " + str(MAX_IMPORT_BYTES) + " bytes or smaller"
+
+
+def has_allowed_extension(filename: str) -> bool:
+    lower_name = filename.lower()
+    return any(lower_name.endswith(extension) for extension in ALLOWED_EXTENSION_LIST)
+
+
+def clamp_row_count(row_count: int) -> int:
+    return max(0, min(row_count, MAX_ROW_COUNT))
+
+
+def is_within_row_limit(row_count: int) -> bool:
+    return 0 <= row_count <= MAX_ROW_COUNT
+
+
+def is_within_size_limit(byte_count: int) -> bool:
+    return 0 <= byte_count <= MAX_IMPORT_BYTES
+
+
+def extension_for(filename: str) -> str:
+    index = filename.rfind(".")
+    if index < 0:
+        return ""
+    return filename[index:].lower()`),
+        },
+        {
+            path: "expense_tracker/import/import_error.py",
+            status: null,
+            body: contextBody(String.raw`class CsvImportError(ValueError):
+    def __init__(self, message: str, row_number: int | None = None) -> None:
+        super().__init__(message)
+        self.row_number = row_number
+
+    def format_message(self) -> str:
+        if self.row_number is None:
+            return str(self)
+        return "Row " + str(self.row_number) + ": " + str(self)
+
+
+def missing_column_message(missing_list: list[str]) -> str:
+    return "Missing required columns: " + ", ".join(missing_list)
+
+
+def invalid_row_message(row_number: int, column: str) -> CsvImportError:
+    return CsvImportError("Invalid value for " + column, row_number)
+
+
+class CsvRowError(CsvImportError):
+    def __init__(self, row_number: int, column: str, value: str) -> None:
+        super().__init__("Invalid value " + repr(value) + " for " + column, row_number)
+        self.column = column
+        self.value = value
+
+
+def row_error_list(errors: list[CsvImportError]) -> list[str]:
+    return [error.format_message() for error in errors]
+
+
+def error_row_numbers(errors: list[CsvImportError]) -> list[int]:
+    row_list: list[int] = []
+    for error in errors:
+        if error.row_number is not None:
+            row_list.append(error.row_number)
+    return row_list`),
+        },
+    ],
+    grepList: [
+        { pattern: "import_expense_csv" },
+        { pattern: "parse_expense_row" },
+        { pattern: "validate_header" },
+        { pattern: "CsvImportError" },
+        { pattern: "MAX_IMPORT_BYTES" },
+        { pattern: "REQUIRED_COLUMN_LIST" },
+        { pattern: "DATE_FORMAT" },
+        { pattern: "ExpenseRepository" },
+        { pattern: "add_expense" },
+        { pattern: "Expense" },
+        { pattern: "import_transaction_csv" },
+        { pattern: "csv_text" },
+        { pattern: "expense_list" },
+        { pattern: "total_amount" },
+        { pattern: "build_expense_csv_row" },
+    ],
+    unitList: [
+        {
+            name: "CSV row parsing",
+            description:
+                "Groups the CSV parser and its tests because both define header validation and row conversion.",
+            files: ["expense_tracker/import/csv_importer.py", "expense_tracker/import/test_csv_importer.py"],
+            related: [
+                {
+                    path: "expense_tracker/expense/model.py",
+                    reason: "Parsed rows become Expense records with these fields.",
+                },
+                {
+                    path: "expense_tracker/import/import_error.py",
+                    reason: "Header and row errors use the shared CsvImportError type.",
+                },
+                {
+                    path: "expense_tracker/import/csv_format.py",
+                    reason: "Required columns and the date format come from the CSV format module.",
+                },
+            ],
+            summary:
+                "The parser validates CSV headers, converts date and amount strings into typed fields, rejects non positive amounts or empty categories, and imports accepted rows into the repository. Tests cover a valid file, row parsing, and missing columns.",
+            findingList: [
+                {
+                    path: "expense_tracker/import/csv_importer.py",
+                    anchor: "except (InvalidOperation, ValueError):",
+                    severity: "problem",
+                    title: "Report malformed CSV rows instead of skipping them",
+                    verification:
+                        "Traced every row through import_expense_csv. Amount parsing and validation errors are caught and ignored with continue, while the route only reports a final imported count.",
+                    problem:
+                        "Malformed rows raise InvalidOperation or ValueError, but the parser catches both and silently continues. Users see a lower import count without knowing which rows failed or why.",
+                    impact: "Transactions disappear from an upload with no error, so totals and reports quietly diverge from the source CSV.",
+                    fix: "Collect row failures with row numbers and either fail the import or return a detailed error list for partial imports.",
+                },
+            ],
+            ruledOut:
+                "Checked whether header errors are swallowed. validate_header runs before the row loop and raises CsvImportError to the route.",
+        },
+        {
+            name: "CSV upload route",
+            description:
+                "Groups the upload route because it reads the multipart file, decodes it, and passes text to the importer.",
+            files: ["expense_tracker/import/import_route.py"],
+            related: [
+                {
+                    path: "expense_tracker/import/import_limits.py",
+                    reason: "Upload route imports the maximum size constant for CSV files.",
+                },
+                {
+                    path: "expense_tracker/import/csv_importer.py",
+                    reason: "Route calls the CSV importer and catches its header error.",
+                },
+                {
+                    path: "expense_tracker/expense/repository.py",
+                    reason: "Route creates the repository that stores imported expenses.",
+                },
+            ],
+            summary:
+                "The route reads the uploaded file from the multipart form, decodes it as UTF-8 text, imports rows through the CSV parser, and returns imported and total amount values. It catches header errors and returns an error field.",
+            findingList: [
+                {
+                    path: "expense_tracker/import/import_route.py",
+                    anchor: 'upload = form["file"]',
+                    severity: "problem",
+                    title: "Enforce the CSV upload size limit",
+                    verification:
+                        "Reviewed the route with import_limits.py. The route imports MAX_IMPORT_BYTES but reads the whole upload into memory without checking its byte length or content type.",
+                    problem:
+                        "The route reads an uploaded file completely before any size check. The configured MAX_IMPORT_BYTES constant is never used, so a very large upload can consume server memory.",
+                    impact: "A single large or repeated upload can exhaust memory and disrupt the service for other users.",
+                    fix: "Check the upload size and content type before reading, and reject files larger than MAX_IMPORT_BYTES with a 413 response.",
+                },
+                {
+                    path: "expense_tracker/import/import_route.py",
+                    anchor: 'csv_text = (await upload.read()).decode("utf-8")',
+                    severity: "suggestion",
+                    title: "Decode uploads with utf-8-sig for spreadsheet exports",
+                    verification:
+                        "Checked the parser against the decode step. Spreadsheet CSV exports often include a byte order mark, which keeps the first header key from matching the date column after plain UTF-8 decoding.",
+                    problem:
+                        "The route decodes files with plain UTF-8. Files exported with a byte order mark leave the first header column with a hidden prefix and fail header validation.",
+                    impact: "Users with common spreadsheet exports hit a confusing missing column error on otherwise valid files.",
+                    fix: "Decode the upload bytes with utf-8-sig so an optional byte order mark is stripped automatically.",
+                },
+            ],
+            ruledOut:
+                "Checked whether unknown content types are accepted by accident. The helper rejects missing or unrelated content types.",
+        },
+        {
+            name: "Expense repository storage",
+            description: "Groups the repository because it owns storing imported expenses and calculating totals.",
+            files: ["expense_tracker/expense/repository.py"],
+            related: [
+                {
+                    path: "expense_tracker/expense/model.py",
+                    reason: "Repository stores Expense records and reads their amount and category fields.",
+                },
+                {
+                    path: "expense_tracker/import/import_route.py",
+                    reason: "Route creates the repository and asks for its total amount after import.",
+                },
+            ],
+            summary:
+                "The repository keeps an in memory list of expense records, appends imported rows, returns copies for listing, filters by category, totals amounts, and clears stored entries.",
+            findingList: [
+                {
+                    path: "expense_tracker/expense/repository.py",
+                    anchor: "self.expense_list.append(expense)",
+                    severity: "suggestion",
+                    title: "Consider a batch insert for CSV imports",
+                    verification:
+                        "Reviewed the import loop and repository write path. Each accepted row calls add_expense and appends separately, so a failure after several rows leaves a partial list and no batch evidence.",
+                    problem:
+                        "add_expense stores one record per call. A large CSV import performs many small writes with no batch boundary to roll back or report.",
+                    impact: "A batch operation would make partial import failures easier to handle and reduce storage overhead for large files.",
+                    fix: "Add an add_expense_list method or run the import inside one database transaction.",
+                },
+            ],
+            ruledOut:
+                "Checked whether list_expense leaks the internal mutable list. It returns a shallow copy of the stored list.",
+        },
+    ],
+    planSummary:
+        "The pull request adds CSV transaction import for the expense tracker. It introduces a CSV parser with tests, an upload route that decodes files and calls the importer, and a repository that stores imported expense records.",
+    reviewComment: [
+        "Hi Tariq, thanks for adding CSV transaction import and tests for row parsing.",
+        "",
+        "## Overview",
+        "",
+        "This change adds a CSV parser with header validation and row conversion, an upload route that decodes files and calls the parser, and a repository for storing imported expenses. Tests cover valid files, row parsing, and missing columns.",
+        "",
+        "## Main Issues",
+        "",
+        "⚫️ [PROBLEM] Report malformed CSV rows instead of skipping them",
+        "",
+        "`import_expense_csv` catches parse and validation errors and silently continues. Users receive a lower import count with no list of failed rows. Collect row errors with line numbers and return them or fail the import.",
+        "",
+        "`expense_tracker/import/csv_importer.py`.",
+        "",
+        "⚫️ [PROBLEM] Enforce the CSV upload size limit",
+        "",
+        "The route imports `MAX_IMPORT_BYTES` but reads the full upload without checking its size. Reject files above the limit before reading them into memory.",
+        "",
+        "`expense_tracker/import/import_route.py`.",
+        "",
+        "## Additional Notes",
+        "",
+        "`expense_tracker/import/import_route.py`, decode with `utf-8-sig` so spreadsheet exports with a byte order mark do not break header validation.",
+        "`expense_tracker/expense/repository.py`, consider a batch insert for larger CSV imports.",
+        "",
+        "This pull request should not be approved until malformed row reporting and upload limits are handled.",
+    ].join("\n"),
+    thread: {
+        path: "expense_tracker/import/csv_importer.py",
+        anchor: "except (InvalidOperation, ValueError):",
+        author: "Tariq Walsh",
+        question: "Should malformed rows fail the whole import or be reported with row numbers?",
+        reply: "I will return a row error list and fail the import unless partial mode is requested.",
+    },
+    issue: {
+        title: "Imported transaction CSV silently drops rows with bad amounts",
+        description:
+            "Uploading a CSV with one malformed amount imports the other rows and reports no error for the skipped row. The response should tell the user which rows failed.",
+        author: "Jules Bennett",
+        label: "bug",
+        openComment:
+            "Thanks for the report. The importer catches amount and validation errors and continues without recording row failures. I will collect row errors and return them from the import route.",
+        question: "Can we include the row number in the import error response?",
+        reply: "Yes. The parser will track row numbers and return structured errors with the imported count.",
+        relatedList: [
+            { number: 30, title: "Add manual expense entry form", state: "merged" },
+            { number: 34, title: "Show import summary after upload", state: "opened" },
+            { number: 37, title: "Reject zero amount expenses", state: "closed" },
+        ],
+    },
+};
+
+/**
+ * Each repository contributes two scenarios in even IID then odd IID order.
+ * The activity targetIid is the PR number for pr_* rows and the issue number for issue_* rows.
+ */
+export const scenarioList: Scenario[] = [
+    webAppInvoiceExportScenario,
+    webAppNotificationScenario,
+    webAuthRefreshRotationScenario,
+    webAuthPasswordResetScenario,
+    expenseBudgetAlertScenario,
+    expenseCsvImportScenario,
+];

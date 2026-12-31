@@ -1,6 +1,5 @@
 import type {
     AccessResponse,
-    ActivityLogEntry,
     ActivityLogResponse,
     ActivityResponse,
     ActivitySummaryResponse,
@@ -16,7 +15,11 @@ import type {
     TokenSeriesPoint,
 } from "@proval/types";
 import { dateOnlyToLocalDate, parseDateOnlyEndExclusiveLocal } from "$lib/utils/date.js";
+import { buildActivityLog } from "./activity-log.js";
 import { mulberry32, randInt } from "./random.js";
+
+// One module-load timestamp keeps in-progress demo logs stable across calls.
+const activityLogLoadedAt = new Date();
 
 function minutesAgo(minutes: number): Date {
     return new Date(Date.now() - minutes * 60 * 1000);
@@ -405,9 +408,9 @@ const recentActivitySeedList: DemoActivity[] = [
         headSha: "a1b2c3d4e5f6789012345678abcdef0123456789",
         startSha: null,
         logVersion: "1",
-        inputToken: null,
-        cachedInputToken: null,
-        outputToken: null,
+        inputToken: 486000,
+        cachedInputToken: 354000,
+        outputToken: 52800,
         errorMessage: null,
         startedAt: minutesAgo(3),
         completedAt: null,
@@ -427,9 +430,9 @@ const recentActivitySeedList: DemoActivity[] = [
         headSha: "a1b2c3d4e5f6789012345678abcdef0123456789",
         startSha: null,
         logVersion: "1",
-        inputToken: null,
-        cachedInputToken: null,
-        outputToken: null,
+        inputToken: 372000,
+        cachedInputToken: 279000,
+        outputToken: 44600,
         errorMessage: null,
         startedAt: minutesAgo(8),
         completedAt: null,
@@ -1054,83 +1057,19 @@ export function getActivityLogsById(id: number): ActivityLogResponse | undefined
     const activity = getActivityById(id);
     if (!activity) return undefined;
 
-    const base = activity.createdAt.getTime();
-    const sample: ActivityLogEntry[] = [
-        {
-            type: "common",
-            timestamp: new Date(base).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Setup`,
-            message: "fetching pull request version",
-        },
-        {
-            type: "common",
-            timestamp: new Date(base + 400).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Setup`,
-            message: "version ready head=abc123def456…",
-        },
-        {
-            type: "common",
-            timestamp: new Date(base + 1800).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Setup`,
-            message: "ready (head=abc123def456…)",
-        },
-        {
-            type: "common",
-            timestamp: new Date(base + 3200).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Plan`,
-            message: "loop started",
-        },
-        {
-            type: "tool-call",
-            timestamp: new Date(base + 5100).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Plan`,
-            toolName: "get_file_diff",
-            toolCallId: `demo-${id}-diff`,
-            message: '{"path":"src/app.ts"}',
-        },
-        {
-            type: "tool-result",
-            timestamp: new Date(base + 5500).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Plan`,
-            toolName: "get_file_diff",
-            toolCallId: `demo-${id}-diff`,
-            message: '{"path":"src/app.ts","diff":"export const enabled = true"}',
-        },
-    ];
+    const repository = activity.repositoryId != null ? getRepositoryById(activity.repositoryId) : undefined;
+    const isInlineReview =
+        activity.type === "pr_review"
+            ? (repository?.prInlineReview ?? true)
+            : activity.type === "pr_reply"
+              ? activity.targetInlineReviewId != null
+              : false;
 
-    if (activity.status === "failed") {
-        sample.push({
-            type: "common",
-            timestamp: new Date(base + 8000).toISOString(),
-            level: "error",
-            label: `[PR #${activity.targetIid}] Writing`,
-            message: `agent loop failed: ${activity.errorMessage ?? "unknown error"}`,
-        });
-    } else if (activity.status === "completed") {
-        sample.push({
-            type: "common",
-            timestamp: new Date(base + 12000).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Writing`,
-            message: "completed in 8.2s · 4 steps · tools: post_pull_request_comment×1 · in=1200 out=400",
-        });
-    } else {
-        sample.push({
-            type: "common",
-            timestamp: new Date(base + 7000).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Writing`,
-            message: "loop started",
-        });
-    }
-
-    return { status: activity.status, logVersion: "1", entryList: sample };
+    return {
+        status: activity.status,
+        logVersion: "1",
+        entryList: buildActivityLog(activity, isInlineReview, activityLogLoadedAt),
+    };
 }
 
 export function getGitHubInstallationById(id: number): GitHubInstallationResponse | undefined {

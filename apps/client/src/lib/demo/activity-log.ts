@@ -801,6 +801,7 @@ export function buildActivityLog(
     loadedAt: Date,
 ): ActivityLogEntry[] {
     if (activity.status === "queued") return [];
+    // targetIid is the PR number for pr_* rows and the issue number for issue_* rows, so parity selects one scenario per item.
     const candidateList = scenarioList.filter((item) => item.repositoryPath === activity.repositoryPath);
     const scenario = candidateList[activity.targetIid % 2] ?? candidateList[0] ?? scenarioList[0];
     if (!scenario) {
@@ -986,7 +987,6 @@ export function buildActivityLog(
         const spec = scenario.grepList[index % scenario.grepList.length];
         return spec.path ? { pattern: spec.pattern, path: spec.path } : { pattern: spec.pattern };
     };
-    const filePathAt = (index: number): string => scenario.fileList[index % scenario.fileList.length].path;
 
     if (activity.type === "pr_review") {
         const setupLabel = `[PR #${iid}] Setup`;
@@ -1059,57 +1059,58 @@ export function buildActivityLog(
         );
         pushEntry({ type: "common", level: "info", label: setupLabel, message: "building pull request prompt" }, 0.022);
 
+        const changedPathList = scenario.fileList.filter((file) => file.status !== null).map((file) => file.path);
+        const contextPathList = scenario.fileList.filter((file) => file.status === null).map((file) => file.path);
+        const changedPathSet = new Set(changedPathList);
         const planStepList: LoopStepSpec[] = [
             {
                 callList: [
                     { name: "list_directory", args: { path: "" } },
-                    { name: "glob", args: { pattern: "src/billing/**/*.ts" } },
+                    { name: "glob", args: { pattern: "**/*" } },
                 ],
             },
-            {
-                callList: [
-                    { name: "get_file_diff", args: { filePath: "src/billing/export/invoice-csv.ts" } },
-                    { name: "get_file_diff", args: { filePath: "src/billing/export/export-invoice.route.ts" } },
-                ],
-            },
-            {
-                callList: [
-                    { name: "get_file_diff", args: { filePath: "src/billing/export/download.ts" } },
-                    { name: "get_file_diff", args: { filePath: "src/billing/invoice/invoice.repository.ts" } },
-                ],
-            },
-            {
-                callList: [
-                    { name: "get_file_diff", args: { filePath: "src/billing/export/invoice-csv.test.ts" } },
-                    { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.types.ts" } },
-                ],
-            },
-            {
-                callList: [
-                    { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.service.ts" } },
-                    { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice-query.ts" } },
-                ],
-            },
-            {
-                callList: [
-                    { name: "get_file_content", args: { filePath: "src/billing/auth/require-session.ts" } },
-                    { name: "get_file_content", args: { filePath: "src/billing/audit/audit-log.ts" } },
-                ],
-            },
-            {
-                callList: [
-                    { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.database.ts" } },
-                    { name: "grep", args: { pattern: "listForExport" } },
-                    { name: "grep", args: { pattern: "parseInvoiceFilter", path: "src/billing" } },
-                ],
-            },
-            {
-                callList: [
-                    { name: "grep", args: { pattern: "recordAuditEvent", path: "src/billing" } },
-                    { name: "list_directory", args: { path: "src/billing/export" } },
-                ],
-            },
-            ...scenario.unitList.map((unit) => ({
+        ];
+        for (let index = 0; index < changedPathList.length; index += 3) {
+            planStepList.push({
+                callList: changedPathList.slice(index, index + 3).map((filePath) => ({
+                    name: "get_file_diff",
+                    args: { filePath },
+                })),
+            });
+        }
+        for (let index = 0; index < contextPathList.length; index += 3) {
+            planStepList.push({
+                callList: contextPathList.slice(index, index + 3).map((filePath) => ({
+                    name: "get_file_content",
+                    args: { filePath },
+                })),
+            });
+        }
+        for (let index = 0; index < Math.min(6, scenario.grepList.length); index += 3) {
+            planStepList.push({
+                callList: scenario.grepList.slice(index, Math.min(index + 3, 6)).map((_, offset) => ({
+                    name: "grep",
+                    args: grepArgsAt(index + offset),
+                })),
+            });
+        }
+        const primaryChangedPath = changedPathList[0] ?? scenario.fileList[0].path;
+        const primarySlashIndex = primaryChangedPath.lastIndexOf("/");
+        const primaryDirectory = primarySlashIndex >= 0 ? primaryChangedPath.slice(0, primarySlashIndex) : "";
+        const primaryExtension = primaryChangedPath.includes(".")
+            ? (primaryChangedPath.split(".").pop() ?? "ts")
+            : "ts";
+        const primaryGlob = (primaryDirectory ? primaryDirectory + "/" : "") + "*." + primaryExtension;
+        const missingPath = primaryChangedPath.replace(/(\.[^./]+)$/, ".missing$1");
+        const wrongPath = changedPathSet.has(missingPath) ? missingPath + ".missing" : missingPath;
+        planStepList.push({
+            callList: [{ name: "get_file_content", args: { filePath: wrongPath } }],
+        });
+        planStepList.push({
+            callList: [{ name: "glob", args: { pattern: primaryGlob } }],
+        });
+        for (const unit of scenario.unitList) {
+            planStepList.push({
                 callList: [
                     {
                         name: "append_review_unit",
@@ -1122,18 +1123,20 @@ export function buildActivityLog(
                         },
                     },
                 ],
-            })),
-            {
-                callList: [{ name: "submit_summary", args: { summary: scenario.planSummary } }],
-            },
-        ];
+            });
+        }
+        planStepList.push({
+            callList: [{ name: "submit_summary", args: { summary: scenario.planSummary } }],
+        });
 
         const buildSubExplorationStepList = (unitIndex: number): LoopStepSpec[] => {
             const unit = scenario.unitList[unitIndex];
             if (!unit) return [];
             const stepList: LoopStepSpec[] = [];
+            const seenPathSet = new Set<string>();
             for (let index = 0; index < unit.files.length; index += 3) {
                 const fileList = unit.files.slice(index, index + 3);
+                for (const filePath of fileList) seenPathSet.add(filePath);
                 stepList.push({
                     callList: fileList.map((filePath) => ({
                         name: "get_file_diff",
@@ -1141,145 +1144,56 @@ export function buildActivityLog(
                     })),
                 });
             }
-            if (unitIndex === 0) {
-                stepList.push(
-                    {
-                        callList: [
-                            { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.types.ts" } },
-                            { name: "grep", args: { pattern: "escapeCsvField", path: "src/billing/export" } },
-                        ],
-                    },
-                    {
-                        callList: [
-                            { name: "grep", args: { pattern: "buildInvoiceCsv", path: "src/billing/export" } },
-                            {
-                                name: "grep",
-                                args: { pattern: "formatAmount", path: "src/billing/export/invoice-csv.ts" },
-                            },
-                            { name: "list_directory", args: { path: "src/billing/export" } },
-                        ],
-                    },
-                    {
-                        callList: [
-                            {
-                                name: "get_file_content",
-                                args: {
-                                    filePath: "src/billing/export/invoice-csv.ts",
-                                    fromLine: 1,
-                                    toLine: 45,
-                                },
-                            },
-                            { name: "glob", args: { pattern: "src/billing/export/*.ts" } },
-                        ],
-                    },
-                );
-            } else if (unitIndex === 1) {
-                stepList.push(
-                    {
-                        callList: [
-                            {
-                                name: "get_file_content",
-                                args: { filePath: "src/billing/invoice/invoice.query.ts" },
-                            },
-                            {
-                                name: "get_file_content",
-                                args: { filePath: "src/billing/auth/require-session.ts" },
-                            },
-                            {
-                                name: "get_file_content",
-                                args: { filePath: "src/billing/invoice/invoice.service.ts" },
-                            },
-                        ],
-                    },
-                    {
-                        callList: [
-                            { name: "glob", args: { pattern: "src/billing/invoice/*.ts" } },
-                            {
-                                name: "get_file_content",
-                                args: { filePath: "src/billing/invoice/invoice-query.ts" },
-                            },
-                            {
-                                name: "get_file_content",
-                                args: { filePath: "src/billing/audit/audit-log.ts" },
-                            },
-                        ],
-                    },
-                    {
-                        callList: [
-                            { name: "grep", args: { pattern: "toDate", path: "src/billing/export" } },
-                            {
-                                name: "grep",
-                                args: {
-                                    pattern: "listForExport",
-                                    path: "src/billing/invoice/invoice.repository.ts",
-                                },
-                            },
-                            { name: "grep", args: { pattern: "parseInvoiceFilter", path: "src/billing" } },
-                        ],
-                    },
-                    {
-                        callList: [
-                            {
-                                name: "grep",
-                                args: {
-                                    pattern: "requireSession",
-                                    path: "src/billing/auth/require-session.ts",
-                                },
-                            },
-                            {
-                                name: "grep",
-                                args: { pattern: "recordAuditEvent", path: "src/billing/audit" },
-                            },
-                            { name: "list_directory", args: { path: "src/billing/invoice" } },
-                        ],
-                    },
-                    {
-                        callList: [
-                            {
-                                name: "get_file_content",
-                                args: { filePath: "src/billing/invoice/invoice.types.ts" },
-                            },
-                        ],
-                    },
-                );
-            } else {
-                stepList.push(
-                    {
-                        callList: [
-                            { name: "get_file_diff", args: { filePath: "src/billing/export/export-invoice.route.ts" } },
-                        ],
-                    },
-                    {
-                        callList: [
-                            { name: "grep", args: { pattern: "createObjectURL", path: "src/billing/export" } },
-                            { name: "grep", args: { pattern: "CSV_MIME_TYPE", path: "src/billing/export" } },
-                        ],
-                    },
-                    {
-                        callList: [
-                            {
-                                name: "get_file_content",
-                                args: {
-                                    filePath: "src/billing/export/download.ts",
-                                    fromLine: 1,
-                                    toLine: 20,
-                                },
-                            },
-                            { name: "glob", args: { pattern: "src/billing/export/*.ts" } },
-                        ],
-                    },
-                    {
-                        callList: [
-                            {
-                                name: "grep",
-                                args: { pattern: "buildInvoiceExportFileName", path: "src/billing/export" },
-                            },
-                            { name: "grep", args: { pattern: "invoices", path: "src/billing/export" } },
-                            { name: "list_directory", args: { path: "src/billing/export" } },
-                        ],
-                    },
-                );
+            const relatedChangedList = unit.related
+                .map((item) => item.path)
+                .filter((path) => changedPathSet.has(path) && !seenPathSet.has(path));
+            const relatedContextList = unit.related
+                .map((item) => item.path)
+                .filter((path) => !changedPathSet.has(path) && !seenPathSet.has(path));
+            for (const path of [...relatedChangedList, ...relatedContextList]) seenPathSet.add(path);
+            for (let index = 0; index < relatedChangedList.length; index += 3) {
+                stepList.push({
+                    callList: relatedChangedList.slice(index, index + 3).map((filePath) => ({
+                        name: "get_file_diff",
+                        args: { filePath },
+                    })),
+                });
             }
+            for (let index = 0; index < relatedContextList.length; index += 3) {
+                stepList.push({
+                    callList: relatedContextList.slice(index, index + 3).map((filePath) => ({
+                        name: "get_file_content",
+                        args: { filePath },
+                    })),
+                });
+            }
+            stepList.push({
+                callList: [0, 1, 2].map((offset) => ({
+                    name: "grep",
+                    args: grepArgsAt(unitIndex * 3 + offset),
+                })),
+            });
+            const firstUnitPath = unit.files[0] ?? scenario.fileList[0].path;
+            const slashIndex = firstUnitPath.lastIndexOf("/");
+            const directory = slashIndex >= 0 ? firstUnitPath.slice(0, slashIndex) : "";
+            const extension = firstUnitPath.includes(".") ? (firstUnitPath.split(".").pop() ?? "ts") : "ts";
+            stepList.push({
+                callList: [
+                    {
+                        name: "glob",
+                        args: { pattern: (directory ? directory + "/" : "") + "*." + extension },
+                    },
+                    { name: "list_directory", args: { path: directory } },
+                ],
+            });
+            stepList.push({
+                callList: [
+                    {
+                        name: "get_file_content",
+                        args: { filePath: firstUnitPath, fromLine: 1, toLine: 40 },
+                    },
+                ],
+            });
             return stepList;
         };
 
@@ -1452,6 +1366,8 @@ export function buildActivityLog(
     } else {
         const commentId = activity.targetCommentId ?? 700000000 + activity.id;
         const threadPath = scenario.thread.path;
+        const otherPathList = scenario.fileList.map((file) => file.path).filter((path) => path !== threadPath);
+        const otherPathAt = (index: number): string => otherPathList[index % otherPathList.length] ?? threadPath;
         const slashIndex = threadPath.lastIndexOf("/");
         const threadDirectory = slashIndex >= 0 ? threadPath.slice(0, slashIndex) : "";
         const extension = threadPath.includes(".") ? (threadPath.split(".").pop() ?? "ts") : "ts";
@@ -1509,20 +1425,20 @@ export function buildActivityLog(
                 },
                 {
                     callList: [
-                        { name: "get_file_content", args: { filePath: filePathAt(1) } },
+                        { name: "get_file_content", args: { filePath: otherPathAt(0) } },
                         { name: "grep", args: grepArgsAt(1) },
                     ],
                 },
                 {
                     callList: [
-                        { name: "get_file_content", args: { filePath: filePathAt(5) } },
+                        { name: "get_file_content", args: { filePath: otherPathAt(3) } },
                         { name: "grep", args: grepArgsAt(2) },
                     ],
                 },
                 {
                     callList: [
                         { name: "grep", args: grepArgsAt(3) },
-                        { name: "get_file_content", args: { filePath: filePathAt(2) } },
+                        { name: "get_file_content", args: { filePath: otherPathAt(1) } },
                     ],
                 },
                 {
@@ -1570,20 +1486,20 @@ export function buildActivityLog(
                 },
                 {
                     callList: [
-                        { name: "get_file_content", args: { filePath: filePathAt(1) } },
-                        { name: "get_file_diff", args: { filePath: filePathAt(1) } },
+                        { name: "get_file_content", args: { filePath: otherPathAt(0) } },
+                        { name: "get_file_diff", args: { filePath: otherPathAt(0) } },
                     ],
                 },
                 {
                     callList: [
-                        { name: "get_file_content", args: { filePath: filePathAt(5) } },
+                        { name: "get_file_content", args: { filePath: otherPathAt(3) } },
                         { name: "grep", args: grepArgsAt(2) },
                     ],
                 },
                 {
                     callList: [
                         { name: "grep", args: grepArgsAt(3) },
-                        { name: "get_file_content", args: { filePath: filePathAt(2) } },
+                        { name: "get_file_content", args: { filePath: otherPathAt(1) } },
                     ],
                 },
                 {
@@ -1627,7 +1543,7 @@ export function buildActivityLog(
                 {
                     callList: [
                         { name: "grep", args: grepArgsAt(1) },
-                        { name: "get_file_content", args: { filePath: filePathAt(1) } },
+                        { name: "get_file_content", args: { filePath: otherPathAt(0) } },
                     ],
                 },
                 {
@@ -1635,7 +1551,7 @@ export function buildActivityLog(
                 },
                 {
                     callList: [
-                        { name: "get_file_content", args: { filePath: filePathAt(2) } },
+                        { name: "get_file_content", args: { filePath: otherPathAt(1) } },
                         { name: "grep", args: grepArgsAt(2) },
                     ],
                 },
@@ -1680,13 +1596,13 @@ export function buildActivityLog(
                 {
                     callList: [
                         { name: "get_file_content", args: { filePath: threadPath } },
-                        { name: "get_file_content", args: { filePath: filePathAt(1) } },
+                        { name: "get_file_content", args: { filePath: otherPathAt(0) } },
                     ],
                 },
                 {
                     callList: [
                         { name: "grep", args: grepArgsAt(1) },
-                        { name: "get_file_content", args: { filePath: filePathAt(2) } },
+                        { name: "get_file_content", args: { filePath: otherPathAt(1) } },
                     ],
                 },
                 {
