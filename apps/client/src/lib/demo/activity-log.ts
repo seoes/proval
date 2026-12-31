@@ -79,7 +79,9 @@ type LoopStepSpec = {
 
 type LoopDraft = {
     label: string;
+    loggedStepCount: number;
     stepCount: number;
+    emitSummary: boolean;
     toolCountMap: Map<string, number>;
     summaryFraction: number;
     elapsedSecond: number;
@@ -242,12 +244,35 @@ class ScenarioToolRuntime {
         return lineNumber;
     }
 
+    getEffectiveFindingList(): ScenarioFinding[] {
+        return this.scenario.unitList.flatMap((unit) =>
+            unit.findingList.filter((finding) => this.isEffectiveFinding(finding)),
+        );
+    }
+
+    getFindingIdList(): string[] {
+        return this.handoffList.flatMap((handoff) => handoff.findingList.map((finding) => finding.id));
+    }
+
+    getBlockingFindingIdList(): string[] {
+        return this.handoffList.flatMap((handoff) =>
+            handoff.findingList
+                .filter((finding) => finding.severity === "critical" || finding.severity === "problem")
+                .map((finding) => finding.id),
+        );
+    }
+
+    private isEffectiveFinding(finding: ScenarioFinding): boolean {
+        return this.activity.approvalStatus !== "approved" || finding.severity === "suggestion";
+    }
+
     buildHandoffArgs(unitIndex: number): Record<string, unknown> {
         const unit = this.scenario.unitList[unitIndex];
         if (!unit) throw new Error(`Unknown review unit: ${unitIndex + 1}`);
+        const findingList = unit.findingList.filter((finding) => this.isEffectiveFinding(finding));
         return {
             summary: unit.summary,
-            findingList: unit.findingList.map((finding, index) => this.buildHandoffFinding(finding, index + 1)),
+            findingList: findingList.map((finding, index) => this.buildHandoffFinding(finding, index + 1)),
             goodPointList: [],
             ruledOut: unit.ruledOut,
         };
@@ -298,6 +323,8 @@ class ScenarioToolRuntime {
                 return this.runAppendReviewUnit(args);
             case "submit_summary":
                 return { ok: true };
+            case "request_pull_request_approval":
+                return { ok: true };
             case "submit_review_handoff":
                 return this.runSubmitReviewHandoff(args, unitIndex);
             case "get_review_finding":
@@ -306,6 +333,38 @@ class ScenarioToolRuntime {
                 return this.runCreateSingleLineComment(args);
             case "post_pull_request_comment":
                 return this.createComment(typeof args.body === "string" ? args.body : "");
+            case "get_changed_file_list":
+                return this.runGetChangedFileList();
+            case "get_pull_request_detail":
+                return this.runGetPullRequestDetail();
+            case "get_pull_request_comment":
+                return this.runGetPullRequestComment(args);
+            case "get_pull_request_comment_list":
+                return this.runGetPullRequestCommentList(args);
+            case "get_pull_request_inline_review_list":
+                return this.runGetPullRequestInlineReviewList(args);
+            case "get_pull_request_inline_review_comment":
+                return this.runGetPullRequestInlineReviewComment(args);
+            case "get_issue_detail":
+                return this.runGetIssueDetail();
+            case "get_issue_comment":
+                return this.runGetIssueComment(args);
+            case "get_issue_comment_list":
+                return this.runGetIssueCommentList(args);
+            case "search_issue_list":
+                return this.runRelatedItemList(args, "issues");
+            case "search_pull_request_list":
+                return this.runRelatedItemList(args, "pull");
+            case "add_issue_label":
+                return this.runAddIssueLabel(args);
+            case "post_reply_comment":
+                return this.createMentionComment(this.scenario.thread.author, String(args.body ?? ""));
+            case "post_pull_request_inline_review_reply":
+                return this.createMentionComment(this.scenario.thread.author, String(args.body ?? ""));
+            case "post_issue_comment":
+                return this.createComment(String(args.body ?? ""));
+            case "post_issue_reply":
+                return this.createMentionComment(this.scenario.issue.author, String(args.body ?? ""));
             default:
                 return { error: `Unknown tool: ${name}` };
         }
@@ -561,31 +620,191 @@ class ScenarioToolRuntime {
         return this.createComment(lineList.join("\n"));
     }
 
+    private getCommentId(): number {
+        return this.activity.targetCommentId ?? 700000000 + this.activity.id;
+    }
+
+    private fixedTimestamp(minuteOffset: number): string {
+        return new Date(Date.UTC(2026, 0, 1) + (this.activity.id * 24 + minuteOffset) * 60_000).toISOString();
+    }
+
+    private previewBody(body: string): string {
+        return body.length > 100 ? body.slice(0, 100) + "..." : body;
+    }
+
+    private createMentionComment(author: string, body: string): unknown {
+        const mention = author.toLowerCase().replace(/[^a-z0-9]/g, "") || "user";
+        return this.createComment("@" + mention + "\n\n" + body);
+    }
+
     private createComment(body: string): { id: number; body: string; author: string; createdAt: string } {
         this.commentCount += 1;
         const id = 800000000 + this.activity.id * 1000 + this.commentCount;
-        const createdMs = Date.UTC(2026, 0, 1) + (this.activity.id * 24 + this.commentCount) * 60_000;
         return {
             id,
             body,
             author: "proval-demo",
-            createdAt: new Date(createdMs).toISOString(),
+            createdAt: this.fixedTimestamp(this.commentCount),
         };
+    }
+
+    private runGetChangedFileList(): unknown {
+        return this.changedFileList.map((file) => ({
+            oldPath: file.path,
+            newPath: file.path,
+            newFile: file.status === "added",
+            renamedFile: false,
+            deletedFile: false,
+        }));
+    }
+
+    private runGetPullRequestDetail(): unknown {
+        return {
+            title: this.scenario.title,
+            description: this.scenario.description,
+            sourceBranch: this.scenario.sourceBranch,
+            targetBranch: "main",
+            author: this.scenario.author,
+            state: "opened",
+        };
+    }
+
+    private runGetPullRequestComment(args: Record<string, unknown>): unknown {
+        return {
+            id: Number(args.commentId),
+            body: this.scenario.thread.question,
+            author: this.scenario.thread.author,
+            createdAt: this.fixedTimestamp(0),
+        };
+    }
+
+    private runGetPullRequestCommentList(args: Record<string, unknown>): unknown {
+        const page = Number(args.page);
+        const limit = Number(args.limit);
+        const comment = {
+            id: this.getCommentId(),
+            author: this.scenario.thread.author,
+            createdAt: this.fixedTimestamp(0),
+            bodyPreview: this.previewBody(this.scenario.thread.question),
+        };
+        return {
+            itemList: page === 1 && limit > 0 ? [comment] : [],
+            page,
+            limit,
+            total: 1,
+        };
+    }
+
+    private runGetPullRequestInlineReviewList(args: Record<string, unknown>): unknown {
+        const page = Number(args.page);
+        const limit = Number(args.limit);
+        const thread = {
+            id: this.activity.targetInlineReviewId ?? "discussion-" + this.activity.id,
+            path: this.scenario.thread.path,
+            isResolved: false,
+            createdAt: this.fixedTimestamp(0),
+            commentList: [
+                {
+                    id: this.getCommentId(),
+                    author: this.scenario.thread.author,
+                    createdAt: this.fixedTimestamp(0),
+                    bodyPreview: this.previewBody(this.scenario.thread.question),
+                },
+            ],
+        };
+        return {
+            itemList: page === 1 && limit > 0 ? [thread] : [],
+            page,
+            limit,
+            total: 1,
+        };
+    }
+
+    private runGetPullRequestInlineReviewComment(args: Record<string, unknown>): unknown {
+        return {
+            id: Number(args.commentId),
+            body: this.scenario.thread.question,
+            author: this.scenario.thread.author,
+            createdAt: this.fixedTimestamp(0),
+        };
+    }
+
+    private runGetIssueDetail(): unknown {
+        return {
+            title: this.scenario.issue.title,
+            description: this.scenario.issue.description,
+            author: this.scenario.issue.author,
+            state: "opened",
+            labels: [this.scenario.issue.label],
+        };
+    }
+
+    private runGetIssueComment(args: Record<string, unknown>): unknown {
+        return {
+            id: Number(args.commentId),
+            body: this.scenario.issue.question,
+            author: this.scenario.issue.author,
+            createdAt: this.fixedTimestamp(0),
+        };
+    }
+
+    private runGetIssueCommentList(args: Record<string, unknown>): unknown {
+        const page = Number(args.page);
+        const limit = Number(args.limit);
+        const commentList =
+            this.activity.type === "issue_open"
+                ? []
+                : [
+                      {
+                          id: this.getCommentId(),
+                          author: this.scenario.issue.author,
+                          createdAt: this.fixedTimestamp(0),
+                          bodyPreview: this.previewBody(this.scenario.issue.question),
+                      },
+                  ];
+        return {
+            itemList: page === 1 && limit > 0 ? commentList : [],
+            page,
+            limit,
+            total: commentList.length,
+        };
+    }
+
+    private runRelatedItemList(args: Record<string, unknown>, pathPart: string): unknown {
+        const query = String(args.query ?? "");
+        return this.scenario.issue.relatedList.map((item) => ({
+            number: item.number,
+            title: item.title,
+            description: "Related result for " + query + " in the demo repository.",
+            state: item.state,
+            author: this.scenario.issue.author,
+            url: "https://example.com/demo/" + pathPart + "/" + item.number,
+        }));
+    }
+
+    private runAddIssueLabel(args: Record<string, unknown>): unknown {
+        const label = String(args.label ?? "");
+        if (label !== this.scenario.issue.label) {
+            return {
+                error: "Unknown label. Use a name from the repository label list.",
+                label,
+                labelNameList: [this.scenario.issue.label],
+            };
+        }
+        return { label };
     }
 }
 
 export function buildActivityLog(
     activity: ActivityResponse,
     isInlineReview: boolean,
-    _loadedAt: Date,
+    loadedAt: Date,
 ): ActivityLogEntry[] {
-    if (activity.type !== "pr_review" || activity.status !== "completed") {
-        throw new Error(`Demo activity log is not implemented for ${activity.type} in ${activity.status} state`);
-    }
+    if (activity.status === "queued") return [];
     const candidateList = scenarioList.filter((item) => item.repositoryPath === activity.repositoryPath);
-    const scenario = candidateList[activity.targetIid % 2];
+    const scenario = candidateList[activity.targetIid % 2] ?? candidateList[0] ?? scenarioList[0];
     if (!scenario) {
-        throw new Error(`No demo scenario for ${activity.repositoryPath} #${activity.targetIid}`);
+        throw new Error("No demo scenario available");
     }
     const runtime = new ScenarioToolRuntime(scenario, activity);
     const rng = mulberry32(activity.id);
@@ -598,12 +817,11 @@ export function buildActivityLog(
         }
         headSha = value;
     }
-    if (!activity.startedAt || !activity.completedAt) {
-        throw new Error("Completed demo activity requires startedAt and completedAt");
-    }
-    const startedAtMs = activity.startedAt.getTime();
-    const completedAtMs = activity.completedAt.getTime();
-    const spanMs = Math.max(0, completedAtMs - startedAtMs);
+    const startedAt = activity.startedAt ?? activity.createdAt;
+    const endedAt = activity.status === "started" ? loadedAt : (activity.completedAt ?? loadedAt);
+    const startedAtMs = startedAt.getTime();
+    const endedAtMs = endedAt.getTime();
+    const spanMs = Math.max(0, endedAtMs - startedAtMs);
     const durationSecond = Math.round(spanMs / 1000);
     const timestampMsAt = (fraction: number): number => startedAtMs + Math.round(spanMs * fraction);
     const draftEntryList: { entry: ActivityLogEntry; timestampMs: number }[] = [];
@@ -617,61 +835,65 @@ export function buildActivityLog(
     }
 
     const iid = activity.targetIid;
-    const setupLabel = `[PR #${iid}] Setup`;
-    const planLabel = `[PR #${iid}] Plan`;
-    const writingLabel = `[PR #${iid}] Writing`;
-    const resultLabel = `[PR #${iid}] Result`;
-    const changedFileCount = runtime.changedFiles.length;
-    let triageLineCount = 0;
-    for (const file of scenario.fileList) {
-        if (file.status === null) continue;
-        for (const line of file.body.split("\n")) {
-            if (line.startsWith("+") || line.startsWith("-")) triageLineCount += 1;
-        }
-    }
-    let symbolCount = 0;
-    for (const file of scenario.fileList) {
-        if (file.status === null) continue;
-        for (const line of file.body.split("\n")) {
-            if (line.startsWith("-")) continue;
-            if (/^\s*(?:export\s+)?(?:async\s+)?(?:function|class|interface|type|const)\s+/.test(line.slice(1))) {
-                symbolCount += 1;
-            }
-        }
-    }
-    const triageMessage =
-        triageLineCount <= 150
-            ? `triage light (small-change): ${triageLineCount} changed lines is within the 150 line threshold, ${changedFileCount} files, ${triageLineCount} lines, not applied because triage is off`
-            : `triage normal (default): no triage rule matched, ${changedFileCount} files, ${triageLineCount} lines, not applied because triage is off`;
-    pushEntry({ type: "common", level: "info", label: setupLabel, message: "fetching pull request version" }, 0.001);
-    pushEntry(
-        {
-            type: "common",
-            level: "info",
-            label: setupLabel,
-            message: `version ready head=${headSha.slice(0, 12)}…`,
-        },
-        0.004,
-    );
-    pushEntry({ type: "common", level: "info", label: setupLabel, message: triageMessage }, 0.01);
-    pushEntry(
-        {
-            type: "common",
-            level: "info",
-            label: setupLabel,
-            message: `symbol graph ready (${symbolCount} changed definitions)`,
-        },
-        0.016,
-    );
-    pushEntry({ type: "common", level: "info", label: setupLabel, message: "building pull request prompt" }, 0.022);
-
+    const isCompleted = activity.status === "completed";
+    const isStarted = activity.status === "started";
+    const isCanceled = activity.status === "canceled";
+    const isFailed = activity.status === "failed";
+    const shortHead = headSha.slice(0, 12);
+    const errorMessage = activity.errorMessage ?? "Unknown error";
+    const isRateLimitError = errorMessage === "Git provider API rate limit exceeded";
+    const approvalReason =
+        activity.approvalStatus === "approved"
+            ? "Only optional suggestions remain."
+            : "Blocking findings remain in the changed files.";
     const loopList: LoopDraft[] = [];
     let callSequence = 0;
 
-    function appendLoop(label: string, startFraction: number, endFraction: number, stepList: LoopStepSpec[]): void {
+    function pushToolErrorPair(
+        label: string,
+        toolName: string,
+        args: Record<string, unknown>,
+        message: string,
+        callFraction: number,
+        resultFraction: number,
+    ): void {
+        const pairKey = `pending-${callSequence}`;
+        callSequence += 1;
+        pushEntry(
+            {
+                type: "tool-call",
+                level: "info",
+                label,
+                toolName,
+                toolCallId: pairKey,
+                message: JSON.stringify(args),
+            },
+            callFraction,
+        );
+        pushEntry(
+            {
+                type: "tool-error",
+                level: "error",
+                label,
+                toolName,
+                toolCallId: pairKey,
+                message,
+            },
+            resultFraction,
+        );
+    }
+
+    function appendLoop(
+        label: string,
+        startFraction: number,
+        endFraction: number,
+        stepList: LoopStepSpec[],
+        options: { includeEnding: boolean; emitSummary: boolean; extraEmptyStep?: number },
+    ): LoopDraft {
         const span = endFraction - startFraction;
         const fractionAtLocal = (local: number): number => startFraction + span * local;
-        const stepCount = stepList.length;
+        const loggedStepCount = stepList.length;
+        const summaryStepCount = loggedStepCount + (options.extraEmptyStep ?? 0);
         const toolCountMap = new Map<string, number>();
         pushEntry({ type: "common", level: "info", label, message: "loop started" }, fractionAtLocal(0));
         for (const [stepIndex, step] of stepList.entries()) {
@@ -683,13 +905,13 @@ export function buildActivityLog(
                     label,
                     message: `step ${stepIndex + 1}: ${callCount} tool call(s)`,
                 },
-                fractionAtLocal((stepIndex + 0.05) / stepCount),
+                fractionAtLocal((stepIndex + 0.05) / loggedStepCount),
             );
             for (const [callIndex, call] of step.callList.entries()) {
                 const callLocal =
-                    (stepIndex + 0.15 + (callCount > 1 ? (0.2 * callIndex) / (callCount - 1) : 0)) / stepCount;
+                    (stepIndex + 0.15 + (callCount > 1 ? (0.2 * callIndex) / (callCount - 1) : 0)) / loggedStepCount;
                 const resultLocal =
-                    (stepIndex + 0.55 + (callCount > 1 ? (0.25 * callIndex) / (callCount - 1) : 0)) / stepCount;
+                    (stepIndex + 0.55 + (callCount > 1 ? (0.25 * callIndex) / (callCount - 1) : 0)) / loggedStepCount;
                 const pairKey = `pending-${callSequence}`;
                 callSequence += 1;
                 const execution = runtime.executeTool(call.name, call.args, call.unitId);
@@ -734,303 +956,799 @@ export function buildActivityLog(
                 }
             }
         }
+        if (options.includeEnding) {
+            pushEntry(
+                {
+                    type: "common",
+                    level: "info",
+                    label,
+                    message: "every required tool has been called, ending the loop",
+                },
+                fractionAtLocal(1 - 0.08 / loggedStepCount),
+            );
+        }
+        const summaryLocal = 1 - 0.02 / Math.max(1, summaryStepCount);
+        const loopDraft: LoopDraft = {
+            label,
+            loggedStepCount,
+            stepCount: summaryStepCount,
+            emitSummary: options.emitSummary,
+            toolCountMap,
+            summaryFraction: fractionAtLocal(summaryLocal),
+            elapsedSecond: durationSecond * span,
+            tokenUsage: { inputToken: 0, cachedInputToken: 0, outputToken: 0 },
+        };
+        loopList.push(loopDraft);
+        return loopDraft;
+    }
+
+    const grepArgsAt = (index: number): Record<string, unknown> => {
+        const spec = scenario.grepList[index % scenario.grepList.length];
+        return spec.path ? { pattern: spec.pattern, path: spec.path } : { pattern: spec.pattern };
+    };
+    const filePathAt = (index: number): string => scenario.fileList[index % scenario.fileList.length].path;
+
+    if (activity.type === "pr_review") {
+        const setupLabel = `[PR #${iid}] Setup`;
+        const planLabel = `[PR #${iid}] Plan`;
+        const writingLabel = `[PR #${iid}] Writing`;
+        const changedFileCount = runtime.changedFiles.length;
+        let triageLineCount = 0;
+        for (const file of scenario.fileList) {
+            if (file.status === null) continue;
+            for (const line of file.body.split("\n")) {
+                if (line.startsWith("+") || line.startsWith("-")) triageLineCount += 1;
+            }
+        }
+        let symbolCount = 0;
+        for (const file of scenario.fileList) {
+            if (file.status === null) continue;
+            for (const line of file.body.split("\n")) {
+                if (line.startsWith("-")) continue;
+                if (/^\s*(?:export\s+)?(?:async\s+)?(?:function|class|interface|type|const)\s+/.test(line.slice(1))) {
+                    symbolCount += 1;
+                }
+            }
+        }
+        const triageMessage =
+            triageLineCount <= 150
+                ? `triage light (small-change): ${triageLineCount} changed lines is within the 150 line threshold, ${changedFileCount} files, ${triageLineCount} lines, not applied because triage is off`
+                : `triage normal (default): no triage rule matched, ${changedFileCount} files, ${triageLineCount} lines, not applied because triage is off`;
+        pushEntry(
+            { type: "common", level: "info", label: setupLabel, message: "fetching pull request version" },
+            0.001,
+        );
         pushEntry(
             {
                 type: "common",
                 level: "info",
-                label,
-                message: "every required tool has been called, ending the loop",
+                label: setupLabel,
+                message: `version ready head=${shortHead}…`,
             },
-            fractionAtLocal(1 - 0.08 / stepCount),
+            0.004,
         );
-        loopList.push({
-            label,
-            stepCount,
-            toolCountMap,
-            summaryFraction: fractionAtLocal(1 - 0.02 / stepCount),
-            elapsedSecond: durationSecond * span,
-            tokenUsage: { inputToken: 0, cachedInputToken: 0, outputToken: 0 },
-        });
-    }
-
-    const planStepList: LoopStepSpec[] = [
-        {
-            callList: [
-                { name: "list_directory", args: { path: "" } },
-                { name: "glob", args: { pattern: "src/billing/**/*.ts" } },
-            ],
-        },
-        {
-            callList: [
-                { name: "get_file_diff", args: { filePath: "src/billing/export/invoice-csv.ts" } },
-                { name: "get_file_diff", args: { filePath: "src/billing/export/export-invoice.route.ts" } },
-            ],
-        },
-        {
-            callList: [
-                { name: "get_file_diff", args: { filePath: "src/billing/export/download.ts" } },
-                { name: "get_file_diff", args: { filePath: "src/billing/invoice/invoice.repository.ts" } },
-            ],
-        },
-        {
-            callList: [
-                { name: "get_file_diff", args: { filePath: "src/billing/export/invoice-csv.test.ts" } },
-                { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.types.ts" } },
-            ],
-        },
-        {
-            callList: [
-                { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.service.ts" } },
-                { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice-query.ts" } },
-            ],
-        },
-        {
-            callList: [
-                { name: "get_file_content", args: { filePath: "src/billing/auth/require-session.ts" } },
-                { name: "get_file_content", args: { filePath: "src/billing/audit/audit-log.ts" } },
-            ],
-        },
-        {
-            callList: [
-                { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.database.ts" } },
-                { name: "grep", args: { pattern: "listForExport" } },
-                { name: "grep", args: { pattern: "parseInvoiceFilter", path: "src/billing" } },
-            ],
-        },
-        {
-            callList: [
-                { name: "grep", args: { pattern: "recordAuditEvent", path: "src/billing" } },
-                { name: "list_directory", args: { path: "src/billing/export" } },
-            ],
-        },
-        ...scenario.unitList.map((unit) => ({
-            callList: [
+        pushEntry({ type: "common", level: "info", label: setupLabel, message: triageMessage }, 0.01);
+        if (activity.approvalStatus !== null) {
+            pushEntry(
                 {
-                    name: "append_review_unit",
-                    args: {
-                        files: unit.files,
-                        name: unit.name,
-                        description: unit.description,
-                        related: unit.related,
-                        references: [],
-                    },
+                    type: "common",
+                    level: "info",
+                    label: setupLabel,
+                    message: "loading prior Proval findings",
                 },
-            ],
-        })),
-        {
-            callList: [{ name: "submit_summary", args: { summary: scenario.planSummary } }],
-        },
-    ];
-    appendLoop(planLabel, 0.03, 0.295, planStepList);
-
-    const subPhaseStart = 0.3;
-    const subPhaseEnd = 0.795;
-    const subTotal = scenario.unitList.length;
-    for (const [unitIndex, unit] of scenario.unitList.entries()) {
-        const subLabel = `[PR #${iid}] Sub ${unitIndex + 1}/${subTotal}`;
-        const startFraction = subPhaseStart + (unitIndex === 0 ? 0 : randInt(rng, 1, 3) / 100);
-        const endFraction = subPhaseEnd - (unitIndex === subTotal - 1 ? 0 : randInt(rng, 1, 2) / 100);
-        const stepList: LoopStepSpec[] = [];
-        for (let index = 0; index < unit.files.length; index += 3) {
-            const fileList = unit.files.slice(index, index + 3);
-            stepList.push({
-                callList: fileList.map((filePath) => ({
-                    name: "get_file_diff",
-                    args: { filePath },
-                })),
-            });
-        }
-        if (unitIndex === 0) {
-            stepList.push(
-                {
-                    callList: [
-                        { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.types.ts" } },
-                        { name: "grep", args: { pattern: "escapeCsvField", path: "src/billing/export" } },
-                    ],
-                },
-                {
-                    callList: [
-                        { name: "grep", args: { pattern: "buildInvoiceCsv", path: "src/billing/export" } },
-                        {
-                            name: "grep",
-                            args: { pattern: "formatAmount", path: "src/billing/export/invoice-csv.ts" },
-                        },
-                        { name: "list_directory", args: { path: "src/billing/export" } },
-                    ],
-                },
-                {
-                    callList: [
-                        {
-                            name: "get_file_content",
-                            args: {
-                                filePath: "src/billing/export/invoice-csv.ts",
-                                fromLine: 1,
-                                toLine: 45,
-                            },
-                        },
-                        { name: "glob", args: { pattern: "src/billing/export/*.ts" } },
-                    ],
-                },
+                0.011,
             );
-        } else if (unitIndex === 1) {
-            stepList.push(
+            pushEntry(
                 {
-                    callList: [
-                        {
-                            name: "get_file_content",
-                            args: { filePath: "src/billing/invoice/invoice.query.ts" },
-                        },
-                        {
-                            name: "get_file_content",
-                            args: { filePath: "src/billing/auth/require-session.ts" },
-                        },
-                        {
-                            name: "get_file_content",
-                            args: { filePath: "src/billing/invoice/invoice.service.ts" },
-                        },
-                    ],
+                    type: "common",
+                    level: "info",
+                    label: setupLabel,
+                    message: "prior findings ready (0)",
                 },
-                {
-                    callList: [
-                        { name: "glob", args: { pattern: "src/billing/invoice/*.ts" } },
-                        {
-                            name: "get_file_content",
-                            args: { filePath: "src/billing/invoice/invoice-query.ts" },
+                0.013,
+            );
+        }
+        pushEntry(
+            {
+                type: "common",
+                level: "info",
+                label: setupLabel,
+                message: `symbol graph ready (${symbolCount} changed definitions)`,
+            },
+            0.016,
+        );
+        pushEntry({ type: "common", level: "info", label: setupLabel, message: "building pull request prompt" }, 0.022);
+
+        const planStepList: LoopStepSpec[] = [
+            {
+                callList: [
+                    { name: "list_directory", args: { path: "" } },
+                    { name: "glob", args: { pattern: "src/billing/**/*.ts" } },
+                ],
+            },
+            {
+                callList: [
+                    { name: "get_file_diff", args: { filePath: "src/billing/export/invoice-csv.ts" } },
+                    { name: "get_file_diff", args: { filePath: "src/billing/export/export-invoice.route.ts" } },
+                ],
+            },
+            {
+                callList: [
+                    { name: "get_file_diff", args: { filePath: "src/billing/export/download.ts" } },
+                    { name: "get_file_diff", args: { filePath: "src/billing/invoice/invoice.repository.ts" } },
+                ],
+            },
+            {
+                callList: [
+                    { name: "get_file_diff", args: { filePath: "src/billing/export/invoice-csv.test.ts" } },
+                    { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.types.ts" } },
+                ],
+            },
+            {
+                callList: [
+                    { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.service.ts" } },
+                    { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice-query.ts" } },
+                ],
+            },
+            {
+                callList: [
+                    { name: "get_file_content", args: { filePath: "src/billing/auth/require-session.ts" } },
+                    { name: "get_file_content", args: { filePath: "src/billing/audit/audit-log.ts" } },
+                ],
+            },
+            {
+                callList: [
+                    { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.database.ts" } },
+                    { name: "grep", args: { pattern: "listForExport" } },
+                    { name: "grep", args: { pattern: "parseInvoiceFilter", path: "src/billing" } },
+                ],
+            },
+            {
+                callList: [
+                    { name: "grep", args: { pattern: "recordAuditEvent", path: "src/billing" } },
+                    { name: "list_directory", args: { path: "src/billing/export" } },
+                ],
+            },
+            ...scenario.unitList.map((unit) => ({
+                callList: [
+                    {
+                        name: "append_review_unit",
+                        args: {
+                            files: unit.files,
+                            name: unit.name,
+                            description: unit.description,
+                            related: unit.related,
+                            references: [],
                         },
-                        {
-                            name: "get_file_content",
-                            args: { filePath: "src/billing/audit/audit-log.ts" },
-                        },
-                    ],
-                },
-                {
-                    callList: [
-                        { name: "grep", args: { pattern: "toDate", path: "src/billing/export" } },
-                        {
-                            name: "grep",
-                            args: {
-                                pattern: "listForExport",
-                                path: "src/billing/invoice/invoice.repository.ts",
+                    },
+                ],
+            })),
+            {
+                callList: [{ name: "submit_summary", args: { summary: scenario.planSummary } }],
+            },
+        ];
+
+        const buildSubExplorationStepList = (unitIndex: number): LoopStepSpec[] => {
+            const unit = scenario.unitList[unitIndex];
+            if (!unit) return [];
+            const stepList: LoopStepSpec[] = [];
+            for (let index = 0; index < unit.files.length; index += 3) {
+                const fileList = unit.files.slice(index, index + 3);
+                stepList.push({
+                    callList: fileList.map((filePath) => ({
+                        name: "get_file_diff",
+                        args: { filePath },
+                    })),
+                });
+            }
+            if (unitIndex === 0) {
+                stepList.push(
+                    {
+                        callList: [
+                            { name: "get_file_content", args: { filePath: "src/billing/invoice/invoice.types.ts" } },
+                            { name: "grep", args: { pattern: "escapeCsvField", path: "src/billing/export" } },
+                        ],
+                    },
+                    {
+                        callList: [
+                            { name: "grep", args: { pattern: "buildInvoiceCsv", path: "src/billing/export" } },
+                            {
+                                name: "grep",
+                                args: { pattern: "formatAmount", path: "src/billing/export/invoice-csv.ts" },
                             },
-                        },
-                        { name: "grep", args: { pattern: "parseInvoiceFilter", path: "src/billing" } },
-                    ],
-                },
-                {
-                    callList: [
-                        {
-                            name: "grep",
-                            args: {
-                                pattern: "requireSession",
-                                path: "src/billing/auth/require-session.ts",
+                            { name: "list_directory", args: { path: "src/billing/export" } },
+                        ],
+                    },
+                    {
+                        callList: [
+                            {
+                                name: "get_file_content",
+                                args: {
+                                    filePath: "src/billing/export/invoice-csv.ts",
+                                    fromLine: 1,
+                                    toLine: 45,
+                                },
                             },
-                        },
-                        {
-                            name: "grep",
-                            args: { pattern: "recordAuditEvent", path: "src/billing/audit" },
-                        },
-                        { name: "list_directory", args: { path: "src/billing/invoice" } },
-                    ],
-                },
+                            { name: "glob", args: { pattern: "src/billing/export/*.ts" } },
+                        ],
+                    },
+                );
+            } else if (unitIndex === 1) {
+                stepList.push(
+                    {
+                        callList: [
+                            {
+                                name: "get_file_content",
+                                args: { filePath: "src/billing/invoice/invoice.query.ts" },
+                            },
+                            {
+                                name: "get_file_content",
+                                args: { filePath: "src/billing/auth/require-session.ts" },
+                            },
+                            {
+                                name: "get_file_content",
+                                args: { filePath: "src/billing/invoice/invoice.service.ts" },
+                            },
+                        ],
+                    },
+                    {
+                        callList: [
+                            { name: "glob", args: { pattern: "src/billing/invoice/*.ts" } },
+                            {
+                                name: "get_file_content",
+                                args: { filePath: "src/billing/invoice/invoice-query.ts" },
+                            },
+                            {
+                                name: "get_file_content",
+                                args: { filePath: "src/billing/audit/audit-log.ts" },
+                            },
+                        ],
+                    },
+                    {
+                        callList: [
+                            { name: "grep", args: { pattern: "toDate", path: "src/billing/export" } },
+                            {
+                                name: "grep",
+                                args: {
+                                    pattern: "listForExport",
+                                    path: "src/billing/invoice/invoice.repository.ts",
+                                },
+                            },
+                            { name: "grep", args: { pattern: "parseInvoiceFilter", path: "src/billing" } },
+                        ],
+                    },
+                    {
+                        callList: [
+                            {
+                                name: "grep",
+                                args: {
+                                    pattern: "requireSession",
+                                    path: "src/billing/auth/require-session.ts",
+                                },
+                            },
+                            {
+                                name: "grep",
+                                args: { pattern: "recordAuditEvent", path: "src/billing/audit" },
+                            },
+                            { name: "list_directory", args: { path: "src/billing/invoice" } },
+                        ],
+                    },
+                    {
+                        callList: [
+                            {
+                                name: "get_file_content",
+                                args: { filePath: "src/billing/invoice/invoice.types.ts" },
+                            },
+                        ],
+                    },
+                );
+            } else {
+                stepList.push(
+                    {
+                        callList: [
+                            { name: "get_file_diff", args: { filePath: "src/billing/export/export-invoice.route.ts" } },
+                        ],
+                    },
+                    {
+                        callList: [
+                            { name: "grep", args: { pattern: "createObjectURL", path: "src/billing/export" } },
+                            { name: "grep", args: { pattern: "CSV_MIME_TYPE", path: "src/billing/export" } },
+                        ],
+                    },
+                    {
+                        callList: [
+                            {
+                                name: "get_file_content",
+                                args: {
+                                    filePath: "src/billing/export/download.ts",
+                                    fromLine: 1,
+                                    toLine: 20,
+                                },
+                            },
+                            { name: "glob", args: { pattern: "src/billing/export/*.ts" } },
+                        ],
+                    },
+                    {
+                        callList: [
+                            {
+                                name: "grep",
+                                args: { pattern: "buildInvoiceExportFileName", path: "src/billing/export" },
+                            },
+                            { name: "grep", args: { pattern: "invoices", path: "src/billing/export" } },
+                            { name: "list_directory", args: { path: "src/billing/export" } },
+                        ],
+                    },
+                );
+            }
+            return stepList;
+        };
+
+        if (isFailed) {
+            const partialStepList = planStepList.slice(0, Math.min(6, planStepList.length));
+            appendLoop(planLabel, 0.03, 0.8, partialStepList, { includeEnding: false, emitSummary: false });
+            if (isRateLimitError) {
+                pushToolErrorPair(
+                    planLabel,
+                    "get_pull_request_comment_list",
+                    { page: 2, limit: 20 },
+                    errorMessage,
+                    0.85,
+                    0.9,
+                );
+            }
+            pushEntry(
                 {
-                    callList: [
-                        {
-                            name: "get_file_content",
-                            args: { filePath: "src/billing/invoice/invoice.types.ts" },
-                        },
-                    ],
+                    type: "common",
+                    level: "error",
+                    label: planLabel,
+                    message: `agent loop failed: ${errorMessage}`,
                 },
+                0.95,
             );
         } else {
-            stepList.push(
-                {
-                    callList: [
-                        { name: "get_file_diff", args: { filePath: "src/billing/export/export-invoice.route.ts" } },
-                    ],
-                },
-                {
-                    callList: [
-                        { name: "grep", args: { pattern: "createObjectURL", path: "src/billing/export" } },
-                        { name: "grep", args: { pattern: "CSV_MIME_TYPE", path: "src/billing/export" } },
-                    ],
-                },
-                {
-                    callList: [
+            appendLoop(planLabel, 0.03, 0.295, planStepList, { includeEnding: true, emitSummary: true });
+            const subPhaseStart = 0.3;
+            const subPhaseEnd = 0.795;
+            const subTotal = scenario.unitList.length;
+            const subFractionList = scenario.unitList.map((_, unitIndex) => ({
+                start: subPhaseStart + (unitIndex === 0 ? 0 : randInt(rng, 1, 3) / 100),
+                end: subPhaseEnd - (unitIndex === subTotal - 1 ? 0 : randInt(rng, 1, 2) / 100),
+            }));
+
+            if (isCompleted) {
+                for (const [unitIndex] of scenario.unitList.entries()) {
+                    const subLabel = `[PR #${iid}] Sub ${unitIndex + 1}/${subTotal}`;
+                    const subFraction = subFractionList[unitIndex];
+                    const explorationStepList = buildSubExplorationStepList(unitIndex);
+                    const fullStepList: LoopStepSpec[] = [
+                        ...explorationStepList,
                         {
-                            name: "get_file_content",
-                            args: {
-                                filePath: "src/billing/export/download.ts",
-                                fromLine: 1,
-                                toLine: 20,
+                            callList: [
+                                {
+                                    name: "submit_review_handoff",
+                                    args: runtime.buildHandoffArgs(unitIndex),
+                                    unitId: unitIndex,
+                                },
+                            ],
+                        },
+                    ];
+                    appendLoop(subLabel, subFraction.start, subFraction.end, fullStepList, {
+                        includeEnding: true,
+                        emitSummary: true,
+                    });
+                }
+
+                const writingStepList: LoopStepSpec[] = [];
+                const findingIdList = runtime.getFindingIdList();
+                if (findingIdList.length > 0) {
+                    const chunkSize = findingIdList.length > 2 ? 2 : findingIdList.length;
+                    for (let index = 0; index < findingIdList.length; index += chunkSize) {
+                        writingStepList.push({
+                            callList: [
+                                {
+                                    name: "get_review_finding",
+                                    args: { idList: findingIdList.slice(index, index + chunkSize) },
+                                },
+                            ],
+                        });
+                    }
+                }
+                const inlineFindingList = runtime
+                    .getEffectiveFindingList()
+                    .filter((finding) => finding.severity === "problem");
+                if (isInlineReview && inlineFindingList.length > 0) {
+                    for (let index = 0; index < inlineFindingList.length; index += 3) {
+                        const chunk = inlineFindingList.slice(index, index + 3);
+                        writingStepList.push({
+                            callList: chunk.map((finding) => {
+                                const lineNumber = runtime.findAnchorLine(finding.path, finding.anchor);
+                                return {
+                                    name: "create_single_line_comment",
+                                    args: {
+                                        level: finding.severity,
+                                        title: finding.title,
+                                        body: [finding.problem, finding.impact, finding.fix].join("\n\n"),
+                                        ...(finding.suggestedCode !== undefined
+                                            ? {
+                                                  codeSuggestion: {
+                                                      language: "typescript",
+                                                      suggestion: finding.suggestedCode,
+                                                  },
+                                              }
+                                            : {}),
+                                        position: {
+                                            oldPath: finding.path,
+                                            newPath: finding.path,
+                                            newLine: lineNumber,
+                                        },
+                                    },
+                                };
+                            }),
+                        });
+                    }
+                }
+                if (activity.approvalStatus !== null) {
+                    writingStepList.push({
+                        callList: [
+                            {
+                                name: "request_pull_request_approval",
+                                args: {
+                                    isRequested: activity.approvalStatus === "approved",
+                                    reason: approvalReason,
+                                },
                             },
+                        ],
+                    });
+                }
+                const hasBlockingFinding = runtime
+                    .getEffectiveFindingList()
+                    .some((finding) => finding.severity === "problem");
+                const reviewComment =
+                    activity.approvalStatus === "approved"
+                        ? [
+                              `Hi ${scenario.author}, thanks for the update.`,
+                              "",
+                              "## Overview",
+                              "",
+                              scenario.planSummary,
+                              "",
+                              "No blocking issues were found in this review. The remaining notes are optional suggestions. This pull request looks good to approve.",
+                          ].join("\n")
+                        : scenario.reviewComment;
+                writingStepList.push({
+                    callList: [
+                        {
+                            name: "post_pull_request_comment",
+                            args: { body: reviewComment, isGood: !hasBlockingFinding },
                         },
-                        { name: "glob", args: { pattern: "src/billing/export/*.ts" } },
+                    ],
+                });
+                appendLoop(writingLabel, 0.8, 0.98, writingStepList, { includeEnding: true, emitSummary: true });
+            } else {
+                for (const [unitIndex] of scenario.unitList.entries()) {
+                    const subLabel = `[PR #${iid}] Sub ${unitIndex + 1}/${subTotal}`;
+                    const subFraction = subFractionList[unitIndex];
+                    const explorationStepList = buildSubExplorationStepList(unitIndex);
+                    const partialCount = Math.max(2, Math.ceil(explorationStepList.length / 2));
+                    const partialStepList = explorationStepList.slice(0, partialCount);
+                    appendLoop(subLabel, subFraction.start, subFraction.end, partialStepList, {
+                        includeEnding: false,
+                        emitSummary: false,
+                    });
+                    if (isCanceled) {
+                        pushEntry(
+                            {
+                                type: "common",
+                                level: "info",
+                                label: subLabel,
+                                message: "Job canceled by user. Stopping agent loop.",
+                            },
+                            Math.min(0.799, subFraction.end + 0.001),
+                        );
+                    }
+                }
+            }
+        }
+    } else {
+        const commentId = activity.targetCommentId ?? 700000000 + activity.id;
+        const threadPath = scenario.thread.path;
+        const slashIndex = threadPath.lastIndexOf("/");
+        const threadDirectory = slashIndex >= 0 ? threadPath.slice(0, slashIndex) : "";
+        const extension = threadPath.includes(".") ? (threadPath.split(".").pop() ?? "ts") : "ts";
+        const threadGlob = (threadDirectory ? threadDirectory + "/" : "") + "*." + extension;
+        const queryWordList = [
+            ...new Set(
+                (scenario.issue.title + " " + scenario.issue.description)
+                    .toLowerCase()
+                    .split(/[^a-z0-9]+/)
+                    .filter((word) => word.length >= 4),
+            ),
+        ];
+        const query0 = queryWordList[0] ?? "issue";
+        const query1 = queryWordList[1] ?? "export";
+        const preCommentId = commentId;
+        let label: string;
+        let preMessageList: string[];
+        let stepList: LoopStepSpec[];
+        if (activity.type === "pr_reply" && activity.targetInlineReviewId !== null) {
+            label = `[PR #${iid}] Inline Review Reply`;
+            preMessageList = [`fetching inline review comment ${preCommentId}`, `version ready head=${shortHead}…`];
+            stepList = [
+                {
+                    callList: [
+                        { name: "get_pull_request_inline_review_comment", args: { commentId: preCommentId } },
+                        {
+                            name: "get_pull_request_inline_review_list",
+                            args: { page: 1, limit: 20 },
+                        },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_pull_request_comment_list", args: { page: 1, limit: 20 } },
+                        { name: "get_pull_request_detail", args: {} },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_changed_file_list", args: {} },
+                        { name: "get_file_diff", args: { filePath: threadPath } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_file_content", args: { filePath: threadPath } },
+                        { name: "grep", args: grepArgsAt(0) },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "glob", args: { pattern: threadGlob } },
+                        { name: "list_directory", args: { path: threadDirectory } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_file_content", args: { filePath: filePathAt(1) } },
+                        { name: "grep", args: grepArgsAt(1) },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_file_content", args: { filePath: filePathAt(5) } },
+                        { name: "grep", args: grepArgsAt(2) },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "grep", args: grepArgsAt(3) },
+                        { name: "get_file_content", args: { filePath: filePathAt(2) } },
                     ],
                 },
                 {
                     callList: [
                         {
-                            name: "grep",
-                            args: { pattern: "buildInvoiceExportFileName", path: "src/billing/export" },
+                            name: "post_pull_request_inline_review_reply",
+                            args: { body: scenario.thread.reply },
                         },
-                        { name: "grep", args: { pattern: "invoices", path: "src/billing/export" } },
-                        { name: "list_directory", args: { path: "src/billing/export" } },
                     ],
                 },
-            );
-        }
-        stepList.push({
-            callList: [
+            ];
+        } else if (activity.type === "pr_reply") {
+            label = `[PR #${iid}] Reply`;
+            preMessageList = [`fetching PR comment ${preCommentId}`, `version ready head=${shortHead}…`];
+            stepList = [
                 {
-                    name: "submit_review_handoff",
-                    args: runtime.buildHandoffArgs(unitIndex),
-                    unitId: unitIndex,
+                    callList: [
+                        { name: "get_pull_request_comment", args: { commentId: preCommentId } },
+                        { name: "get_pull_request_detail", args: {} },
+                    ],
                 },
-            ],
+                {
+                    callList: [
+                        { name: "get_pull_request_comment_list", args: { page: 1, limit: 20 } },
+                        { name: "get_changed_file_list", args: {} },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_file_diff", args: { filePath: threadPath } },
+                        { name: "get_file_content", args: { filePath: threadPath } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "grep", args: grepArgsAt(0) },
+                        { name: "glob", args: { pattern: threadGlob } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "list_directory", args: { path: threadDirectory } },
+                        { name: "grep", args: grepArgsAt(1) },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_file_content", args: { filePath: filePathAt(1) } },
+                        { name: "get_file_diff", args: { filePath: filePathAt(1) } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_file_content", args: { filePath: filePathAt(5) } },
+                        { name: "grep", args: grepArgsAt(2) },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "grep", args: grepArgsAt(3) },
+                        { name: "get_file_content", args: { filePath: filePathAt(2) } },
+                    ],
+                },
+                {
+                    callList: [{ name: "post_reply_comment", args: { body: scenario.thread.reply } }],
+                },
+            ];
+        } else if (activity.type === "issue_open") {
+            label = `[Issue #${iid}] Open`;
+            preMessageList = ["fetching repository detail"];
+            stepList = [
+                {
+                    callList: [
+                        { name: "get_issue_detail", args: {} },
+                        { name: "get_issue_comment_list", args: { page: 1, limit: 20 } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "search_issue_list", args: { query: query0 } },
+                        { name: "search_pull_request_list", args: { query: query0 } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "search_issue_list", args: { query: query1 } },
+                        { name: "search_pull_request_list", args: { query: query1 } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "grep", args: grepArgsAt(0) },
+                        { name: "glob", args: { pattern: threadGlob } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_file_content", args: { filePath: threadPath } },
+                        { name: "list_directory", args: { path: threadDirectory } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "grep", args: grepArgsAt(1) },
+                        { name: "get_file_content", args: { filePath: filePathAt(1) } },
+                    ],
+                },
+                {
+                    callList: [{ name: "add_issue_label", args: { label: scenario.issue.label } }],
+                },
+                {
+                    callList: [
+                        { name: "get_file_content", args: { filePath: filePathAt(2) } },
+                        { name: "grep", args: grepArgsAt(2) },
+                    ],
+                },
+                {
+                    callList: [{ name: "post_issue_comment", args: { body: scenario.issue.openComment } }],
+                },
+            ];
+        } else {
+            label = `[Issue #${iid}] Reply`;
+            preMessageList = [`fetching issue comment ${preCommentId}`];
+            stepList = [
+                {
+                    callList: [
+                        { name: "get_issue_comment", args: { commentId: preCommentId } },
+                        { name: "get_issue_detail", args: {} },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_issue_comment_list", args: { page: 1, limit: 20 } },
+                        { name: "search_issue_list", args: { query: query0 } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "search_pull_request_list", args: { query: query0 } },
+                        { name: "search_issue_list", args: { query: query1 } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "search_pull_request_list", args: { query: query1 } },
+                        { name: "grep", args: grepArgsAt(0) },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "glob", args: { pattern: threadGlob } },
+                        { name: "list_directory", args: { path: threadDirectory } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "get_file_content", args: { filePath: threadPath } },
+                        { name: "get_file_content", args: { filePath: filePathAt(1) } },
+                    ],
+                },
+                {
+                    callList: [
+                        { name: "grep", args: grepArgsAt(1) },
+                        { name: "get_file_content", args: { filePath: filePathAt(2) } },
+                    ],
+                },
+                {
+                    callList: [{ name: "post_issue_reply", args: { body: scenario.issue.reply } }],
+                },
+            ];
+        }
+
+        preMessageList.forEach((message, index) => {
+            const fraction = preMessageList.length === 1 ? 0.01 : 0.006 + (index * 0.014) / (preMessageList.length - 1);
+            pushEntry({ type: "common", level: "info", label, message }, fraction);
         });
-        appendLoop(subLabel, startFraction, endFraction, stepList);
+        const preCompletionStepList = stepList.slice(0, stepList.length - 1);
+        if (isCompleted) {
+            appendLoop(label, 0.04, 0.99, stepList, {
+                includeEnding: false,
+                emitSummary: true,
+                extraEmptyStep: 1,
+            });
+        } else if (isFailed) {
+            const partialStepList = preCompletionStepList.slice(0, Math.min(6, preCompletionStepList.length));
+            appendLoop(label, 0.04, 0.8, partialStepList, { includeEnding: false, emitSummary: false });
+            if (isRateLimitError) {
+                const providerToolName =
+                    activity.type === "pr_reply" ? "get_pull_request_comment_list" : "get_issue_comment_list";
+                pushToolErrorPair(label, providerToolName, { page: 2, limit: 20 }, errorMessage, 0.85, 0.9);
+            }
+            pushEntry(
+                {
+                    type: "common",
+                    level: "error",
+                    label,
+                    message: `agent loop failed: ${errorMessage}`,
+                },
+                0.95,
+            );
+        } else if (isCanceled) {
+            const partialStepList = preCompletionStepList.slice(0, Math.min(6, preCompletionStepList.length));
+            appendLoop(label, 0.04, 0.9, partialStepList, { includeEnding: false, emitSummary: false });
+            pushEntry(
+                {
+                    type: "common",
+                    level: "info",
+                    label,
+                    message: "Job canceled by user. Stopping agent loop.",
+                },
+                0.94,
+            );
+        } else {
+            const partialStepList = preCompletionStepList.slice(0, Math.min(6, preCompletionStepList.length));
+            appendLoop(label, 0.04, 0.96, partialStepList, { includeEnding: false, emitSummary: false });
+        }
     }
 
-    const writingStepList: LoopStepSpec[] = [
-        {
-            callList: [{ name: "get_review_finding", args: { idList: ["f-1-1", "f-2-1"] } }],
-        },
-        {
-            callList: [{ name: "get_review_finding", args: { idList: ["f-2-2", "f-3-1"] } }],
-        },
-    ];
-    if (isInlineReview) {
-        const problemFindingList = scenario.unitList
-            .flatMap((unit) => unit.findingList)
-            .filter((finding) => finding.severity === "problem");
-        writingStepList.push({
-            callList: problemFindingList.map((finding) => {
-                const lineNumber = runtime.findAnchorLine(finding.path, finding.anchor);
-                return {
-                    name: "create_single_line_comment",
-                    args: {
-                        level: finding.severity,
-                        title: finding.title,
-                        body: [finding.problem, finding.impact, finding.fix].join("\n\n"),
-                        ...(finding.suggestedCode !== undefined
-                            ? { codeSuggestion: { language: "typescript", suggestion: finding.suggestedCode } }
-                            : {}),
-                        position: { oldPath: finding.path, newPath: finding.path, newLine: lineNumber },
-                    },
-                };
-            }),
-        });
+    let inputToken = activity.inputToken ?? 0;
+    let cachedInputToken = activity.cachedInputToken ?? 0;
+    let outputToken = activity.outputToken ?? 0;
+    if (isStarted && activity.inputToken === null) {
+        inputToken = randInt(rng, 180000, 420000);
+        cachedInputToken = activity.cachedInputToken ?? Math.floor(inputToken * (0.72 + rng() * 0.1));
+        outputToken = activity.outputToken ?? randInt(rng, 28000, 72000);
     }
-    writingStepList.push({
-        callList: [
-            {
-                name: "post_pull_request_comment",
-                args: { body: scenario.reviewComment, isGood: false },
-            },
-        ],
-    });
-    appendLoop(writingLabel, 0.8, 0.98, writingStepList);
-
     const stepLoopList: LoopDraft[] = [];
     for (const loop of loopList) {
         for (let stepIndex = 0; stepIndex < loop.stepCount; stepIndex += 1) {
@@ -1038,9 +1756,9 @@ export function buildActivityLog(
         }
     }
     const weightList = stepLoopList.map(() => randInt(rng, 60, 140));
-    const inputList = allocateTokenList(activity.inputToken ?? 0, weightList);
-    const cachedInputList = allocateTokenList(activity.cachedInputToken ?? 0, weightList);
-    const outputList = allocateTokenList(activity.outputToken ?? 0, weightList);
+    const inputList = allocateTokenList(inputToken, weightList);
+    const cachedInputList = allocateTokenList(cachedInputToken, weightList);
+    const outputList = allocateTokenList(outputToken, weightList);
     stepLoopList.forEach((loop, index) => {
         loop.tokenUsage.inputToken += inputList[index];
         loop.tokenUsage.cachedInputToken += cachedInputList[index];
@@ -1048,6 +1766,7 @@ export function buildActivityLog(
     });
 
     for (const loop of loopList) {
+        if (!loop.emitSummary) continue;
         const toolText =
             loop.toolCountMap.size === 0
                 ? "none"
@@ -1063,33 +1782,55 @@ export function buildActivityLog(
         );
     }
 
-    const totalToolCountMap = new Map<string, number>();
-    let totalStepCount = 0;
-    for (const loop of loopList) {
-        totalStepCount += loop.stepCount;
-        for (const [name, count] of loop.toolCountMap) {
-            totalToolCountMap.set(name, (totalToolCountMap.get(name) ?? 0) + count);
+    if (activity.type === "pr_review" && isCompleted) {
+        const resultLabel = `[PR #${iid}] Result`;
+        const totalToolCountMap = new Map<string, number>();
+        let totalStepCount = 0;
+        for (const loop of loopList) {
+            totalStepCount += loop.stepCount;
+            for (const [name, count] of loop.toolCountMap) {
+                totalToolCountMap.set(name, (totalToolCountMap.get(name) ?? 0) + count);
+            }
         }
-    }
-    const sortedToolList = [...totalToolCountMap.entries()].sort((a, b) => b[1] - a[1]);
-    const totalCallCount = sortedToolList.reduce((sum, [, count]) => sum + count, 0);
-    const findingCount = { critical: 0, problem: 0, suggestion: 0 };
-    for (const unit of scenario.unitList) {
-        for (const finding of unit.findingList) {
+        const sortedToolList = [...totalToolCountMap.entries()].sort((a, b) => b[1] - a[1]);
+        const totalCallCount = sortedToolList.reduce((sum, [, count]) => sum + count, 0);
+        const findingCount = { critical: 0, problem: 0, suggestion: 0 };
+        for (const finding of runtime.getEffectiveFindingList()) {
             findingCount[finding.severity] += 1;
         }
+        const reviewedFileCount = new Set(scenario.unitList.flatMap((unit) => unit.files)).size;
+        const resultMessageList = [
+            `reviewed ${reviewedFileCount} files in ${scenario.unitList.length} units, skipped 0 files`,
+            `found ${findingCount.critical} critical, ${findingCount.problem} problem, ${findingCount.suggestion} suggestion`,
+            `tools: ${totalCallCount} calls (${sortedToolList.map(([name, count]) => `${name}×${count}`).join(", ")})`,
+            `completed in ${durationSecond.toFixed(1)}s · ${totalStepCount} steps · in=${activity.inputToken ?? 0} cached=${activity.cachedInputToken ?? 0} out=${activity.outputToken ?? 0}`,
+        ];
+        if (activity.approvalStatus === "approved") {
+            resultMessageList.push(
+                `approving head=${shortHead}… · reason=${approvalReason}`,
+                `approved head=${shortHead}… · reason=${approvalReason}`,
+            );
+        } else if (activity.approvalStatus === "held") {
+            const blockingFindingIdList = runtime.getBlockingFindingIdList();
+            const holdReasonList = ["blocking_finding", "approval_not_requested"];
+            if (blockingFindingIdList.length === 0) holdReasonList.shift();
+            const primaryReason = holdReasonList[0] ?? "approval_not_requested";
+            const detailList = [
+                ...holdReasonList.slice(1),
+                ...blockingFindingIdList.map((findingId) => `finding=${findingId}`),
+            ];
+            resultMessageList.push(
+                `not approved: ${primaryReason}${detailList.length > 0 ? ` (${detailList.join(", ")})` : ""}`,
+            );
+        }
+        resultMessageList.forEach((message, index) => {
+            const fraction =
+                resultMessageList.length === 1
+                    ? 0.985
+                    : 0.981 + ((0.99 - 0.981) * index) / (resultMessageList.length - 1);
+            pushEntry({ type: "common", level: "info", label: resultLabel, message }, fraction);
+        });
     }
-    const reviewedFileCount = new Set(scenario.unitList.flatMap((unit) => unit.files)).size;
-    const resultMessageList = [
-        `reviewed ${reviewedFileCount} files in ${scenario.unitList.length} units, skipped 0 files`,
-        `found ${findingCount.critical} critical, ${findingCount.problem} problem, ${findingCount.suggestion} suggestion`,
-        `tools: ${totalCallCount} calls (${sortedToolList.map(([name, count]) => `${name}×${count}`).join(", ")})`,
-        `completed in ${durationSecond.toFixed(1)}s · ${totalStepCount} steps · in=${activity.inputToken ?? 0} cached=${activity.cachedInputToken ?? 0} out=${activity.outputToken ?? 0}`,
-    ];
-    const resultFractionList = [0.981, 0.984, 0.987, 0.99];
-    resultMessageList.forEach((message, index) => {
-        pushEntry({ type: "common", level: "info", label: resultLabel, message }, resultFractionList[index]);
-    });
 
     draftEntryList.sort((a, b) => a.timestampMs - b.timestampMs);
     const idMap = new Map<string, string>();
