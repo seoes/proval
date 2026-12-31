@@ -1,0 +1,390 @@
+name: CLI build
+
+on:
+    workflow_call:
+    pull_request:
+        paths:
+            - "apps/cli/**"
+            - "packages/types/**"
+            - "packages/db/src/schema.ts"
+            - "apps/web/static/cli/**"
+            - "package.json"
+            - "bun.lock"
+            - ".github/workflows/cli-build.yml"
+            - ".github/workflows/cli-release.yml"
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        name: Build ${{ matrix.suffix }}
+        runs-on: ${{ matrix.runner }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - suffix: linux-x64
+                      runner: ubuntu-24.04
+                      target: bun-linux-x64-baseline
+                      asset_suffix: linux-x64.tar.gz
+                      binary: proval
+                      python: python3
+                    - suffix: linux-arm64
+                      runner: ubuntu-24.04-arm
+                      target: bun-linux-arm64
+                      asset_suffix: linux-arm64.tar.gz
+                      binary: proval
+                      python: python3
+                    - suffix: darwin-arm64
+                      runner: macos-15
+                      target: bun-darwin-arm64
+                      asset_suffix: darwin-arm64.tar.gz
+                      binary: proval
+                      python: python3
+                    - suffix: windows-x64
+                      runner: windows-2025
+                      target: bun-windows-x64-baseline
+                      asset_suffix: windows-x64.zip
+                      binary: proval.exe
+                      python: python
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.11
+
+            - name: Install dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Test CLI
+              run: bun run --filter cli test
+
+            - name: Typecheck CLI
+              run: bun run --filter cli typecheck
+
+            - name: Compile CLI
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  mkdir -p apps/cli/dist
+                  bun build apps/cli/src/index.ts \
+                      --compile \
+                      --target="${{ matrix.target }}" \
+                      --outfile="apps/cli/dist/${{ matrix.binary }}" \
+                      --no-compile-autoload-dotenv \
+                      --no-compile-autoload-bunfig
+
+            - name: Sign macOS binary
+              if: runner.os == 'macOS'
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  codesign --force --sign - apps/cli/dist/proval
+                  codesign --verify apps/cli/dist/proval
+
+            - name: Smoke test binary
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  binary="$(pwd)/apps/cli/dist/${{ matrix.binary }}"
+                  version="$(bun -e 'console.log((await Bun.file("apps/cli/package.json").json()).version)')"
+                  test "$("$binary" --version)" = "proval $version"
+                  "$binary" --help | grep -q "Usage"
+
+                  temp_dir="$(mktemp -d)"
+                  trap 'rm -rf "$temp_dir"' EXIT
+
+                  status=0
+                  (
+                      unset PROVAL_API_URL PROVAL_API_TOKEN
+                      XDG_CONFIG_HOME="$temp_dir/empty-config" "$binary" repo list >/dev/null 2>&1
+                  ) || status=$?
+                  test "$status" -eq 2
+
+                  mkdir -p "$temp_dir/work" "$temp_dir/config"
+                  printf 'PROVAL_API_URL=https://example.invalid\nPROVAL_API_TOKEN=dotenv-token\n' > "$temp_dir/work/.env"
+                  (
+                      cd "$temp_dir/work"
+                      unset PROVAL_API_URL PROVAL_API_TOKEN
+                      XDG_CONFIG_HOME="$temp_dir/config" "$binary" auth status --json > "$temp_dir/status.json"
+                  )
+                  grep -q '"authenticated": false' "$temp_dir/status.json"
+                  grep -q '"configPath"' "$temp_dir/status.json"
+                  if grep -q '"source"' "$temp_dir/status.json"; then
+                      echo "compiled binary loaded .env" >&2
+                      exit 1
+                  fi
+
+            - name: Package release archive (Unix)
+              if: runner.os != 'Windows'
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  version="$(bun -e 'console.log((await Bun.file("apps/cli/package.json").json()).version)')"
+                  package_dir="$(mktemp -d)"
+                  mkdir -p release-assets
+                  cp "apps/cli/dist/${{ matrix.binary }}" "$package_dir/proval"
+                  cp LICENSE "$package_dir/LICENSE"
+                  chmod +x "$package_dir/proval"
+                  tar -czf "release-assets/proval-cli-${version}-${{ matrix.asset_suffix }}" -C "$package_dir" proval LICENSE
+                  rm -rf "$package_dir"
+
+            - name: Package release archive (Windows)
+              if: runner.os == 'Windows'
+              shell: pwsh
+              run: |
+                  $ErrorActionPreference = "Stop"
+                  $version = (Get-Content -Raw apps/cli/package.json | ConvertFrom-Json).version
+                  $packageDir = Join-Path $env:RUNNER_TEMP "proval-package"
+                  Remove-Item -LiteralPath $packageDir -Recurse -Force -ErrorAction SilentlyContinue
+                  New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
+                  New-Item -ItemType Directory -Path "release-assets" -Force | Out-Null
+                  Copy-Item -LiteralPath "apps/cli/dist/${{ matrix.binary }}" -Destination (Join-Path $packageDir "proval.exe")
+                  Copy-Item -LiteralPath "LICENSE" -Destination (Join-Path $packageDir "LICENSE")
+                  Compress-Archive -Path (Join-Path $packageDir "proval.exe"), (Join-Path $packageDir "LICENSE") -DestinationPath "release-assets/proval-cli-$version-${{ matrix.asset_suffix }}" -Force
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: cli-build-${{ matrix.suffix }}
+                  path: release-assets/
+                  if-no-files-found: error
+
+    checksum:
+        name: Checksum
+        needs: build
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/download-artifact@v4
+              with:
+                  pattern: cli-build-*
+                  path: release-assets
+                  merge-multiple: true
+
+            - name: Verify assets and write SHA256SUMS
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  version="$(python3 -c 'import json; print(json.load(open("apps/cli/package.json"))["version"])')"
+                  asset_list=(
+                      "proval-cli-${version}-linux-x64.tar.gz"
+                      "proval-cli-${version}-linux-arm64.tar.gz"
+                      "proval-cli-${version}-darwin-arm64.tar.gz"
+                      "proval-cli-${version}-windows-x64.zip"
+                  )
+                  for asset in "${asset_list[@]}"; do
+                      test -f "release-assets/${asset}"
+                  done
+                  test "$(find release-assets -maxdepth 1 -type f | wc -l)" -eq 4
+                  (
+                      cd release-assets
+                      sha256sum "${asset_list[@]}" > SHA256SUMS
+                  )
+                  test "$(wc -l < release-assets/SHA256SUMS)" -eq 4
+                  cat release-assets/SHA256SUMS
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: cli-release
+                  path: release-assets/
+                  if-no-files-found: error
+
+    install-test:
+        name: Install test ${{ matrix.suffix }}
+        needs: checksum
+        runs-on: ${{ matrix.runner }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - suffix: linux-x64
+                      runner: ubuntu-24.04
+                      asset_suffix: linux-x64.tar.gz
+                      python: python3
+                    - suffix: linux-arm64
+                      runner: ubuntu-24.04-arm
+                      asset_suffix: linux-arm64.tar.gz
+                      python: python3
+                    - suffix: darwin-arm64
+                      runner: macos-15
+                      asset_suffix: darwin-arm64.tar.gz
+                      python: python3
+                    - suffix: windows-x64
+                      runner: windows-2025
+                      asset_suffix: windows-x64.zip
+                      python: python
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cli-release
+                  path: release-payload
+
+            - name: Prepare local release server directory (Unix)
+              if: runner.os != 'Windows'
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  shopt -s nullglob
+                  asset_suffix="${{ matrix.asset_suffix }}"
+                  asset_list=(release-payload/proval-cli-*-$asset_suffix)
+                  test "${#asset_list[@]}" -eq 1
+                  asset_name="$(basename "${asset_list[0]}")"
+                  version="${asset_name#proval-cli-}"
+                  version="${version%-$asset_suffix}"
+                  http_root="$PWD/http-root"
+                  rm -rf "$http_root"
+                  mkdir -p "$http_root/cli-${version}" "$http_root/cli-latest"
+                  cp release-payload/* "$http_root/cli-${version}/"
+                  printf '%s\n' "$version" > "$http_root/cli-latest/latest.txt"
+                  echo "CLI_VERSION=$version" >> "$GITHUB_ENV"
+
+            - name: Prepare local release server directory (Windows)
+              if: runner.os == 'Windows'
+              shell: pwsh
+              run: |
+                  $ErrorActionPreference = "Stop"
+                  $assetSuffix = "${{ matrix.asset_suffix }}"
+                  $asset = Get-ChildItem -Path "release-payload" -Filter "proval-cli-*-$assetSuffix" | Select-Object -First 1
+                  if (-not $asset) { throw "release asset not found in artifact for $assetSuffix" }
+                  $assetPattern = '^proval-cli-(.+)-' + [regex]::Escape($assetSuffix) + '$'
+                  if ($asset.Name -notmatch $assetPattern) { throw "unexpected asset name: $($asset.Name)" }
+                  $version = $Matches[1]
+                  $httpRoot = Join-Path $PWD "http-root"
+                  Remove-Item -LiteralPath $httpRoot -Recurse -Force -ErrorAction SilentlyContinue
+                  New-Item -ItemType Directory -Path (Join-Path $httpRoot "cli-$version") -Force | Out-Null
+                  New-Item -ItemType Directory -Path (Join-Path $httpRoot "cli-latest") -Force | Out-Null
+                  Copy-Item -Path (Join-Path $PWD "release-payload\*") -Destination (Join-Path $httpRoot "cli-$version") -Force
+                  Set-Content -Path (Join-Path $httpRoot "cli-latest\latest.txt") -Value $version -Encoding ASCII
+                  Add-Content -Path $env:GITHUB_ENV -Value "CLI_VERSION=$version"
+
+            - name: Run install test (Unix)
+              if: runner.os != 'Windows'
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  version="$CLI_VERSION"
+                  http_root="$PWD/http-root"
+                  port=18765
+                  server_pid=""
+                  fake_bin=""
+                  cleanup() {
+                      if [ -n "$server_pid" ]; then
+                          kill "$server_pid" 2>/dev/null || true
+                      fi
+                      if [ -n "$fake_bin" ]; then
+                          rm -rf "$fake_bin"
+                      fi
+                  }
+                  trap cleanup EXIT
+
+                  "${{ matrix.python }}" -m http.server "$port" --bind 127.0.0.1 --directory "$http_root" >"$RUNNER_TEMP/proval-http.log" 2>&1 &
+                  server_pid=$!
+                  ready=0
+                  attempt=0
+                  while [ "$attempt" -lt 20 ]; do
+                      if curl -fsS "http://127.0.0.1:$port/cli-latest/latest.txt" >/dev/null 2>&1; then
+                          ready=1
+                          break
+                      fi
+                      attempt=$((attempt + 1))
+                      sleep 1
+                  done
+                  test "$ready" -eq 1
+
+                  fake_bin="$(mktemp -d)"
+                  sudo_marker="$RUNNER_TEMP/proval-sudo-called"
+                  rm -f "$sudo_marker"
+                  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$SUDO_MARKER_PATH"\nexit 1\n' > "$fake_bin/sudo"
+                  chmod +x "$fake_bin/sudo"
+                  export PATH="$fake_bin:$PATH"
+                  export SUDO_MARKER_PATH="$sudo_marker"
+
+                  install_dir="$RUNNER_TEMP/proval cli install"
+                  rm -rf "$install_dir"
+                  unset PROVAL_CLI_VERSION PROVAL_CLI_DRY_RUN PROVAL_CLI_BASE_URL PROVAL_INSTALL_DIR
+                  PROVAL_CLI_BASE_URL="http://127.0.0.1:$port" PROVAL_INSTALL_DIR="$install_dir" bash apps/web/static/cli/install.sh
+                  test "$("$install_dir/proval" --version)" = "proval $version"
+
+                  asset_path="$http_root/cli-${version}/proval-cli-${version}-${{ matrix.asset_suffix }}"
+                  printf 'tampered' >> "$asset_path"
+                  if PROVAL_CLI_BASE_URL="http://127.0.0.1:$port" PROVAL_INSTALL_DIR="$install_dir" PROVAL_CLI_VERSION="$version" bash apps/web/static/cli/install.sh >/dev/null 2>&1; then
+                      echo "install should have failed after tampering the asset" >&2
+                      exit 1
+                  fi
+                  test "$("$install_dir/proval" --version)" = "proval $version"
+                  test ! -e "$sudo_marker"
+
+            - name: Run install test (Windows)
+              if: runner.os == 'Windows'
+              shell: pwsh
+              run: |
+                  $ErrorActionPreference = "Stop"
+                  $version = $env:CLI_VERSION
+                  $httpRoot = Join-Path $PWD "http-root"
+                  $port = 18766
+                  $server = Start-Process -FilePath "${{ matrix.python }}" -ArgumentList @("-m", "http.server", "$port", "--bind", "127.0.0.1") -WorkingDirectory $httpRoot -PassThru -WindowStyle Hidden
+                  try {
+                      $ready = $false
+                      for ($attempt = 0; $attempt -lt 30; $attempt++) {
+                          try {
+                              $response = Invoke-WebRequest -Uri "http://127.0.0.1:$port/cli-latest/latest.txt" -UseBasicParsing -TimeoutSec 2
+                              if ($response.StatusCode -eq 200) {
+                                  $ready = $true
+                                  break
+                              }
+                          } catch {
+                              Start-Sleep -Milliseconds 500
+                          }
+                      }
+                      if (-not $ready) { throw "HTTP server did not become ready" }
+
+                      $installDir = Join-Path $env:RUNNER_TEMP "proval cli install"
+                      Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
+                      $env:PROVAL_CLI_BASE_URL = "http://127.0.0.1:$port"
+                      $env:PROVAL_INSTALL_DIR = $installDir
+                      Remove-Item Env:PROVAL_CLI_VERSION -ErrorAction SilentlyContinue
+                      Remove-Item Env:PROVAL_CLI_DRY_RUN -ErrorAction SilentlyContinue
+                      $installScript = Join-Path $PWD "apps/web/static/cli/install.ps1"
+
+                      & powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -LiteralPath '$installScript' -Raw | Invoke-Expression"
+                      if ($LASTEXITCODE -ne 0) { throw "Windows PowerShell install failed with exit code $LASTEXITCODE" }
+                      $installPath = Join-Path $installDir "proval.exe"
+                      $installedVersion = (& $installPath --version | Out-String).Trim()
+                      if ($installedVersion -ne "proval $version") { throw "Windows PowerShell install reported '$installedVersion'" }
+
+                      $env:PROVAL_CLI_VERSION = $version
+                      & pwsh -NoProfile -Command "Get-Content -LiteralPath '$installScript' -Raw | Invoke-Expression"
+                      if ($LASTEXITCODE -ne 0) { throw "PowerShell 7 install failed with exit code $LASTEXITCODE" }
+                      $installedVersion = (& $installPath --version | Out-String).Trim()
+                      if ($installedVersion -ne "proval $version") { throw "PowerShell 7 install reported '$installedVersion'" }
+
+                      $assetPath = Join-Path $httpRoot "cli-$version/proval-cli-$version-${{ matrix.asset_suffix }}"
+                      [System.IO.File]::AppendAllText($assetPath, "tampered")
+                      & pwsh -NoProfile -Command "Get-Content -LiteralPath '$installScript' -Raw | Invoke-Expression" 2>$null
+                      if ($LASTEXITCODE -eq 0) { throw "install should have failed after tampering the asset" }
+                      $installedVersion = (& $installPath --version | Out-String).Trim()
+                      if ($installedVersion -ne "proval $version") { throw "existing binary changed after failed install" }
+
+                      $bashPath = Join-Path $env:ProgramFiles "Git\bin\bash.exe"
+                      if (-not (Test-Path -LiteralPath $bashPath)) { $bashPath = "bash" }
+                      $gitBashOutput = & $bashPath "apps/web/static/cli/install.sh" --dry-run 2>&1
+                      $gitBashExitCode = $LASTEXITCODE
+                      $gitBashText = ($gitBashOutput | Out-String)
+                      if ($gitBashExitCode -eq 0) { throw "install.sh should reject Git Bash" }
+                      if ($gitBashText -notmatch "install\.ps1") { throw "install.sh did not print PowerShell guidance: $gitBashText" }
+                  } finally {
+                      if ($server) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+                  }
+
+            - name: Shellcheck install script
+              if: runner.os == 'Linux'
+              shell: bash
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y shellcheck
+                  shellcheck apps/web/static/cli/install.sh
