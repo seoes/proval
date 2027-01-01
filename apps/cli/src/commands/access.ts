@@ -204,8 +204,10 @@ export async function runAccessCommand(context: CommandContext): Promise<void> {
             }
             try {
                 configText = await readFile(configPath, "utf8");
-            } catch {
-                throw new UsageError("could not read the --config-file path");
+            } catch (error) {
+                throw new UsageError(
+                    `could not read --config-file: ${error instanceof Error ? error.message : String(error)}`,
+                );
             }
         }
         let parsed: unknown;

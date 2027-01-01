@@ -532,6 +532,18 @@ describe("runAccessCommand", () => {
         });
     });
 
+    test("reports why --config-file could not be read", async () => {
+        const { client, requestList } = makeClient(() => ({ body: accessResponse }));
+        const { context } = makeContext(client, ["auto-create", "enable", "3"], {
+            mode: "json",
+            flagMap: { "config-file": "/nonexistent/proval-config.json" },
+        });
+        const error = await runAccessCommand(context).catch((cause: unknown) => cause);
+        expect(error).toBeInstanceOf(UsageError);
+        expect((error as Error).message).toContain("ENOENT");
+        expect(requestList).toHaveLength(0);
+    });
+
     test("requires --yes before disabling auto create and clears it in the update", async () => {
         const rejected = makeClient(() => ({ body: accessResponse }));
         const rejectedContext = makeContext(rejected.client, ["auto-create", "disable", "3"], {

@@ -214,7 +214,11 @@ function Install-Proval {
         }
         if (-not $inPath) {
             Write-Output "Add $installDir to your user PATH:"
-            Write-Output ('  [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";' + $installDir + '", "User")')
+            if ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable("Path", "User"))) {
+                Write-Output ('  [Environment]::SetEnvironmentVariable("Path", "' + $installDir + '", "User")')
+            } else {
+                Write-Output ('  [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";' + $installDir + '", "User")')
+            }
         }
     } finally {
         if (-not [string]::IsNullOrEmpty($stagedPath) -and (Test-Path -LiteralPath $stagedPath)) {

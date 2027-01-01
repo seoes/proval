@@ -252,7 +252,7 @@ Destructive commands require `--yes`. This covers repository, model provider, ac
 
 - `0` means the command succeeded
 - `1` means an API error or a connection failure
-- `2` means a usage error, missing credentials, invalid input, or a rejected confirmation
+- `2` means a usage error, a flag without its value, missing credentials, invalid input, or a rejected confirmation
 
 Only stdout carries command output. Errors and hints go to stderr.
 

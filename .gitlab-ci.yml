@@ -13,8 +13,8 @@ stages:
     rules:
         - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     before_script:
-        # The bun image has no git or rg, and the workspace tests create local repos and search them.
-        - apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-certificates && rm -rf /var/lib/apt/lists/*
+        # The bun image has no git, rg or curl, and the workspace tests create local repos, search them and run the CLI installer.
+        - apt-get update && apt-get install -y --no-install-recommends git ripgrep curl ca-certificates && rm -rf /var/lib/apt/lists/*
         - bun install --frozen-lockfile
 
 format:

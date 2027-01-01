@@ -1,5 +1,8 @@
 import type { OutputMode } from "./output.js";
 
+/** A mistake the user can fix by reading the message. Never a stack trace. */
+export class UsageError extends Error {}
+
 export interface ParsedCommandLine {
     /** e.g. ["repo", "list"], already stripped of flags. */
     pathList: string[];
@@ -62,17 +65,22 @@ export function parseCommandLine(argvList: string[]): ParsedCommandLine {
         if (argument.startsWith("--")) {
             const body = argument.slice(2);
             const equals = body.indexOf("=");
-            if (equals >= 0) {
-                flagMap[body.slice(0, equals)] = body.slice(equals + 1);
-                continue;
+            const name = equals >= 0 ? body.slice(0, equals) : body;
+            let value = equals >= 0 ? body.slice(equals + 1) : undefined;
+            if (valueFlagSet.has(name)) {
+                const next = argvList[index + 1];
+                if (value === undefined && next !== undefined && !next.startsWith("-")) {
+                    value = next;
+                    index++;
+                }
+                // An ignored filter looks like a valid wider result. Only an empty reasoning effort has a meaning.
+                if (value === undefined || (value.trim() === "" && name !== "reasoning-effort")) {
+                    throw new UsageError(
+                        `--${name} needs a value. Use --${name}=<value> when it starts with a hyphen.`,
+                    );
+                }
             }
-            const next = argvList[index + 1];
-            if (valueFlagSet.has(body) && next !== undefined && !next.startsWith("-")) {
-                flagMap[body] = next;
-                index++;
-            } else {
-                flagMap[body] = true;
-            }
+            flagMap[name] = value ?? true;
             continue;
         }
         if (argument.startsWith("-") && argument.length > 1) {

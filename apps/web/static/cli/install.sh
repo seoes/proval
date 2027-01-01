@@ -82,6 +82,7 @@ main() {
     arch_name="$(uname -m)"
     local target=""
     local translated=""
+    local ldd_output=""
 
     case "$os_name" in
         Linux)
@@ -97,11 +98,12 @@ main() {
                     ;;
             esac
             if command -v ldd >/dev/null 2>&1; then
-                if ldd --version 2>&1 | grep -qi musl; then
+                # musl ldd exits 1 for --version, so read its output instead of its status.
+                ldd_output="$(ldd --version 2>&1 || true)"
+                if [[ "$ldd_output" == *musl* ]]; then
                     fail "Linux musl is not supported. Install Proval on a glibc-based Linux system."
                 fi
-            fi
-            if ls /lib/ld-musl-* >/dev/null 2>&1; then
+            elif ls /lib/ld-musl-* >/dev/null 2>&1; then
                 fail "Linux musl is not supported. Install Proval on a glibc-based Linux system."
             fi
             ;;

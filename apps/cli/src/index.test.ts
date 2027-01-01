@@ -57,6 +57,15 @@ describe("version", () => {
     });
 });
 
+describe("usage error", () => {
+    test("exits 2 on stderr when a flag is missing its value", async () => {
+        const result = await runCli(["activity", "list", "--repo", "--json"]);
+        expect(result.status).toBe(2);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain("--repo needs a value");
+    });
+});
+
 describe("shared helpers", () => {
     test.each(["7", "42"])("accepts positive integer id %p", (raw) => {
         expect(parsePositiveInteger(raw)).toBe(Number(raw));

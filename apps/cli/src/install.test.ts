@@ -599,7 +599,9 @@ describe("install.sh", () => {
         await withFixture(async (fixture) => {
             const muslBin = await createFakeBin(fixture.directory, {
                 uname: fakeUnameScript("Linux", "x86_64"),
-                ldd: fakeValueScript("musl libc (x86_64)"),
+                // The real musl ldd prints its banner and exits 1. ls fails so only the ldd check can reject.
+                ldd: `${fakeValueScript("musl libc (x86_64)")}exit 1\n`,
+                ls: "#!/usr/bin/env bash\nexit 1\n",
             });
             const musl = await runInstall(
                 ["--dry-run"],
@@ -640,6 +642,25 @@ describe("install.sh", () => {
             );
             expect(unsupported.exitCode).not.toBe(0);
             expect(unsupported.stderr).toContain("unsupported Linux CPU");
+        });
+    });
+
+    bashTest("accepts glibc Linux that also has the musl loader installed", async () => {
+        await withFixture(async (fixture) => {
+            const binDir = await createFakeBin(fixture.directory, {
+                uname: fakeUnameScript("Linux", "x86_64"),
+                ldd: fakeValueScript("ldd (GNU libc) 2.41"),
+                ls: fakeValueScript("/lib/ld-musl-x86_64.so.1"),
+            });
+            const result = await runInstall(
+                ["--dry-run"],
+                installEnv(fixture, {
+                    PATH: pathWithFakeBin(binDir),
+                    PROVAL_CLI_VERSION: "0.1.0",
+                }),
+            );
+            expect(result.exitCode).toBe(0);
+            expect(result.stdout).toContain("linux-x64");
         });
     });
 

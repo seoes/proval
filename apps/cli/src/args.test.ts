@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { flagBoolean, flagString, parseCommandLine } from "./args.js";
+import { flagBoolean, flagString, parseCommandLine, UsageError } from "./args.js";
 
 describe("parseCommandLine", () => {
     test("separates the command path from the flags", () => {
@@ -85,5 +85,21 @@ describe("parseCommandLine", () => {
         const parsed = parseCommandLine([`--${flag}`, "value"]);
         expect(flagString(parsed.flagMap, flag)).toBe("value");
         expect(parsed.pathList).toEqual([]);
+    });
+
+    test.each([
+        [["--repo"]],
+        [["--repo", "--json"]],
+        [["--repo", ""]],
+        [["--repo", " "]],
+        [["--repo="]],
+        [["--reasoning-effort"]],
+    ])("rejects a missing value in %j", (argvList) => {
+        expect(() => parseCommandLine(argvList)).toThrow(UsageError);
+    });
+
+    test("accepts an empty reasoning effort and a value that starts with a hyphen", () => {
+        expect(parseCommandLine(["--reasoning-effort", ""]).flagMap["reasoning-effort"]).toBe("");
+        expect(parseCommandLine(["--label=-local"]).flagMap.label).toBe("-local");
     });
 });

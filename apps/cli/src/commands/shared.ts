@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
-import { flagBoolean, flagString } from "../args.js";
+import { flagBoolean, flagString, UsageError } from "../args.js";
 import type { ApiClient } from "../client.js";
 import type { OutputMode } from "../output.js";
 
-export { flagBoolean, flagString };
+export { flagBoolean, flagString, UsageError };
 
 export interface CommandContext {
     client: ApiClient;
@@ -13,9 +13,6 @@ export interface CommandContext {
     argumentList: string[];
     write: (line: string) => void;
 }
-
-/** A mistake the user can fix by reading the message. Never a stack trace. */
-export class UsageError extends Error {}
 
 /** Rejects trailing text that parseInt would silently accept, such as "7abc". */
 export function parsePositiveInteger(raw: string, label = "id"): number {

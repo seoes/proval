@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import packageJson from "../package.json";
-import { parseCommandLine } from "./args.js";
+import { parseCommandLine, type ParsedCommandLine } from "./args.js";
 import { ApiClient, ApiError } from "./client.js";
 import { readStoredCredentials, resolveCredentials } from "./config.js";
 import { HELP_TEXT } from "./help.js";
@@ -27,7 +27,12 @@ const commandMap = {
 type CommandName = keyof typeof commandMap;
 
 export async function main(argvList: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
-    const parsed = parseCommandLine(argvList);
+    let parsed: ParsedCommandLine;
+    try {
+        parsed = parseCommandLine(argvList);
+    } catch (error) {
+        return reportError(error);
+    }
     const write = (line: string) => {
         if (line.length > 0) process.stdout.write(line + "\n");
     };
