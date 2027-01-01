@@ -532,6 +532,26 @@ describe("runAccessCommand", () => {
         });
     });
 
+    test("lists every missing default at once and does not update", async () => {
+        const freshAccess = Object.fromEntries(
+            Object.entries(accessResponse).map(([key, value]) => [key, key.startsWith("default") ? null : value]),
+        );
+        const { client, requestList } = makeClient(() => ({
+            body: { ...freshAccess, hasDefaultWebhookSecret: false, hasDefaultWebhookSigningToken: false },
+        }));
+        const { context } = makeContext(client, ["auto-create", "enable", "3"], {
+            mode: "json",
+            flagMap: { config: JSON.stringify({ defaultModelName: "model" }) },
+        });
+        const error = await runAccessCommand(context).catch((cause: unknown) => cause);
+        expect(error).toBeInstanceOf(UsageError);
+        for (const key of ["defaultWebhookSecret", "defaultModelProviderId", "defaultIssueMentionOnly"]) {
+            expect((error as Error).message).toContain(key);
+        }
+        expect((error as Error).message).not.toContain("defaultModelName");
+        expect(requestList.map((request) => request.method)).toEqual(["GET"]);
+    });
+
     test("reports why --config-file could not be read", async () => {
         const { client, requestList } = makeClient(() => ({ body: accessResponse }));
         const { context } = makeContext(client, ["auto-create", "enable", "3"], {

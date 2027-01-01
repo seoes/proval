@@ -144,7 +144,7 @@ main() {
         local attempt=1
         local raw_version=""
         while [ "$attempt" -le 3 ]; do
-            if raw_version="$(curl -fsSL "$latest_url" 2>/dev/null)"; then
+            if raw_version="$(curl -fsSL --proto-redir '=https' "$latest_url" 2>/dev/null)"; then
                 raw_version="${raw_version%$'\r'}"
                 if is_version "$raw_version"; then
                     version="$raw_version"
@@ -201,10 +201,10 @@ main() {
 
     local archive_path="${temp_dir}/${asset_name}"
     local sums_path="${temp_dir}/SHA256SUMS"
-    if ! curl -fsSL "$asset_url" -o "$archive_path"; then
+    if ! curl -fsSL --proto-redir '=https' "$asset_url" -o "$archive_path"; then
         fail "failed to download $asset_url"
     fi
-    if ! curl -fsSL "$sums_url" -o "$sums_path"; then
+    if ! curl -fsSL --proto-redir '=https' "$sums_url" -o "$sums_path"; then
         fail "failed to download $sums_url"
     fi
 

@@ -90,6 +90,14 @@ describe("shared helpers", () => {
         await expect(readSecret({ "secret-file": true })).rejects.toThrow(UsageError);
     });
 
+    test("reports an unreadable secret file as a usage error", async () => {
+        const error = await readSecret({ "secret-file": "/nonexistent/proval-secret" }).catch(
+            (cause: unknown) => cause,
+        );
+        expect(error).toBeInstanceOf(UsageError);
+        expect((error as Error).message).toContain("ENOENT");
+    });
+
     test("reads a secret from a file and strips one trailing newline", async () => {
         const directory = await mkdtemp(join(tmpdir(), "proval-cli-secret-"));
         try {

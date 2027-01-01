@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { configDirectory, maskToken, resolveCredentials } from "./config.js";
 
 describe("resolveCredentials", () => {
@@ -49,11 +50,11 @@ describe("resolveCredentials", () => {
 
 describe("configDirectory", () => {
     test("honours XDG_CONFIG_HOME when it is set", () => {
-        expect(configDirectory({ XDG_CONFIG_HOME: "/tmp/xdg" })).toBe("/tmp/xdg/proval");
+        expect(configDirectory({ XDG_CONFIG_HOME: "/tmp/xdg" })).toBe(join("/tmp/xdg", "proval"));
     });
 
     test("falls back to a dotfile under the home directory", () => {
-        expect(configDirectory({})).toContain(".config/proval");
+        expect(configDirectory({})).toContain(join(".config", "proval"));
     });
 });
 

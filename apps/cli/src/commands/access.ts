@@ -1,10 +1,10 @@
-import { readFile } from "node:fs/promises";
 import { isValidMaxRetries } from "@proval/types";
 import type { AccessProvider, AccessResponse, GitProviderRepositoryListResponse } from "@proval/types";
 import { formatValue, render, renderOne, type Column } from "../output.js";
 import {
     flagString,
     parsePositiveInteger,
+    readFlagFile,
     readSecret,
     requireConfirmation,
     type CommandContext,
@@ -198,17 +198,7 @@ export async function runAccessCommand(context: CommandContext): Promise<void> {
             }
             configText = rawConfig;
         } else {
-            const configPath = flagString(context.flagMap, "config-file");
-            if (!configPath) {
-                throw new UsageError("--config-file needs a path");
-            }
-            try {
-                configText = await readFile(configPath, "utf8");
-            } catch (error) {
-                throw new UsageError(
-                    `could not read --config-file: ${error instanceof Error ? error.message : String(error)}`,
-                );
-            }
+            configText = await readFlagFile(context.flagMap, "config-file");
         }
         let parsed: unknown;
         try {
@@ -228,6 +218,25 @@ export async function runAccessCommand(context: CommandContext): Promise<void> {
         }
         const current = await context.client.get<AccessResponse>(`/access/${id}`);
         const body = buildAccessUpdateBody(current, { ...validatedConfig, autoCreateEnabled: true });
+        // The API reports one missing default per request, and a new access has almost none of them.
+        const missingList = Object.keys(autoCreateConfigValidatorMap).filter(
+            (key) => key !== "defaultWebhookSecret" && key !== "defaultWebhookSigningToken" && (body[key] ?? "") === "",
+        );
+        const hasCredential =
+            current.hasDefaultWebhookSecret ||
+            validatedConfig.defaultWebhookSecret !== undefined ||
+            (current.provider === "gitlab" &&
+                (current.hasDefaultWebhookSigningToken || validatedConfig.defaultWebhookSigningToken !== undefined));
+        if (!hasCredential) {
+            missingList.unshift(
+                current.provider === "gitlab"
+                    ? "defaultWebhookSecret or defaultWebhookSigningToken"
+                    : "defaultWebhookSecret",
+            );
+        }
+        if (missingList.length > 0) {
+            throw new UsageError(`config is missing: ${missingList.join(", ")}`);
+        }
         const updated = await context.client.put<AccessResponse>(`/access/${id}`, body);
         context.write(renderOne(context.mode, updated));
         return;

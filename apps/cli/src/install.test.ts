@@ -205,6 +205,7 @@ function releaseRouteMap(
 interface ReleaseResponse {
     status?: number;
     body?: string | Uint8Array;
+    location?: string;
 }
 
 interface ReleaseServer {
@@ -222,6 +223,9 @@ function startServer(handler: (path: string, search: string) => ReleaseResponse)
             const url = new URL(request.url);
             requestPathList.push(url.pathname);
             const result = handler(url.pathname, url.search);
+            if (result.location !== undefined) {
+                return Response.redirect(result.location, 302);
+            }
             if (result.body === undefined) {
                 return new Response("not found", { status: result.status ?? 404 });
             }
@@ -465,6 +469,32 @@ describe("install.sh", () => {
                 },
             );
             expect(await readFile(installPath, "utf8")).toBe("old-binary");
+        });
+    });
+
+    bashTest("refuses a redirect to plain HTTP", async () => {
+        await withFixture(async (fixture) => {
+            const routeMap = releaseRouteMap("0.1.0", await buildArchive(fixture.directory, "0.1.0"));
+            await withReleaseServer(
+                (path) => routeMap[path] ?? {},
+                async (target) => {
+                    await withReleaseServer(
+                        (path) => ({ location: `${target.baseUrl}${path}` }),
+                        async (server) => {
+                            const result = await runInstall(
+                                [],
+                                installEnv(fixture, {
+                                    PROVAL_CLI_BASE_URL: server.baseUrl,
+                                    PROVAL_CLI_VERSION: "0.1.0",
+                                }),
+                            );
+                            expect(result.exitCode).not.toBe(0);
+                            expect(result.stderr).toContain("failed to download");
+                            expect(target.requestPathList).toEqual([]);
+                        },
+                    );
+                },
+            );
         });
     });
 

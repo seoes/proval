@@ -47,6 +47,31 @@ function Install-Proval {
         throw "PROVAL_CLI_BASE_URL must use HTTPS (HTTP is allowed only for 127.0.0.1 or localhost)."
     }
 
+    # Windows PowerShell follows a redirect from HTTPS to HTTP, so each hop is checked here.
+    function Get-ReleaseFile([Uri]$url) {
+        for ($hop = 0; $hop -lt 10; $hop++) {
+            $request = [System.Net.WebRequest]::Create($url)
+            $request.AllowAutoRedirect = $false
+            $request.UserAgent = "proval-install"
+            $response = $request.GetResponse()
+            try {
+                $location = $response.Headers["Location"]
+                if ([string]::IsNullOrEmpty($location)) {
+                    $buffer = New-Object System.IO.MemoryStream
+                    $response.GetResponseStream().CopyTo($buffer)
+                    return ,$buffer.ToArray()
+                }
+            } finally {
+                $response.Close()
+            }
+            $url = New-Object System.Uri($url, $location)
+            if ($url.Scheme -cne "https") {
+                throw "Refusing a redirect to $url because it does not use HTTPS."
+            }
+        }
+        throw "Too many redirects while downloading a release file."
+    }
+
     $version = ""
     if (-not [string]::IsNullOrWhiteSpace($env:PROVAL_CLI_VERSION)) {
         $pinnedVersion = $env:PROVAL_CLI_VERSION
@@ -58,12 +83,7 @@ function Install-Proval {
         $latestUrl = "$baseUrl/cli-latest/latest.txt"
         for ($attempt = 1; $attempt -le 3; $attempt++) {
             try {
-                $response = Invoke-WebRequest -Uri $latestUrl -UseBasicParsing
-                $content = $response.Content
-                if ($content -is [byte[]]) {
-                    $content = [System.Text.Encoding]::UTF8.GetString($content)
-                }
-                $candidate = ([string]$content).Trim()
+                $candidate = [System.Text.Encoding]::UTF8.GetString((Get-ReleaseFile $latestUrl)).Trim()
                 if ($candidate -match '^[0-9]+\.[0-9]+\.[0-9]+$') {
                     $version = $candidate
                     break
@@ -113,8 +133,8 @@ function Install-Proval {
 
         $archivePath = Join-Path $tempDir $assetName
         $sumsPath = Join-Path $tempDir "SHA256SUMS"
-        Invoke-WebRequest -Uri $assetUrl -OutFile $archivePath -UseBasicParsing
-        Invoke-WebRequest -Uri $sumsUrl -OutFile $sumsPath -UseBasicParsing
+        [System.IO.File]::WriteAllBytes($archivePath, (Get-ReleaseFile $assetUrl))
+        [System.IO.File]::WriteAllBytes($sumsPath, (Get-ReleaseFile $sumsUrl))
 
         $hashList = @()
         foreach ($line in Get-Content -Path $sumsPath) {

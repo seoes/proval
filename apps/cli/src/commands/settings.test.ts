@@ -112,6 +112,22 @@ describe("runSettingsCommand prompt", () => {
         });
     });
 
+    test("rejects an empty or unreadable prompt file without a request", async () => {
+        await withFile(" \n", async (path) => {
+            for (const [file, message] of [
+                [path, "prompt clear --yes"],
+                ["/nonexistent/proval-prompt.txt", "ENOENT"],
+            ]) {
+                const { client, requestList } = makeClient(() => ({ body: settingsResponse }));
+                const { context } = makeContext(client, ["prompt", "set"], { mode: "json", flagMap: { file } });
+                const error = await runSettingsCommand(context).catch((cause: unknown) => cause);
+                expect(error).toBeInstanceOf(UsageError);
+                expect((error as Error).message).toContain(message);
+                expect(requestList).toHaveLength(0);
+            }
+        });
+    });
+
     test("rejects a missing or oversized prompt file without a request", async () => {
         const missing = makeClient(() => ({ body: settingsResponse }));
         const missingContext = makeContext(missing.client, ["prompt", "set"], { mode: "json" }).context;

@@ -31,6 +31,19 @@ export function requireConfirmation(
     }
 }
 
+/** A bad path is a mistake in the flag, so it is a usage error rather than a failed request. */
+export async function readFlagFile(flagMap: Record<string, string | boolean>, name: string): Promise<string> {
+    const path = flagString(flagMap, name);
+    if (!path) {
+        throw new UsageError(`--${name} needs a path.`);
+    }
+    try {
+        return await readFile(path, "utf8");
+    } catch (error) {
+        throw new UsageError(`could not read --${name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+}
+
 /** Reads a secret from stdin or a file, never from an argument that lands in shell history. */
 export async function readSecret(flagMap: Record<string, string | boolean>): Promise<string> {
     const hasStdin = flagBoolean(flagMap, "secret-stdin");
@@ -38,16 +51,7 @@ export async function readSecret(flagMap: Record<string, string | boolean>): Pro
     if (hasStdin === hasFile) {
         throw new UsageError("Pass exactly one of --secret-stdin or --secret-file <path>.");
     }
-    let raw: string;
-    if (hasStdin) {
-        raw = await Bun.stdin.text();
-    } else {
-        const filePath = flagString(flagMap, "secret-file");
-        if (!filePath) {
-            throw new UsageError("--secret-file needs a path.");
-        }
-        raw = await readFile(filePath, "utf8");
-    }
+    const raw = hasStdin ? await Bun.stdin.text() : await readFlagFile(flagMap, "secret-file");
     const value = raw.replace(/\r?\n$/, "");
     if (value.trim().length === 0) {
         throw new UsageError("The secret is empty.");

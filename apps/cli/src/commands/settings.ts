@@ -1,8 +1,7 @@
-import { readFile } from "node:fs/promises";
 import { USER_PROMPT_MAX_LENGTH } from "@proval/types";
 import type { InstanceSettingResponse, InstanceSettingUpdateInput } from "@proval/types";
 import { renderOne } from "../output.js";
-import { flagString, requireConfirmation, type CommandContext, UsageError } from "./shared.js";
+import { readFlagFile, requireConfirmation, type CommandContext, UsageError } from "./shared.js";
 
 const settableFieldList = [
     "isAuthEnabled",
@@ -27,11 +26,12 @@ export async function runSettingsCommand(context: CommandContext): Promise<void>
             return;
         }
         if (action === "set") {
-            const filePath = flagString(context.flagMap, "file");
-            if (!filePath) {
-                throw new UsageError("proval settings prompt set --file <path>");
+            const userPrompt = (await readFlagFile(context.flagMap, "file")).trim();
+            if (!userPrompt) {
+                throw new UsageError(
+                    "The prompt file is empty. Run 'proval settings prompt clear --yes' to clear the instance prompt.",
+                );
             }
-            const userPrompt = (await readFile(filePath, "utf8")).trim();
             if (userPrompt.length > USER_PROMPT_MAX_LENGTH) {
                 throw new UsageError(`Custom instructions must be at most ${USER_PROMPT_MAX_LENGTH} characters`);
             }

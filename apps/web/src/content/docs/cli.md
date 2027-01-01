@@ -219,6 +219,32 @@ Activity status values are `queued`, `started`, `completed`, `failed`, and `canc
 
 `access auto-create enable` accepts exactly one of `--config <json>` or `--config-file <path>`. The config accepts only `default*` fields of the access update input. Unknown keys and invalid value types are rejected before the request. The JSON may contain `defaultWebhookSecret` or `defaultWebhookSigningToken`, so use `--config-file` and protect that file instead of passing secrets as an argument. The command preserves existing default fields and turns `autoCreateEnabled` on.
 
+Stored and supplied defaults together must be complete. A new access has almost no stored defaults, so the first config needs every field below. The command lists all missing fields before it changes anything. GitLab also accepts `defaultWebhookSigningToken` in place of `defaultWebhookSecret`.
+
+```json
+{
+    "defaultWebhookSecret": "<webhook secret>",
+    "defaultModelProviderId": 1,
+    "defaultModelName": "<model name>",
+    "defaultLanguage": "English",
+    "defaultPrEnabled": true,
+    "defaultPrMinAccessLevel": 0,
+    "defaultPrInlineReview": true,
+    "defaultPrReviewOnPush": "on_every_push",
+    "defaultPrReviewOnTrigger": true,
+    "defaultPrReviewOnClose": "continue",
+    "defaultPrIgnoreDraft": true,
+    "defaultPrReplyEnabled": true,
+    "defaultPrMentionOnly": false,
+    "defaultIssueEnabled": true,
+    "defaultIssueMinAccessLevel": 0,
+    "defaultIssueCommentOnOpenEnabled": true,
+    "defaultIssueLabelOnOpenEnabled": true,
+    "defaultIssueReplyEnabled": true,
+    "defaultIssueMentionOnly": false
+}
+```
+
 `access auto-create disable --yes` clears stored auto create defaults and secrets. `access delete --yes` removes the access configuration.
 
 ### Settings and tokens
@@ -232,7 +258,7 @@ Activity status values are `queued`, `started`, `completed`, `failed`, and `canc
 
 `settings set` accepts `isAuthEnabled`, `isRegistrationEnabled`, `isRerunInterruptedActivity`, and `isWaitForRunningActivityOnShutdown`. It reads the current settings and sends the full settings object with the changed field.
 
-`settings prompt get` reads `userPrompt` from the settings endpoint. `settings prompt set` trims the file, enforces the `50000` character limit from `USER_PROMPT_MAX_LENGTH`, and sends `userPrompt`. `settings prompt clear` sends `userPrompt: null` and requires `--yes`.
+`settings prompt get` reads `userPrompt` from the settings endpoint. `settings prompt set` trims the file, rejects an empty one, enforces the `50000` character limit from `USER_PROMPT_MAX_LENGTH`, and sends `userPrompt`. `settings prompt clear` sends `userPrompt: null` and requires `--yes`.
 
 ## Output modes
 

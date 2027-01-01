@@ -122,11 +122,14 @@ jobs:
         runs-on: ubuntu-latest
         permissions:
             contents: write
+        outputs:
+            latest_version: ${{ steps.pointer.outputs.latest_version }}
         env:
             GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
             GH_REPO: ${{ github.repository }}
         steps:
             - name: Update cli-latest release
+              id: pointer
               shell: bash
               env:
                   TAG: ${{ github.ref_name }}
@@ -155,11 +158,13 @@ jobs:
                       fi
                       if [ "$version" = "$current_version" ]; then
                           echo "cli-latest already points to $version"
+                          echo "latest_version=$version" >> "$GITHUB_OUTPUT"
                           exit 0
                       fi
                       newest="$(printf '%s\n%s\n' "$current_version" "$version" | sort -V | tail -n 1)"
                       if [ "$newest" != "$version" ]; then
                           echo "cli-latest already points to newer $current_version; not updating to $version"
+                          echo "latest_version=$current_version" >> "$GITHUB_OUTPUT"
                           exit 0
                       fi
                   fi
@@ -173,6 +178,7 @@ jobs:
                   printf '%s\n' "$version" > "$work_dir/latest.txt"
                   gh release upload cli-latest "$work_dir/latest.txt" --clobber
                   echo "Updated cli-latest to $version"
+                  echo "latest_version=$version" >> "$GITHUB_OUTPUT"
 
     verify:
         name: Verify published install
@@ -187,6 +193,7 @@ jobs:
               shell: bash
               env:
                   TAG: ${{ github.ref_name }}
+                  EXPECTED_LATEST: ${{ needs.pointer.outputs.latest_version }}
               run: |
                   set -euo pipefail
                   version="${TAG#cli-}"
@@ -200,16 +207,17 @@ jobs:
                   test "$("$fixed_dir/proval" --version)" = "proval $version"
 
                   latest_version=""
-                  for attempt in 1 2 3 4 5; do
-                      if latest_version="$(curl -fsSL "$base_url/cli-latest/latest.txt" 2>/dev/null)"; then
-                          latest_version="$(printf '%s' "$latest_version" | tr -d '\r\n')"
+                  # The replaced pointer can be served from a cache for a while.
+                  for _ in {1..12}; do
+                      latest_version="$(curl -fsSL "$base_url/cli-latest/latest.txt" 2>/dev/null | tr -d '\r\n' || true)"
+                      if [ "$latest_version" = "$EXPECTED_LATEST" ]; then
                           break
                       fi
-                      sleep 2
+                      sleep 10
                   done
-                  if [ -z "$latest_version" ]; then
-                      echo "Could not read cli-latest/latest.txt" >&2
+                  if [ -z "$EXPECTED_LATEST" ] || [ "$latest_version" != "$EXPECTED_LATEST" ]; then
+                      echo "cli-latest serves '$latest_version' but expected '$EXPECTED_LATEST'" >&2
                       exit 1
                   fi
                   PROVAL_CLI_BASE_URL="$base_url" PROVAL_INSTALL_DIR="$latest_dir" bash apps/web/static/cli/install.sh
-                  test "$("$latest_dir/proval" --version)" = "proval $latest_version"
+                  test "$("$latest_dir/proval" --version)" = "proval $EXPECTED_LATEST"
