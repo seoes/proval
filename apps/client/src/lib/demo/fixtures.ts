@@ -1058,12 +1058,7 @@ export function getActivityLogsById(id: number): ActivityLogResponse | undefined
     if (!activity) return undefined;
 
     const repository = activity.repositoryId != null ? getRepositoryById(activity.repositoryId) : undefined;
-    const isInlineReview =
-        activity.type === "pr_review"
-            ? (repository?.prInlineReview ?? true)
-            : activity.type === "pr_reply"
-              ? activity.targetInlineReviewId != null
-              : false;
+    const isInlineReview = repository?.prInlineReview ?? true;
 
     return {
         status: activity.status,

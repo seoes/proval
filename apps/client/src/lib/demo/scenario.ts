@@ -831,7 +831,7 @@ export function clearAuditEvent(): void {
         anchor: "function escapeCsvField(value: string): string {",
         author: "Mina Park",
         question: "Should this helper also handle values that start with an equals sign?",
-        reply: "Good catch. I will prefix those values with a single quote and add a regression test.",
+        reply: "Yes. `escapeCsvField` only quotes values with a comma, quote, or line break, so a customer name that starts with an equals sign is written as a live formula. Prefix values that start with `=`, `+`, `-`, or `@` with a single quote before the quoting step, and add a test for it.",
     },
     issue: {
         title: "Invoice export misses the final day of a filtered range",
@@ -840,9 +840,9 @@ export function clearAuditEvent(): void {
         author: "Riley Chen",
         label: "bug",
         openComment:
-            "Thanks for the report. I checked the invoice query path and the export filter builds the end date at midnight, so invoices issued later that day are dropped. I will open a fix that uses the end of the selected day.",
+            "Thanks for the report. `buildFilter` in `src/billing/export/export-invoice.route.ts` sets the end date to midnight UTC, so invoices issued later that day are dropped. `parseInvoiceFilter` in `src/billing/invoice/invoice-query.ts` already uses the end of the day, so reusing it should fix the range.",
         question: "Can we add a regression test for an invoice issued late on the end date?",
-        reply: "Yes. The new export test will include an invoice issued in the evening and assert that it appears in the CSV.",
+        reply: "Yes. `src/billing/export/invoice-csv.test.ts` only covers formatting. Add a route test with an invoice issued at 18:00 UTC on the end date and check that its number appears in the CSV.",
         relatedList: [
             { number: 134, title: "Add status filter to the invoice history page", state: "merged" },
             { number: 136, title: "Record audit events for billing exports", state: "closed" },
@@ -1356,7 +1356,7 @@ export function parseSocketMessage(message: string): unknown {
         anchor: "export function subscribeUnreadCount(listener: NotificationStoreListener): () => void {",
         author: "Jonas Reed",
         question: "Should a new subscriber receive the current unread count immediately?",
-        reply: "Yes. I will pass unreadCount into the initial callback and add a test for a preloaded count.",
+        reply: "Yes. `subscribeUnreadCount` calls `listener(0)`, which overwrites the count the bell has just rendered. Call `listener(unreadCount)` instead and cover a preloaded count in a test.",
     },
     issue: {
         title: "Notification badge resets to zero when the bell mounts",
@@ -1365,9 +1365,9 @@ export function parseSocketMessage(message: string): unknown {
         author: "Priya Shah",
         label: "bug",
         openComment:
-            "Thanks for the report. The new subscriber callback receives zero instead of the current count, so the bell renders an empty badge on mount. I will fix the initial callback and add a regression test.",
+            "Thanks for the report. `subscribeUnreadCount` in `src/notifications/unread-store.ts` sends zero to each new subscriber, so the bell shows an empty badge on mount. Passing the current `unreadCount` should fix it.",
         question: "Can we cover the preloaded count case in the bell test?",
-        reply: "Yes. The regression test will set an unread count before mounting the bell and assert the badge stays visible.",
+        reply: "Yes. Call `setUnreadCount(3)` before `createNotificationBell` and check that the element shows 3. The current code fails that check because the count resets to 0.",
         relatedList: [
             { number: 212, title: "Add shared notification store for the header badge", state: "merged" },
             { number: 214, title: "Reconnect notification socket after sleep", state: "opened" },
@@ -1841,7 +1841,7 @@ export async function countSessionByUser(userId: string): Promise<number> {
         anchor: "export async function rotateRefreshToken(tokenHash: string): Promise<RefreshTokenRecord> {",
         author: "Nora Ellis",
         question: "Should rotation consume the old record before issuing the replacement?",
-        reply: "Yes. I will switch to an atomic compare and set and add a concurrent reuse test.",
+        reply: "Yes. `rotateRefreshToken` issues the replacement before it revokes the old record, so two parallel calls can both pass the active check. Revoke the old record in one atomic step first, and reject the call if it was already revoked.",
     },
     issue: {
         title: "Concurrent refresh requests create two active sessions",
@@ -1850,9 +1850,9 @@ export async function countSessionByUser(userId: string): Promise<number> {
         author: "Owen Price",
         label: "security",
         openComment:
-            "Thanks for the report. Rotation checks the active record before revoking it, so parallel refreshes can both pass the check. I will make consumption atomic and add a reuse test.",
+            "Thanks for the report. `rotateRefreshToken` in `src/auth/refresh-token-store.ts` checks the record, issues a new token, and only then revokes the old one. Parallel requests can both pass the check. Revoking the old record atomically first would leave one active token.",
         question: "Can we test two parallel rotations with the same token?",
-        reply: "Yes. The test will start both rotations together and assert that exactly one succeeds.",
+        reply: "Yes. `src/auth/refresh-token.test.ts` only covers sequential rotation. Start two `rotateRefreshToken` calls with the same hash through `Promise.allSettled` and check that exactly one is fulfilled.",
         relatedList: [
             { number: 71, title: "Store refresh tokens with hashed values", state: "merged" },
             { number: 74, title: "Clear session cookie when refresh fails", state: "closed" },
@@ -2322,7 +2322,7 @@ export function tokenHashPrefix(tokenHash: string): string {
         anchor: "recordPasswordResetRequest(email, now);",
         author: "Nora Ellis",
         question: "Should the limiter key be normalized before both calls?",
-        reply: "Yes. I will normalize the email once and use that value for the check and the record call.",
+        reply: "Yes. The check uses `email.toLowerCase()` but the record call keeps the original casing, so mixed case requests do not count toward the checked bucket. Normalize the email once and pass that value to both calls.",
     },
     issue: {
         title: "Password reset emails can be requested without a limit",
@@ -2331,9 +2331,9 @@ export function tokenHashPrefix(tokenHash: string): string {
         author: "Owen Price",
         label: "bug",
         openComment:
-            "Thanks for the report. The route checks the lowercase address but records the original casing, so mixed case requests land in different buckets. I will normalize the key before both calls.",
+            "Thanks for the report. `src/auth/password-reset.route.ts` checks the lowercase address but records the original casing, so mixed case requests land in different buckets. Using one normalized key for both calls should fix it.",
         question: "Could we add a test for mixed case email addresses?",
-        reply: "Yes. The route test will send the same address with two casings and assert the limiter rejects the extra request.",
+        reply: "Yes. `src/auth/password-reset.test.ts` calls the limiter directly, so it misses the mismatch in the route. Send five mixed case requests through `handlePasswordResetRequest`, then check that the sixth returns 429.",
         relatedList: [
             { number: 72, title: "Add password reset token repository", state: "merged" },
             { number: 76, title: "Send reset email with expiry copy", state: "closed" },
@@ -2784,7 +2784,7 @@ def month_start(value: str) -> str:
         anchor: "ratio = float(spent_amount / budget.limit_amount)",
         author: "Tariq Walsh",
         question: "Should a zero budget limit produce an alert instead of dividing by zero?",
-        reply: "Yes. I will report the full spent amount as overrun when the limit is zero and add a test.",
+        reply: "Yes. `Budget` only rejects negative limits, so a zero limit with any spending raises `ZeroDivisionError` here. Handle that case before the division and report the full spent amount as the overrun.",
     },
     issue: {
         title: "Monthly budget check stops when a category has a zero limit",
@@ -2793,9 +2793,9 @@ def month_start(value: str) -> str:
         author: "Jules Bennett",
         label: "bug",
         openComment:
-            "Thanks for the report. The alert builder divides by the budget limit without guarding zero, so the run stops before other categories are processed. I will handle zero limits and add a test.",
+            "Thanks for the report. `build_budget_alert` in `expense_tracker/budget/alert.py` divides by the limit without a zero check. The error stops `check_month` before it reaches the remaining categories. Handling a zero limit before the division should fix both problems.",
         question: "Can we add a test for a zero limit budget with spending?",
-        reply: "Yes. The new test will set a zero limit and assert that the overrun equals the spent amount.",
+        reply: "Yes. `expense_tracker/budget/test_budget_alert.py` has no zero limit case. Use a limit of 0.00 with spending of 50.00 and check that `overrun_amount` is 50.00.",
         relatedList: [
             { number: 31, title: "Add category budgets for each month", state: "merged" },
             { number: 33, title: "Send notification when a budget is exceeded", state: "closed" },
@@ -3306,7 +3306,7 @@ def error_row_numbers(errors: list[CsvImportError]) -> list[int]:
         anchor: "except (InvalidOperation, ValueError):",
         author: "Tariq Walsh",
         question: "Should malformed rows fail the whole import or be reported with row numbers?",
-        reply: "I will return a row error list and fail the import unless partial mode is requested.",
+        reply: "Fail the import by default and report the row numbers. The importer currently skips these rows with `continue`, so the user only sees a lower count. Partial import is safer as an explicit option that also returns the row errors.",
     },
     issue: {
         title: "Imported transaction CSV silently drops rows with bad amounts",
@@ -3315,9 +3315,9 @@ def error_row_numbers(errors: list[CsvImportError]) -> list[int]:
         author: "Jules Bennett",
         label: "bug",
         openComment:
-            "Thanks for the report. The importer catches amount and validation errors and continues without recording row failures. I will collect row errors and return them from the import route.",
+            "Thanks for the report. `import_expense_csv` in `expense_tracker/import/csv_importer.py` skips rows with invalid values and does not record them, so the route only returns a count. Collecting the row errors and returning them from `import_transaction_csv` would show which rows failed.",
         question: "Can we include the row number in the import error response?",
-        reply: "Yes. The parser will track row numbers and return structured errors with the imported count.",
+        reply: "Yes. `CsvImportError` already has a `row_number` field, and `row_error_list` formats errors with it. The importer needs to record the number for each failed row, and the route can return that list with the imported count.",
         relatedList: [
             { number: 30, title: "Add manual expense entry form", state: "merged" },
             { number: 34, title: "Show import summary after upload", state: "opened" },

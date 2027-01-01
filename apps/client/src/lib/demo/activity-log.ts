@@ -173,7 +173,9 @@ class ScenarioToolRuntime {
     private readonly pathList: string[];
     private readonly changedFileList: PreparedFile[];
     private readonly handoffList: HandoffRecord[] = [];
+    private readonly targetCreatedAt: string;
     private commentCount = 0;
+    private executedAtMs = 0;
 
     constructor(
         private readonly scenario: Scenario,
@@ -210,6 +212,8 @@ class ScenarioToolRuntime {
             });
         }
         this.pathList = [...this.fileMap.keys()].sort();
+        const activityStartMs = (activity.startedAt ?? activity.createdAt).getTime();
+        this.targetCreatedAt = new Date(activityStartMs - 60_000).toISOString();
         for (const unit of scenario.unitList) {
             for (const finding of unit.findingList) {
                 this.findAnchorLine(finding.path, finding.anchor);
@@ -295,7 +299,13 @@ class ScenarioToolRuntime {
         };
     }
 
-    executeTool(name: string, args: Record<string, unknown>, unitIndex?: number): ToolExecutionResult {
+    executeTool(
+        name: string,
+        args: Record<string, unknown>,
+        unitIndex: number | undefined,
+        executedAtMs: number,
+    ): ToolExecutionResult {
+        this.executedAtMs = executedAtMs;
         const result = this.runTool(name, args, unitIndex);
         const message = typeof result === "string" ? result : JSON.stringify(result);
         const isError =
@@ -624,10 +634,6 @@ class ScenarioToolRuntime {
         return this.activity.targetCommentId ?? 700000000 + this.activity.id;
     }
 
-    private fixedTimestamp(minuteOffset: number): string {
-        return new Date(Date.UTC(2026, 0, 1) + (this.activity.id * 24 + minuteOffset) * 60_000).toISOString();
-    }
-
     private previewBody(body: string): string {
         return body.length > 100 ? body.slice(0, 100) + "..." : body;
     }
@@ -644,7 +650,7 @@ class ScenarioToolRuntime {
             id,
             body,
             author: "proval-demo",
-            createdAt: this.fixedTimestamp(this.commentCount),
+            createdAt: new Date(this.executedAtMs).toISOString(),
         };
     }
 
@@ -674,7 +680,7 @@ class ScenarioToolRuntime {
             id: Number(args.commentId),
             body: this.scenario.thread.question,
             author: this.scenario.thread.author,
-            createdAt: this.fixedTimestamp(0),
+            createdAt: this.targetCreatedAt,
         };
     }
 
@@ -684,7 +690,7 @@ class ScenarioToolRuntime {
         const comment = {
             id: this.getCommentId(),
             author: this.scenario.thread.author,
-            createdAt: this.fixedTimestamp(0),
+            createdAt: this.targetCreatedAt,
             bodyPreview: this.previewBody(this.scenario.thread.question),
         };
         return {
@@ -702,12 +708,12 @@ class ScenarioToolRuntime {
             id: this.activity.targetInlineReviewId ?? "discussion-" + this.activity.id,
             path: this.scenario.thread.path,
             isResolved: false,
-            createdAt: this.fixedTimestamp(0),
+            createdAt: this.targetCreatedAt,
             commentList: [
                 {
                     id: this.getCommentId(),
                     author: this.scenario.thread.author,
-                    createdAt: this.fixedTimestamp(0),
+                    createdAt: this.targetCreatedAt,
                     bodyPreview: this.previewBody(this.scenario.thread.question),
                 },
             ],
@@ -725,7 +731,7 @@ class ScenarioToolRuntime {
             id: Number(args.commentId),
             body: this.scenario.thread.question,
             author: this.scenario.thread.author,
-            createdAt: this.fixedTimestamp(0),
+            createdAt: this.targetCreatedAt,
         };
     }
 
@@ -744,7 +750,7 @@ class ScenarioToolRuntime {
             id: Number(args.commentId),
             body: this.scenario.issue.question,
             author: this.scenario.issue.author,
-            createdAt: this.fixedTimestamp(0),
+            createdAt: this.targetCreatedAt,
         };
     }
 
@@ -758,7 +764,7 @@ class ScenarioToolRuntime {
                       {
                           id: this.getCommentId(),
                           author: this.scenario.issue.author,
-                          createdAt: this.fixedTimestamp(0),
+                          createdAt: this.targetCreatedAt,
                           bodyPreview: this.previewBody(this.scenario.issue.question),
                       },
                   ];
@@ -915,7 +921,12 @@ export function buildActivityLog(
                     (stepIndex + 0.55 + (callCount > 1 ? (0.25 * callIndex) / (callCount - 1) : 0)) / loggedStepCount;
                 const pairKey = `pending-${callSequence}`;
                 callSequence += 1;
-                const execution = runtime.executeTool(call.name, call.args, call.unitId);
+                const execution = runtime.executeTool(
+                    call.name,
+                    call.args,
+                    call.unitId,
+                    timestampMsAt(fractionAtLocal(resultLocal)),
+                );
                 pushEntry(
                     {
                         type: "tool-call",

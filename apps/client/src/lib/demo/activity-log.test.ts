@@ -82,6 +82,16 @@ function assertToolBindings(entries: ActivityLogEntry[], context: string): void 
         assert.ok(outcome, `${context} missing outcome for ${call.toolCallId}`);
         assert.equal(outcome.toolName, call.toolName, `${context} toolName mismatch`);
         assert.equal(outcome.label, call.label, `${context} label mismatch`);
+        if (outcome.type === "tool-error") {
+            const isMissingFileProbe =
+                call.label.endsWith("] Plan") &&
+                call.toolName === "get_file_content" &&
+                /^\{"error":"File not found: [^"]*\.missing/.test(outcome.message);
+            const isRateLimit =
+                ["get_pull_request_comment_list", "get_issue_comment_list"].includes(call.toolName) &&
+                outcome.message === "Git provider API rate limit exceeded";
+            assert.ok(isMissingFileProbe || isRateLimit, `${context} unexpected error: ${outcome.message}`);
+        }
 
         assert.doesNotThrow(() => JSON.parse(call.message), `${context} invalid JSON arguments for ${call.toolName}`);
         const callKey = `${call.toolName}\0${call.message}`;
@@ -303,9 +313,14 @@ describe("demo activity logs", () => {
             const shiftedLoadedAt = new Date(loadedAt.getTime() + deltaMs);
             const shiftedEntries = buildActivityLog(shiftedActivity, true, shiftedLoadedAt);
 
+            const expectedShiftedMessageList = baseEntries.map((entry) =>
+                entry.message.replace(/"createdAt":"([^"]+)"/g, (_match, value: string) => {
+                    return `"createdAt":"${new Date(Date.parse(value) + deltaMs).toISOString()}"`;
+                }),
+            );
             assert.deepEqual(
                 shiftedEntries.map((entry) => entry.message),
-                baseEntries.map((entry) => entry.message),
+                expectedShiftedMessageList,
                 `${activity.type}/${activity.status} shifted messages`,
             );
             for (const [index, entry] of shiftedEntries.entries()) {
@@ -327,9 +342,11 @@ describe("demo activity logs", () => {
                 queuedAt: new Date(activity.queuedAt.getTime() + 2),
             };
             const jitteredEntries = buildActivityLog(jitteredActivity, true, new Date(loadedAt.getTime() + 4));
+            const normalizeCreatedAt = (message: string): string =>
+                message.replace(/"createdAt":"[^"]+"/g, '"createdAt":"<timestamp>"');
             assert.deepEqual(
-                jitteredEntries.map((entry) => entry.message),
-                baseEntries.map((entry) => entry.message),
+                jitteredEntries.map((entry) => normalizeCreatedAt(entry.message)),
+                baseEntries.map((entry) => normalizeCreatedAt(entry.message)),
                 `${activity.type}/${activity.status} jitter messages`,
             );
         }
@@ -387,6 +404,9 @@ describe("demo activity logs", () => {
             assert.ok(resultEntry.message.includes(`in=${activity.inputToken ?? 0}`));
             assert.ok(resultEntry.message.includes(`cached=${activity.cachedInputToken ?? 0}`));
             assert.ok(resultEntry.message.includes(`out=${activity.outputToken ?? 0}`));
+            const toolErrorList = entries.filter((entry) => entry.type === "tool-error");
+            assert.equal(toolErrorList.length, 1, `${activity.id} tool error count`);
+            assert.equal(toolErrorList[0]?.toolName, "get_file_content");
         }
     });
 
@@ -560,6 +580,143 @@ describe("demo activity logs", () => {
             nullEntries.some((entry) => entry.message.startsWith("not approved:")),
             false,
         );
+    });
+
+    test("Proval comments do not promise code changes", () => {
+        for (const { title, thread, issue } of scenarioList) {
+            for (const body of [thread.reply, issue.openComment, issue.reply]) {
+                assert.doesNotMatch(body, /\bwill\b/i, title);
+            }
+        }
+    });
+
+    test("completed reply and issue comments match speaker direction and timestamps", () => {
+        const postedToolNameSet = new Set([
+            "post_reply_comment",
+            "post_pull_request_inline_review_reply",
+            "post_issue_comment",
+            "post_issue_reply",
+        ]);
+        const fetchedToolNameSet = new Set([
+            "get_pull_request_comment",
+            "get_pull_request_comment_list",
+            "get_pull_request_inline_review_list",
+            "get_pull_request_inline_review_comment",
+            "get_issue_comment",
+            "get_issue_comment_list",
+        ]);
+        const replyOrIssueList = demoActivityLogList.filter(
+            ({ activity }) =>
+                activity.status === "completed" &&
+                (activity.type === "pr_reply" || activity.type === "issue_open" || activity.type === "issue_reply"),
+        );
+        assert.ok(replyOrIssueList.length > 0);
+
+        for (const { activity, log } of replyOrIssueList) {
+            assert.ok(log);
+            const entries = log.entryList;
+            const firstTimestamp = entries[0]?.timestamp;
+            assert.ok(firstTimestamp);
+            const candidateList = scenarioList.filter(
+                (scenario) => scenario.repositoryPath === activity.repositoryPath,
+            );
+            const scenario = candidateList[activity.targetIid % 2] ?? candidateList[0] ?? scenarioList[0];
+            assert.ok(scenario);
+            const humanAuthor = activity.type === "pr_reply" ? scenario.thread.author : scenario.issue.author;
+            const mention = humanAuthor.toLowerCase().replace(/[^a-z0-9]/g, "") || "user";
+            const expectedPostedBody =
+                activity.type === "pr_reply"
+                    ? "@" + mention + "\n\n" + scenario.thread.reply
+                    : activity.type === "issue_open"
+                      ? scenario.issue.openComment
+                      : "@" + mention + "\n\n" + scenario.issue.reply;
+
+            const callList = entries.filter(isToolCall);
+            const outcomeMap = new Map(entries.filter(isToolOutcome).map((outcome) => [outcome.toolCallId, outcome]));
+            let postedCount = 0;
+            let fetchedCount = 0;
+            for (const call of callList) {
+                const outcome = outcomeMap.get(call.toolCallId);
+                assert.ok(outcome, `${activity.id} missing outcome for ${call.toolName}`);
+                if (postedToolNameSet.has(call.toolName)) {
+                    assert.equal(outcome.type, "tool-result");
+                    const posted = JSON.parse(outcome.message) as {
+                        author?: unknown;
+                        body?: unknown;
+                        createdAt?: unknown;
+                    };
+                    assert.equal(posted.author, "proval-demo", `${activity.id} posted author`);
+                    assert.equal(posted.createdAt, outcome.timestamp, `${activity.id} posted timestamp`);
+                    assert.equal(posted.body, expectedPostedBody, `${activity.id} posted body`);
+                    if (activity.type !== "issue_open") {
+                        assert.ok(
+                            typeof posted.body === "string" && posted.body.startsWith("@" + mention + "\n\n"),
+                            `${activity.id} posted mention`,
+                        );
+                    }
+                    postedCount += 1;
+                }
+                if (fetchedToolNameSet.has(call.toolName)) {
+                    assert.equal(outcome.type, "tool-result");
+                    const parsed = JSON.parse(outcome.message) as unknown;
+                    const commentRecordList: { author: string; createdAt: string }[] = [];
+                    const collectCommentRecordList = (value: unknown): void => {
+                        if (!value || typeof value !== "object") return;
+                        if (Array.isArray(value)) {
+                            for (const item of value) collectCommentRecordList(item);
+                            return;
+                        }
+                        const record = value as {
+                            author?: unknown;
+                            createdAt?: unknown;
+                            itemList?: unknown;
+                            commentList?: unknown;
+                        };
+                        if (typeof record.author === "string" && typeof record.createdAt === "string") {
+                            commentRecordList.push({ author: record.author, createdAt: record.createdAt });
+                        }
+                        if (record.itemList !== undefined) collectCommentRecordList(record.itemList);
+                        if (record.commentList !== undefined) collectCommentRecordList(record.commentList);
+                    };
+                    collectCommentRecordList(parsed);
+                    for (const comment of commentRecordList) {
+                        assert.equal(comment.author, humanAuthor, `${activity.id} fetched author`);
+                        assert.ok(
+                            Date.parse(comment.createdAt) < Date.parse(firstTimestamp),
+                            `${activity.id} fetched comment before first log`,
+                        );
+                        fetchedCount += 1;
+                    }
+                    if (
+                        call.toolName === "get_pull_request_comment" ||
+                        call.toolName === "get_pull_request_inline_review_comment"
+                    ) {
+                        const comment = JSON.parse(outcome.message) as { body?: unknown; author?: unknown };
+                        assert.equal(comment.body, scenario.thread.question, `${activity.id} PR question`);
+                        assert.equal(comment.author, scenario.thread.author, `${activity.id} PR question author`);
+                    }
+                    if (call.toolName === "get_issue_comment") {
+                        const comment = JSON.parse(outcome.message) as { body?: unknown; author?: unknown };
+                        assert.equal(comment.body, scenario.issue.question, `${activity.id} issue question`);
+                        assert.equal(comment.author, scenario.issue.author, `${activity.id} issue question author`);
+                    }
+                }
+                if (call.toolName === "get_issue_detail") {
+                    const detail = JSON.parse(outcome.message) as {
+                        title?: unknown;
+                        description?: unknown;
+                        author?: unknown;
+                    };
+                    assert.equal(detail.title, scenario.issue.title, `${activity.id} issue title`);
+                    assert.equal(detail.description, scenario.issue.description, `${activity.id} issue description`);
+                    assert.equal(detail.author, scenario.issue.author, `${activity.id} issue author`);
+                }
+            }
+            assert.ok(postedCount > 0, `${activity.id} posted comment count`);
+            if (activity.type !== "issue_open") {
+                assert.ok(fetchedCount > 0, `${activity.id} fetched comment count`);
+            }
+        }
     });
 
     test("all scenario anchors match exactly one head line inside a diff hunk", () => {
