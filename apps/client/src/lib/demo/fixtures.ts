@@ -1,9 +1,9 @@
 import type {
     AccessResponse,
-    ActivityLogEntry,
     ActivityLogResponse,
     ActivityResponse,
     ActivitySummaryResponse,
+    ArtifactResponse,
     DashboardRange,
     GitHubAppResponse,
     GitHubInstallationResponse,
@@ -16,6 +16,11 @@ import type {
     TokenSeriesPoint,
 } from "@proval/types";
 import { dateOnlyToLocalDate, parseDateOnlyEndExclusiveLocal } from "$lib/utils/date.js";
+import { buildActivityLog } from "./activity-log.js";
+import { mulberry32, randInt } from "./random.js";
+
+// One module-load timestamp keeps in-progress demo logs stable across calls.
+const activityLogLoadedAt = new Date();
 
 function minutesAgo(minutes: number): Date {
     return new Date(Date.now() - minutes * 60 * 1000);
@@ -28,21 +33,6 @@ function daysAgo(days: number): Date {
 const MODEL_QWEN = "Qwen/Qwen3.8-27B";
 const MODEL_GEMMA = "google/gemma-4-12b";
 const MODEL_OPUS = "anthropic/claude-opus-5.2";
-
-/** Deterministic PRNG so demo charts stay stable across reloads. */
-function mulberry32(seed: number): () => number {
-    return () => {
-        seed |= 0;
-        seed = (seed + 0x6d2b79f5) | 0;
-        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-function randInt(rng: () => number, min: number, max: number): number {
-    return Math.floor(rng() * (max - min + 1)) + min;
-}
 
 export const modelProviderList: ModelProviderResponse[] = [
     {
@@ -183,7 +173,7 @@ export const repositoryList: RepositoryResponse[] = [
         autoRetry: false,
         maxRetries: 1,
         prTriageEnabled: false,
-        prArtifactEnabled: false,
+        prArtifactEnabled: true,
         prApprovalEnabled: true,
         prAllowedTargetBranchList: [],
         userPrompt: null,
@@ -223,7 +213,7 @@ export const repositoryList: RepositoryResponse[] = [
         autoRetry: false,
         maxRetries: 1,
         prTriageEnabled: false,
-        prArtifactEnabled: false,
+        prArtifactEnabled: true,
         prApprovalEnabled: true,
         prAllowedTargetBranchList: [],
         userPrompt: null,
@@ -263,7 +253,7 @@ export const repositoryList: RepositoryResponse[] = [
         autoRetry: false,
         maxRetries: 1,
         prTriageEnabled: false,
-        prArtifactEnabled: false,
+        prArtifactEnabled: true,
         prApprovalEnabled: false,
         prAllowedTargetBranchList: [],
         userPrompt: null,
@@ -419,9 +409,9 @@ const recentActivitySeedList: DemoActivity[] = [
         headSha: "a1b2c3d4e5f6789012345678abcdef0123456789",
         startSha: null,
         logVersion: "1",
-        inputToken: null,
-        cachedInputToken: null,
-        outputToken: null,
+        inputToken: 486000,
+        cachedInputToken: 354000,
+        outputToken: 52800,
         errorMessage: null,
         startedAt: minutesAgo(3),
         completedAt: null,
@@ -441,9 +431,9 @@ const recentActivitySeedList: DemoActivity[] = [
         headSha: "a1b2c3d4e5f6789012345678abcdef0123456789",
         startSha: null,
         logVersion: "1",
-        inputToken: null,
-        cachedInputToken: null,
-        outputToken: null,
+        inputToken: 372000,
+        cachedInputToken: 279000,
+        outputToken: 44600,
         errorMessage: null,
         startedAt: minutesAgo(8),
         completedAt: null,
@@ -1068,83 +1058,39 @@ export function getActivityLogsById(id: number): ActivityLogResponse | undefined
     const activity = getActivityById(id);
     if (!activity) return undefined;
 
-    const base = activity.createdAt.getTime();
-    const sample: ActivityLogEntry[] = [
-        {
-            type: "common",
-            timestamp: new Date(base).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Setup`,
-            message: "fetching pull request version",
-        },
-        {
-            type: "common",
-            timestamp: new Date(base + 400).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Setup`,
-            message: "version ready head=abc123def456…",
-        },
-        {
-            type: "common",
-            timestamp: new Date(base + 1800).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Setup`,
-            message: "ready (head=abc123def456…)",
-        },
-        {
-            type: "common",
-            timestamp: new Date(base + 3200).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Plan`,
-            message: "loop started",
-        },
-        {
-            type: "tool-call",
-            timestamp: new Date(base + 5100).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Plan`,
-            toolName: "get_file_diff",
-            toolCallId: `demo-${id}-diff`,
-            message: '{"path":"src/app.ts"}',
-        },
-        {
-            type: "tool-result",
-            timestamp: new Date(base + 5500).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Plan`,
-            toolName: "get_file_diff",
-            toolCallId: `demo-${id}-diff`,
-            message: '{"path":"src/app.ts","diff":"export const enabled = true"}',
-        },
-    ];
+    const repository = activity.repositoryId != null ? getRepositoryById(activity.repositoryId) : undefined;
+    const isInlineReview = repository?.prInlineReview ?? true;
 
-    if (activity.status === "failed") {
-        sample.push({
-            type: "common",
-            timestamp: new Date(base + 8000).toISOString(),
-            level: "error",
-            label: `[PR #${activity.targetIid}] Writing`,
-            message: `agent loop failed: ${activity.errorMessage ?? "unknown error"}`,
-        });
-    } else if (activity.status === "completed") {
-        sample.push({
-            type: "common",
-            timestamp: new Date(base + 12000).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Writing`,
-            message: "completed in 8.2s · 4 steps · tools: post_pull_request_comment×1 · in=1200 out=400",
-        });
-    } else {
-        sample.push({
-            type: "common",
-            timestamp: new Date(base + 7000).toISOString(),
-            level: "info",
-            label: `[PR #${activity.targetIid}] Writing`,
-            message: "loop started",
+    return {
+        status: activity.status,
+        logVersion: "1",
+        entryList: buildActivityLog(activity, isInlineReview, activityLogLoadedAt),
+    };
+}
+
+export function getArtifactListById(id: number): ArtifactResponse[] | undefined {
+    const activity = getActivityById(id);
+    if (!activity) return undefined;
+
+    const log = getActivityLogsById(id);
+    if (!log) return undefined;
+
+    const artifactList: ArtifactResponse[] = [];
+    for (const entry of log.entryList) {
+        if (entry.type !== "tool-call") continue;
+        const name = entry.toolName.match(/^submit_(product|code|change)_artifact$/)?.[1];
+        if (!name) continue;
+        const argument = JSON.parse(entry.message) as { body?: unknown };
+        if (typeof argument.body !== "string") continue;
+        artifactList.push({
+            id: activity.id * 10 + artifactList.length + 1,
+            name,
+            body: argument.body,
+            createdAt: new Date(entry.timestamp),
         });
     }
-
-    return { status: activity.status, logVersion: "1", entryList: sample };
+    const nameOrder = ["product", "code", "change"];
+    return artifactList.sort((a, b) => nameOrder.indexOf(a.name) - nameOrder.indexOf(b.name));
 }
 
 export function getGitHubInstallationById(id: number): GitHubInstallationResponse | undefined {
