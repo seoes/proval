@@ -173,6 +173,20 @@ spec:
           targetPort: webhook
 ```
 
+## CLI
+
+Install the Proval CLI on Linux, macOS, or Windows.
+
+```bash
+curl -fsSL https://proval.app/cli/install.sh | bash
+```
+
+```powershell
+irm https://proval.app/cli/install.ps1 | iex
+```
+
+See the [CLI page](https://proval.app/cli) for supported platforms, upgrades, and uninstall steps, and the [CLI docs](https://proval.app/docs/cli) for the full command reference.
+
 ## Single sign-on
 
 Users can sign in through any OpenID Connect provider such as Pocket ID, Authelia, Authentik, Keycloak or Zitadel, next to their email and password. An admin sets it up on the Admin page.

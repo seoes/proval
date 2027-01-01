@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { flagBoolean, flagString, parseCommandLine } from "./args.js";
+import { flagBoolean, flagString, parseCommandLine, UsageError } from "./args.js";
 
 describe("parseCommandLine", () => {
     test("separates the command path from the flags", () => {
@@ -59,5 +59,47 @@ describe("parseCommandLine", () => {
 
     test("returns an empty path for no arguments, which the caller shows help for", () => {
         expect(parseCommandLine([]).pathList).toEqual([]);
+    });
+
+    test.each([
+        "access",
+        "repository",
+        "model-provider",
+        "model-name",
+        "secret-file",
+        "type",
+        "repo",
+        "from",
+        "to",
+        "page",
+        "range",
+        "name",
+        "reasoning-effort",
+        "provider",
+        "label",
+        "base-url",
+        "config",
+        "config-file",
+        "file",
+    ])("takes a value for --%s instead of treating it as a switch", (flag) => {
+        const parsed = parseCommandLine([`--${flag}`, "value"]);
+        expect(flagString(parsed.flagMap, flag)).toBe("value");
+        expect(parsed.pathList).toEqual([]);
+    });
+
+    test.each([
+        [["--repo"]],
+        [["--repo", "--json"]],
+        [["--repo", ""]],
+        [["--repo", " "]],
+        [["--repo="]],
+        [["--reasoning-effort"]],
+    ])("rejects a missing value in %j", (argvList) => {
+        expect(() => parseCommandLine(argvList)).toThrow(UsageError);
+    });
+
+    test("accepts an empty reasoning effort and a value that starts with a hyphen", () => {
+        expect(parseCommandLine(["--reasoning-effort", ""]).flagMap["reasoning-effort"]).toBe("");
+        expect(parseCommandLine(["--label=-local"]).flagMap.label).toBe("-local");
     });
 });

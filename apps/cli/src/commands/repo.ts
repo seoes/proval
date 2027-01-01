@@ -1,6 +1,14 @@
-import type { RepositoryResponse } from "@proval/types";
+import type { AccessResponse, GitProviderRepositoryListResponse, RepositoryResponse } from "@proval/types";
 import { formatValue, render, renderOne, type Column } from "../output.js";
-import { flagString, type CommandContext, UsageError } from "./shared.js";
+import {
+    flagBoolean,
+    flagString,
+    parsePositiveInteger,
+    readSecret,
+    requireConfirmation,
+    type CommandContext,
+    UsageError,
+} from "./shared.js";
 
 const columnList: Column<RepositoryResponse>[] = [
     { header: "id", value: (r) => String(r.id), numeric: true },
@@ -28,11 +36,20 @@ const settableFieldMap: Record<string, (raw: string) => unknown> = {
     prMentionOnly: parseBoolean,
     issueEnabled: parseBoolean,
     issueCommentOnOpenEnabled: parseBoolean,
+    issueLabelOnOpenEnabled: parseBoolean,
     issueReplyEnabled: parseBoolean,
     issueMentionOnly: parseBoolean,
+    autoRetry: parseBoolean,
+    prTriageEnabled: parseBoolean,
+    prArtifactEnabled: parseBoolean,
+    maxRetries: parseMaxRetries,
     prReviewOnPush: parseReviewMode,
+    prReviewOnClose: parsePrReviewOnClose,
+    prAllowedTargetBranchList: parseBranchList,
     prMinAccessLevel: parseWholeNumber,
     issueMinAccessLevel: parseWholeNumber,
+    modelProviderId: (raw) => parsePositiveInteger(raw, "model provider id"),
+    reasoningEffort: (raw) => (raw.trim().length === 0 ? null : raw),
     modelName: (raw) => raw,
     language: (raw) => raw,
     userPrompt: (raw) => raw,
@@ -49,6 +66,28 @@ function parseReviewMode(raw: string): string {
         throw new UsageError("prReviewOnPush must be off, on_first_push or on_every_push");
     }
     return raw;
+}
+
+function parsePrReviewOnClose(raw: string): string {
+    if (raw !== "continue" && raw !== "continue_if_started" && raw !== "cancel") {
+        throw new UsageError("prReviewOnClose must be continue, continue_if_started or cancel");
+    }
+    return raw;
+}
+
+function parseMaxRetries(raw: string): number {
+    const value = parseWholeNumber(raw);
+    if (value !== 1 && value !== 2 && value !== 3) {
+        throw new UsageError("maxRetries must be 1, 2 or 3");
+    }
+    return value;
+}
+
+function parseBranchList(raw: string): string[] {
+    return raw
+        .split(",")
+        .map((branch) => branch.trim())
+        .filter((branch) => branch.length > 0);
 }
 
 function parseWholeNumber(raw: string): number {
@@ -70,6 +109,54 @@ export async function resolveRepository(context: CommandContext, reference: stri
     return match;
 }
 
+async function addRepository(context: CommandContext): Promise<void> {
+    const accessText = flagString(context.flagMap, "access");
+    const repositoryText = flagString(context.flagMap, "repository");
+    const modelProviderText = flagString(context.flagMap, "model-provider");
+    const modelName = flagString(context.flagMap, "model-name")?.trim();
+    if (!accessText || !repositoryText || !modelProviderText || !modelName) {
+        throw new UsageError(
+            "proval repo add --access <id> --repository <id|fullName> --model-provider <id> --model-name <name> (--secret-stdin|--secret-file <path>) [--signing-token]",
+        );
+    }
+    const accessId = parsePositiveInteger(accessText, "access id");
+    const modelProviderId = parsePositiveInteger(modelProviderText, "model provider id");
+
+    const access = await context.client.get<AccessResponse>(`/access/${accessId}`);
+    const signingToken = flagBoolean(context.flagMap, "signing-token");
+    if (signingToken && access.provider !== "gitlab") {
+        throw new UsageError("--signing-token is only supported for GitLab connections");
+    }
+    const secret = await readSecret(context.flagMap);
+    const repositoryList = await context.client.get<GitProviderRepositoryListResponse[]>(
+        `/access/${accessId}/repository`,
+    );
+    const byId = /^[1-9]\d*$/.test(repositoryText)
+        ? repositoryList.find((row) => row.id === Number(repositoryText))
+        : undefined;
+    const target = byId ?? repositoryList.find((row) => row.fullName === repositoryText);
+    if (!target) {
+        throw new UsageError(`no repository matches ${repositoryText} for access ${accessId}`);
+    }
+    if (target.alreadyConnected) {
+        throw new UsageError(`repository ${target.fullName} is already connected`);
+    }
+
+    const created = await context.client.post<RepositoryResponse>("/repository", {
+        provider: access.provider,
+        path: target.fullName,
+        description: target.description,
+        gitProviderAccessId: accessId,
+        gitProviderRepositoryId: target.id,
+        modelProviderId,
+        modelName,
+        ...(signingToken ? { webhookSigningToken: secret } : { webhookSecret: secret }),
+    });
+    context.write(renderOne(context.mode, created));
+    const docsPath = access.provider === "gitlab" ? "/docs/gitlab" : "/docs/forgejo";
+    process.stderr.write(`Register the webhook in your Git host manually. See https://proval.app${docsPath}\n`);
+}
+
 export async function runRepoCommand(context: CommandContext): Promise<void> {
     const [verb, reference, field, value] = context.argumentList;
 
@@ -82,8 +169,16 @@ export async function runRepoCommand(context: CommandContext): Promise<void> {
         return;
     }
 
+    if (verb === "add") {
+        await addRepository(context);
+        return;
+    }
+
     if (!reference) {
         throw new UsageError(`proval repo ${verb} needs a repository id or path`);
+    }
+    if (verb === "delete") {
+        requireConfirmation(context.flagMap, `Delete repository ${reference}? Pass --yes to confirm.`);
     }
     const repository = await resolveRepository(context, reference);
 
@@ -124,6 +219,33 @@ export async function runRepoCommand(context: CommandContext): Promise<void> {
                 [field]: (updated as Record<string, unknown>)[field],
             }),
         );
+        return;
+    }
+
+    if (verb === "delete") {
+        const response = await context.client.delete<{ message: string }>(`/repository/${repository.id}`);
+        context.write(renderOne(context.mode, response));
+        return;
+    }
+
+    if (verb === "refresh-path") {
+        const response = await context.client.post<{ path: string }>(`/repository/${repository.id}/refresh-path`);
+        context.write(renderOne(context.mode, response));
+        return;
+    }
+
+    if (verb === "webhook-secret" || verb === "webhook-signing-token") {
+        const secret = await readSecret(context.flagMap);
+        const response = await context.client.patch<{ message: string }>(`/repository/${repository.id}/${verb}`, {
+            value: secret,
+        });
+        context.write(renderOne(context.mode, response));
+        return;
+    }
+
+    if (verb === "bot") {
+        const response = await context.client.get<{ username: string }>(`/repository/${repository.id}/bot-username`);
+        context.write(renderOne(context.mode, response));
         return;
     }
 

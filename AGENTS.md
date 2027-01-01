@@ -65,6 +65,7 @@ This project is Monorepo architecture using Bun workspace.
 .
 ├── apps/
    ├── api/
+   ├── cli/
    ├── client/
    ├── web/
 ├── packages/
@@ -86,6 +87,19 @@ This project is Monorepo architecture using Bun workspace.
 ##### client
 
 apps/client/ is a web dashboard for Proval. It's built with Sveltekit. It's called client, frontend or dashboard. It uses 7902 port for development. while deployment, it's built as static site and served by api(7900) server.
+
+##### cli
+
+apps/cli/ is a command line client for a Proval instance. It is built with Bun and TypeScript. The version comes from `apps/cli/package.json`, and the release installers live in `apps/web/static/cli/`.
+
+##### cli release
+
+1. Update the version in `apps/cli/package.json`.
+2. Run `bun install` to update `bun.lock`, commit `apps/cli/package.json` and `bun.lock` together, and run `bun run --filter cli test`.
+3. Merge the change to `main` and mirror the commit to GitHub `main`.
+4. Tag that commit `cli-X.Y.Z` and push the tag.
+
+The tag runs `cli-build.yml` on the four supported runners. `cli-release.yml` publishes the four archives and `SHA256SUMS` and updates `cli-latest/latest.txt`. Use `cli-<version>` tags only. Do not use `cli-v` tags. App Docker releases ignore `cli-*` tags.
 
 ##### api
 

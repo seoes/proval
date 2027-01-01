@@ -11,6 +11,24 @@ export const DEFAULT_OG_IMAGE_PATH = "/og.png";
 export const SITE_DESCRIPTION =
     "Self-hosted, privacy-first AI code review for GitLab, Forgejo, and GitHub. Bring your own model with Ollama, llama.cpp, or any OpenAI-compatible API.";
 
+export const CLI_DOCS_PATH = "/docs/cli";
+
+export const CLI_INSTALL_SH_URL = `${SITE_URL}/cli/install.sh`;
+
+export const CLI_INSTALL_PS1_URL = `${SITE_URL}/cli/install.ps1`;
+
+export const CLI_RELEASES_URL = `${GITHUB_URL}/releases`;
+
+export const CLI_VERSION_EXAMPLE = "0.1.0";
+
+export const CLI_INSTALL_COMMAND_UNIX = `curl -fsSL ${CLI_INSTALL_SH_URL} | bash`;
+
+export const CLI_INSTALL_COMMAND_WINDOWS = `irm ${CLI_INSTALL_PS1_URL} | iex`;
+
+export const CLI_PINNED_INSTALL_COMMAND_UNIX = `curl -fsSL ${CLI_INSTALL_SH_URL} | PROVAL_CLI_VERSION=${CLI_VERSION_EXAMPLE} bash`;
+
+export const CLI_PINNED_INSTALL_COMMAND_WINDOWS = `$env:PROVAL_CLI_VERSION = "${CLI_VERSION_EXAMPLE}"\nirm ${CLI_INSTALL_PS1_URL} | iex`;
+
 export const BENEFITS = [
     {
         title: "Stays on your network",

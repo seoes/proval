@@ -8,6 +8,7 @@
 
     const links = [
         { href: "/docs", label: "Docs" },
+        { href: "/cli", label: "CLI" },
         { href: DEMO_URL, label: "Demo", external: true },
     ];
 

@@ -24,6 +24,7 @@ export function GET() {
         urlEntry("/", "1.0"),
         urlEntry("/docs", "0.8"),
         ...docs.map((doc) => urlEntry(`/docs/${doc.slug}`, "0.8")),
+        urlEntry("/cli", "0.8"),
         urlEntry("/blog", "0.5"),
         ...posts.map((post) => urlEntry(`/blog/${post.slug}`, "0.5", post.date || undefined)),
         urlEntry("/alternatives", "0.8"),

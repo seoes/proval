@@ -34,6 +34,7 @@
     },
     "apps/cli": {
       "name": "cli",
+      "version": "0.1.0",
       "bin": {
         "proval": "./dist/index.js",
       },

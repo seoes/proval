@@ -1,0 +1,223 @@
+name: CLI release
+
+on:
+    push:
+        tags:
+            - "cli-[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+    contents: read
+
+concurrency:
+    group: cli-release
+    cancel-in-progress: false
+
+jobs:
+    validate:
+        name: Validate release
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            - name: Validate repository, version, and ancestry
+              shell: bash
+              env:
+                  REPOSITORY: ${{ github.repository }}
+                  TAG: ${{ github.ref_name }}
+              run: |
+                  set -euo pipefail
+                  if [ "$REPOSITORY" != "seoes/proval" ]; then
+                      echo "CLI releases must run in seoes/proval, got $REPOSITORY" >&2
+                      exit 1
+                  fi
+                  version="$(python3 -c 'import json; print(json.load(open("apps/cli/package.json"))["version"])')"
+                  expected="cli-${version}"
+                  if [ "$TAG" != "$expected" ]; then
+                      echo "Tag $TAG does not match apps/cli/package.json version; expected $expected" >&2
+                      exit 1
+                  fi
+                  if [[ ! "$TAG" =~ ^cli-[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                      echo "Tag $TAG is not a stable cli-X.Y.Z release tag" >&2
+                      exit 1
+                  fi
+                  if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+                      echo "Tag commit $GITHUB_SHA is not on origin/main" >&2
+                      exit 1
+                  fi
+
+    build:
+        needs: validate
+        uses: ./.github/workflows/cli-build.yml
+
+    publish:
+        name: Publish GitHub Release
+        needs: build
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        env:
+            GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            GH_REPO: ${{ github.repository }}
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cli-release
+                  path: release-assets
+
+            - name: Re-verify artifacts and publish release
+              shell: bash
+              env:
+                  TAG: ${{ github.ref_name }}
+              run: |
+                  set -euo pipefail
+                  version="${TAG#cli-}"
+                  asset_list=(
+                      "proval-cli-${version}-linux-x64.tar.gz"
+                      "proval-cli-${version}-linux-arm64.tar.gz"
+                      "proval-cli-${version}-darwin-arm64.tar.gz"
+                      "proval-cli-${version}-windows-x64.zip"
+                      "SHA256SUMS"
+                  )
+                  test "$(find release-assets -maxdepth 1 -type f | wc -l)" -eq 5
+                  for asset in "${asset_list[@]}"; do
+                      test -f "release-assets/${asset}"
+                  done
+                  (cd release-assets && sha256sum --check SHA256SUMS)
+
+                  if gh release view "$TAG" >/dev/null 2>&1; then
+                      is_draft="$(gh release view "$TAG" --json isDraft --jq '.isDraft')"
+                      if [ "$is_draft" != "true" ]; then
+                          echo "Release $TAG already exists and is published; refusing to overwrite." >&2
+                          exit 1
+                      fi
+                      echo "Deleting leftover draft release $TAG"
+                      gh release delete "$TAG" --yes
+                  fi
+
+                  gh release create "$TAG" \
+                      --draft \
+                      --latest=false \
+                      --title "Proval CLI $version" \
+                      --notes "Proval CLI $version"
+                  gh release upload "$TAG" \
+                      "release-assets/proval-cli-${version}-linux-x64.tar.gz" \
+                      "release-assets/proval-cli-${version}-linux-arm64.tar.gz" \
+                      "release-assets/proval-cli-${version}-darwin-arm64.tar.gz" \
+                      "release-assets/proval-cli-${version}-windows-x64.zip" \
+                      "release-assets/SHA256SUMS"
+                  asset_names="$(gh release view "$TAG" --json assets --jq '.assets[].name' | sort)"
+                  expected_names="$(printf '%s\n' "${asset_list[@]}" | sort)"
+                  if [ "$asset_names" != "$expected_names" ]; then
+                      echo "Uploaded assets do not match the expected release assets" >&2
+                      echo "$asset_names" >&2
+                      exit 1
+                  fi
+                  gh release edit "$TAG" --draft=false --latest=false
+
+    pointer:
+        name: Update latest pointer
+        needs: publish
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        outputs:
+            latest_version: ${{ steps.pointer.outputs.latest_version }}
+        env:
+            GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            GH_REPO: ${{ github.repository }}
+        steps:
+            - name: Update cli-latest release
+              id: pointer
+              shell: bash
+              env:
+                  TAG: ${{ github.ref_name }}
+              run: |
+                  set -euo pipefail
+                  version="${TAG#cli-}"
+                  work_dir="$RUNNER_TEMP/proval-pointer"
+                  rm -rf "$work_dir"
+                  mkdir -p "$work_dir"
+                  release_exists=0
+                  if gh release view cli-latest --json isPrerelease >/dev/null 2>&1; then
+                      release_exists=1
+                  fi
+                  current_version=""
+                  if [ "$release_exists" -eq 1 ]; then
+                      asset_names="$(gh release view cli-latest --json assets --jq '.assets[].name')"
+                      if printf '%s\n' "$asset_names" | grep -Fxq "latest.txt"; then
+                          gh release download cli-latest --pattern latest.txt --dir "$work_dir" --clobber
+                          current_version="$(tr -d '\r\n' < "$work_dir/latest.txt")"
+                      fi
+                  fi
+                  if [ -n "$current_version" ]; then
+                      if [[ ! "$current_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                          echo "cli-latest latest.txt has an invalid version: $current_version" >&2
+                          exit 1
+                      fi
+                      if [ "$version" = "$current_version" ]; then
+                          echo "cli-latest already points to $version"
+                          echo "latest_version=$version" >> "$GITHUB_OUTPUT"
+                          exit 0
+                      fi
+                      newest="$(printf '%s\n%s\n' "$current_version" "$version" | sort -V | tail -n 1)"
+                      if [ "$newest" != "$version" ]; then
+                          echo "cli-latest already points to newer $current_version; not updating to $version"
+                          echo "latest_version=$current_version" >> "$GITHUB_OUTPUT"
+                          exit 0
+                      fi
+                  fi
+                  if [ "$release_exists" -eq 0 ]; then
+                      gh release create cli-latest \
+                          --prerelease \
+                          --latest=false \
+                          --title "Proval CLI latest" \
+                          --notes "Latest stable Proval CLI version pointer."
+                  fi
+                  printf '%s\n' "$version" > "$work_dir/latest.txt"
+                  gh release upload cli-latest "$work_dir/latest.txt" --clobber
+                  echo "Updated cli-latest to $version"
+                  echo "latest_version=$version" >> "$GITHUB_OUTPUT"
+
+    verify:
+        name: Verify published install
+        needs:
+            - publish
+            - pointer
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Install fixed and latest versions
+              shell: bash
+              env:
+                  TAG: ${{ github.ref_name }}
+                  EXPECTED_LATEST: ${{ needs.pointer.outputs.latest_version }}
+              run: |
+                  set -euo pipefail
+                  version="${TAG#cli-}"
+                  base_url="https://github.com/seoes/proval/releases/download"
+                  fixed_dir="$RUNNER_TEMP/proval-fixed"
+                  latest_dir="$RUNNER_TEMP/proval-latest"
+                  rm -rf "$fixed_dir" "$latest_dir"
+                  unset PROVAL_CLI_VERSION PROVAL_CLI_DRY_RUN PROVAL_CLI_BASE_URL PROVAL_INSTALL_DIR
+
+                  PROVAL_CLI_BASE_URL="$base_url" PROVAL_CLI_VERSION="$version" PROVAL_INSTALL_DIR="$fixed_dir" bash apps/web/static/cli/install.sh
+                  test "$("$fixed_dir/proval" --version)" = "proval $version"
+
+                  latest_version=""
+                  # The replaced pointer can be served from a cache for a while.
+                  for _ in {1..12}; do
+                      latest_version="$(curl -fsSL "$base_url/cli-latest/latest.txt" 2>/dev/null | tr -d '\r\n' || true)"
+                      if [ "$latest_version" = "$EXPECTED_LATEST" ]; then
+                          break
+                      fi
+                      sleep 10
+                  done
+                  if [ -z "$EXPECTED_LATEST" ] || [ "$latest_version" != "$EXPECTED_LATEST" ]; then
+                      echo "cli-latest serves '$latest_version' but expected '$EXPECTED_LATEST'" >&2
+                      exit 1
+                  fi
+                  PROVAL_CLI_BASE_URL="$base_url" PROVAL_INSTALL_DIR="$latest_dir" bash apps/web/static/cli/install.sh
+                  test "$("$latest_dir/proval" --version)" = "proval $EXPECTED_LATEST"

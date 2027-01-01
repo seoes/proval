@@ -54,6 +54,16 @@ describe("findRequiredScope", () => {
         expect(findRequiredScope("POST", "/activity/12/cancel")).toBe("activity:write");
     });
 
+    test("covers the repository bot username route as a read", () => {
+        expect(findRequiredScope("GET", "/repository/7/bot-username")).toBe("repository:read");
+    });
+
+    test("covers the catalog and model provider verification and reset routes", () => {
+        expect(findRequiredScope("GET", "/catalog/model")).toBe("model:read");
+        expect(findRequiredScope("POST", "/model-provider/3/verify")).toBe("model:write");
+        expect(findRequiredScope("POST", "/model-provider/3/rate-limit/reset")).toBe("model:write");
+    });
+
     test("returns null for a route no rule covers, so the caller denies it", () => {
         expect(findRequiredScope("GET", "/github/app")).toBeNull();
         expect(findRequiredScope("POST", "/github/installation")).toBeNull();
@@ -69,6 +79,18 @@ describe("findRequiredScope", () => {
         expect(findRequiredScope("POST", "/auth/login")).toBeNull();
         expect(findRequiredScope("POST", "/auth/logout")).toBeNull();
         expect(findRequiredScope("POST", "/auth/setup")).toBeNull();
+    });
+
+    test("keeps admin, SSO, recovery and OAuth routes unavailable to api tokens", () => {
+        expect(findRequiredScope("GET", "/user")).toBeNull();
+        expect(findRequiredScope("DELETE", "/user/1")).toBeNull();
+        expect(findRequiredScope("POST", "/settings/sso")).toBeNull();
+        expect(findRequiredScope("PUT", "/settings/sso")).toBeNull();
+        expect(findRequiredScope("DELETE", "/settings/sso")).toBeNull();
+        expect(findRequiredScope("POST", "/settings/recovery-key")).toBeNull();
+        expect(findRequiredScope("POST", "/model-provider/oauth/attempt")).toBeNull();
+        expect(findRequiredScope("GET", "/model-provider/oauth/attempt/abc")).toBeNull();
+        expect(findRequiredScope("DELETE", "/model-provider/oauth/attempt/abc")).toBeNull();
     });
 
     test("does not confuse a longer path with a mapped prefix", () => {

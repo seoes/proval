@@ -1,10 +1,13 @@
 #!/usr/bin/env bun
-import { parseCommandLine } from "./args.js";
+import packageJson from "../package.json";
+import { parseCommandLine, type ParsedCommandLine } from "./args.js";
 import { ApiClient, ApiError } from "./client.js";
 import { readStoredCredentials, resolveCredentials } from "./config.js";
 import { HELP_TEXT } from "./help.js";
+import { runAccessCommand } from "./commands/access.js";
 import { runActivityCommand } from "./commands/activity.js";
 import { runAuthCommand } from "./commands/auth.js";
+import { runModelCommand } from "./commands/model.js";
 import { runRepoCommand } from "./commands/repo.js";
 import { runReviewCommand } from "./commands/review.js";
 import { runSettingsCommand } from "./commands/settings.js";
@@ -15,6 +18,8 @@ const commandMap = {
     repo: runRepoCommand,
     review: runReviewCommand,
     activity: runActivityCommand,
+    model: runModelCommand,
+    access: runAccessCommand,
     token: runTokenCommand,
     settings: runSettingsCommand,
 } as const;
@@ -22,10 +27,25 @@ const commandMap = {
 type CommandName = keyof typeof commandMap;
 
 export async function main(argvList: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
-    const parsed = parseCommandLine(argvList);
+    let parsed: ParsedCommandLine;
+    try {
+        parsed = parseCommandLine(argvList);
+    } catch (error) {
+        return reportError(error);
+    }
     const write = (line: string) => {
         if (line.length > 0) process.stdout.write(line + "\n");
     };
+
+    const askedForVersion = Boolean(parsed.flagMap.version || parsed.flagMap.v || parsed.pathList[0] === "version");
+    if (askedForVersion) {
+        if (parsed.mode === "json" || parsed.mode === "agent") {
+            write(JSON.stringify({ name: "proval", version: packageJson.version }));
+        } else {
+            write(`proval ${packageJson.version}`);
+        }
+        return 0;
+    }
 
     if (parsed.help || parsed.pathList.length === 0) {
         write(HELP_TEXT.trimEnd());
