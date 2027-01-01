@@ -66,6 +66,9 @@ jobs:
 
             - name: Compile CLI
               shell: bash
+              env:
+                  # Bun 1.3.11 on Windows cannot move the downloaded runtime to a cache on another drive (oven-sh/bun#43446).
+                  BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-cache
               run: |
                   set -euo pipefail
                   mkdir -p apps/cli/dist
