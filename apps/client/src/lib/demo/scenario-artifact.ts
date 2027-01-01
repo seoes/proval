@@ -980,3 +980,492 @@ export function recordPasswordResetRequest(identifier: string, now: number): voi
 </details>
 </section>`,
 };
+
+export const expenseBudgetAlertArtifact = {
+    product: String.raw`<header>
+<h1>Monthly budget overruns send alerts</h1>
+<p>During a monthly budget check, every category that spends more than its limit produces an alert message with the category, the amount over budget, and the percentage over.</p>
+</header>
+<section>
+<h2>What the monthly check now produces</h2>
+<table>
+<thead><tr><th>Item</th><th>Before</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Monthly check</td><td>None</td><td>Checks each category budget for a selected month</td></tr>
+<tr><td>Over-budget alert</td><td>None</td><td>A message and alert record for each category above its limit</td></tr>
+<tr><td>Within-budget category</td><td>None</td><td>No alert and no message</td></tr>
+<tr><td>Severe alert count</td><td>None</td><td>Counts alerts at or above 1.25 times the limit</td></tr>
+<tr><td>Run summary</td><td>None</td><td>A sentence with the month and the number of alerts</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>What an alert contains</h2>
+<ul class="points">
+<li><strong>Amount over budget</strong> The alert subtracts the category limit from the spent amount and stores the difference.</li>
+<li><strong>Overrun text</strong> The message names the category, states how much it is over budget, and shows the percent over rounded to one decimal place.</li>
+<li><strong>Spending multiple</strong> The alert compares spending with the limit as a multiple, and the severe check is true at 1.25 or higher.</li>
+<li><strong>Run totals</strong> A completed check can sum every amount over budget and count the severe alerts.</li>
+</ul>
+</section>
+<section>
+<h2>When the check applies</h2>
+<table>
+<thead><tr><th>Condition</th><th>Behavior</th></tr></thead>
+<tbody>
+<tr><td>Spending at or below the limit</td><td>No alert is built for that category.</td></tr>
+<tr><td>Spending above the limit</td><td>The alert records the category, limit, spent amount, amount over budget, and spending multiple; the message is sent and the alert is added to the returned list.</td></tr>
+<tr><td>Month lookup</td><td>The check reads budgets for the requested month and sums expenses in each category whose date falls in that month.</td></tr>
+<tr><td>First-day trigger</td><td>The scheduled entry point returns an empty list unless today is the first day of the month and the stored last run month differs from the current month.</td></tr>
+<tr><td>Monthly run</td><td>The monthly entry point derives the current month and returns the alert list from the check.</td></tr>
+</tbody>
+</table>
+</section>`,
+    code: String.raw`<header>
+<h1>Monthly checks build and send alerts</h1>
+<p>The first-day job gates the run, the service loads budgets and sums spending through the repository, the alert builder creates each overrun record, and the formatter hands its message to the notifier.</p>
+<figure>
+<div class="diagram"><svg viewBox="0 0 880 500" role="img" aria-label="Monthly budget check flow from the job entry points through the alert service and repository into alert building and notification">
+<path class="edge" d="M400 40H480"/>
+<path class="edge" d="M680 80V110H200V140"/>
+<path class="edge" d="M400 180H480"/>
+<path class="edge" d="M200 220V280"/>
+<path class="edge" d="M400 320H480"/>
+<path class="edge" d="M680 360V420"/>
+<g class="new" transform="translate(0 0)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">run_first_day_budget_check</text><text class="note" x="200" y="54">checks day 1 and last run month</text></g>
+<g class="new" transform="translate(480 0)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">run_monthly_budget_check</text><text class="note" x="200" y="54">derives month and calls service</text></g>
+<g class="new" transform="translate(0 140)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">BudgetAlertService.check_month</text><text class="note" x="200" y="54">loads budgets and sends messages</text></g>
+<g transform="translate(480 140)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">ExpenseRepository</text><text class="note" x="200" y="54">lists budgets and sums expenses</text></g>
+<g class="new" transform="translate(0 280)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">build_budget_alert</text><text class="note" x="200" y="54">builds a record above the limit</text></g>
+<g class="new" transform="translate(480 280)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">describe_budget_alert</text><text class="note" x="200" y="54">formats overrun and percent</text></g>
+<g transform="translate(480 420)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">AlertNotifier.send</text><text class="note" x="200" y="54">delivers the alert message</text></g>
+</svg></div>
+<figcaption>The first-day gate selects a month, the service loops budgets and builds alerts, and each formatted message reaches the notifier.</figcaption>
+</figure>
+</header>
+<section class="night">
+<h2>The budget check runs in this order</h2>
+<p>A scheduled first-day check starts the path with today and the stored last run month.</p>
+<ol class="steps">
+<li><strong>Gate the run</strong> run_first_day_budget_check returns an empty list when today is not day 1 or should_run_monthly_check reports the month already ran.</li>
+<li><strong>Select the month</strong> run_monthly_budget_check derives the month key from today and passes it to BudgetAlertService.check_month.</li>
+<li><strong>Load budgets</strong> check_month calls repository.list_budget for the month and sums each category with repository.sum_expense.</li>
+<li><strong>Build alert</strong> build_budget_alert returns None at or below the limit; otherwise it fills the alert fields with the spent to limit ratio.</li>
+<li><strong>Send message</strong> describe_budget_alert formats the text, notifier.send delivers it, and check_month appends the alert and returns the list.</li>
+</ol>
+</section>
+<section>
+<h2>Values and contracts the change adds</h2>
+<table>
+<thead><tr><th>Item</th><th>Before</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Alert record</td><td>None</td><td>BudgetAlert with category, limit_amount, spent_amount, overrun_amount, and ratio</td></tr>
+<tr><td>Overrun trigger</td><td>None</td><td>spent_amount above limit_amount; equal or lower spending returns None</td></tr>
+<tr><td>Alert text</td><td>None</td><td>Category, overrun amount, and percent over rounded to one decimal</td></tr>
+<tr><td>Severe alert</td><td>None</td><td>ratio at or above 1.25</td></tr>
+<tr><td>Run gate</td><td>None</td><td>Day 1 and last_run_month different from month_key_for(today)</td></tr>
+<tr><td>Run summary</td><td>None</td><td>Month key and alert count in one sentence</td></tr>
+<tr><td>Service helpers</td><td>None</td><td>total_overrun sums overrun_amount; count_severe_alert counts ratio at or above 1.25</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>1. run_first_day_budget_check runs only on day 1 for a new month</h2>
+<p>A scheduled call enters run_first_day_budget_check with today and last_run_month, and should_run_monthly_check compares last_run_month with month_key_for(today).</p>
+<pre><code>def should_run_monthly_check(today: date, last_run_month: str | None) -> bool:
+    return last_run_month != month_key_for(today)
+...
+def run_first_day_budget_check(
+    service: BudgetAlertService,
+    today: date,
+    last_run_month: str | None,
+) -> list[BudgetAlert]:
+    if today.day != 1:
+        return []
+    if not should_run_monthly_check(today, last_run_month):
+        return []
+    return run_monthly_budget_check(service, today)</code></pre>
+<p>A day other than 1 returns an empty list, an already-run month also returns an empty list, and otherwise the call passes service and today to run_monthly_budget_check.</p>
+</section>
+<section>
+<h2>2. run_monthly_budget_check selects the current month and calls the service</h2>
+<p>The first-day gate passes the service and today to run_monthly_budget_check.</p>
+<pre><code>def run_monthly_budget_check(service: BudgetAlertService, today: date) -> list[BudgetAlert]:
+    month = month_key_for(today)
+    return service.check_month(month)</code></pre>
+<p>month_key_for turns today into a year-month string, and service.check_month runs the check for that month and returns its alert list.</p>
+</section>
+<section>
+<h2>3. BudgetAlertService.check_month loads budgets and sends alert messages</h2>
+<p>The selected month enters BudgetAlertService.check_month with the repository and notifier stored on the service.</p>
+<pre><code>    def check_month(self, month: str) -> list[BudgetAlert]:
+        alert_list: list[BudgetAlert] = []
+        for budget in self.repository.list_budget(month):
+            spent_amount = self.repository.sum_expense(budget.category, month)
+            alert = build_budget_alert(budget, spent_amount)
+            if alert is None:
+                continue
+            self.notifier.send(describe_budget_alert(alert))
+            alert_list.append(alert)
+        return alert_list</code></pre>
+<p>Each budget is paired with its category spending for the month, alerts are built and sent through notifier.send with formatted text, and the collected alerts leave as the return value. The service also adds total_overrun to sum overrun_amount across alerts and count_severe_alert to count ratios at or above 1.25.</p>
+</section>
+<section>
+<h2>4. build_budget_alert builds a record only above the limit</h2>
+<p>check_month passes each budget and its summed spent_amount to build_budget_alert.</p>
+<pre><code>def build_budget_alert(budget: Budget, spent_amount: Decimal) -> BudgetAlert | None:
+    if spent_amount &lt;= budget.limit_amount:
+        return None
+    overrun_amount = spent_amount - budget.limit_amount
+    ratio = float(spent_amount / budget.limit_amount)
+    return BudgetAlert(
+        category=budget.category,
+        limit_amount=budget.limit_amount,
+        spent_amount=spent_amount,
+        overrun_amount=overrun_amount,
+        ratio=ratio,
+    )</code></pre>
+<p>Spending at or below the limit returns None; otherwise overrun_amount is the difference and ratio is spending divided by limit, and the filled BudgetAlert leaves for the message formatter.</p>
+</section>
+<section>
+<h2>5. describe_budget_alert formats the alert message</h2>
+<p>The built alert enters describe_budget_alert before the service sends its message, and is_severe_alert checks the same ratio against the severe threshold.</p>
+<pre><code>def describe_budget_alert(alert: BudgetAlert) -> str:
+    percent = round((alert.ratio - 1) * 100, 1)
+    return f"{alert.category} is over budget by {alert.overrun_amount} ({percent}% over)"
+
+
+def is_severe_alert(alert: BudgetAlert) -> bool:
+    return alert.ratio >= 1.25</code></pre>
+<p>describe_budget_alert derives the percent over from the ratio rounded to one decimal and returns a sentence with the category, overrun amount, and percent. is_severe_alert returns true when ratio is at or above 1.25, and the formatted text goes to notifier.send.</p>
+</section>
+<section>
+<h2>Where to start</h2>
+<details open>
+<summary>Alert calculation and service</summary>
+<ul>
+<li><code>expense_tracker/budget/alert.py</code> adds BudgetAlert, build_budget_alert, describe_budget_alert, and is_severe_alert.</li>
+<li><code>expense_tracker/budget/alert_service.py</code> adds BudgetAlertService with check_month, total_overrun, and count_severe_alert.</li>
+</ul>
+</details>
+<details>
+<summary>Monthly job</summary>
+<ul>
+<li><code>expense_tracker/budget/monthly_job.py</code> adds the first-day gate, the monthly check entry point, the run summary text, and the month-key check.</li>
+</ul>
+</details>
+<details>
+<summary>Tests</summary>
+<ul>
+<li><code>expense_tracker/budget/test_budget_alert.py</code> covers the no-alert boundary, an over-limit alert, and the formatted alert text.</li>
+</ul>
+</details>
+</section>`,
+    change: String.raw`<header>
+<h1>Changes</h1>
+<p>This pull request adds monthly budget overrun alerts with alert calculation, an alert service, a scheduled job entry point, and tests.</p>
+</header>
+<section>
+<details>
+<summary>Files 4</summary>
+<ul>
+<li><code>expense_tracker/budget/alert.py</code>: none → added</li>
+<li><code>expense_tracker/budget/alert_service.py</code>: none → added</li>
+<li><code>expense_tracker/budget/monthly_job.py</code>: none → added</li>
+<li><code>expense_tracker/budget/test_budget_alert.py</code>: none → added</li>
+</ul>
+</details>
+<details>
+<summary>Classes 2</summary>
+<ul>
+<li><code>BudgetAlert</code>: none → frozen dataclass with category, limit_amount, spent_amount, overrun_amount, and ratio fields</li>
+<li><code>BudgetAlertService</code>: none → class holding a repository and notifier for monthly checks</li>
+</ul>
+</details>
+<details>
+<summary>Alert functions 3</summary>
+<ul>
+<li><code>build_budget_alert</code>: none → returns an alert record when spending is above the limit</li>
+<li><code>describe_budget_alert</code>: none → formats category, overrun amount, and percent over</li>
+<li><code>is_severe_alert</code>: none → returns true when ratio is at or above 1.25</li>
+</ul>
+</details>
+<details>
+<summary>Service methods 4</summary>
+<ul>
+<li><code>BudgetAlertService.__init__</code>: none → stores repository and notifier on the service</li>
+<li><code>BudgetAlertService.check_month</code>: none → loops budgets, builds alerts, sends messages, and returns the list</li>
+<li><code>BudgetAlertService.total_overrun</code>: none → sums overrun_amount across alerts</li>
+<li><code>BudgetAlertService.count_severe_alert</code>: none → counts alerts with ratio at or above 1.25</li>
+</ul>
+</details>
+<details>
+<summary>Job functions 4</summary>
+<ul>
+<li><code>should_run_monthly_check</code>: none → compares last run month with the current month key</li>
+<li><code>run_monthly_budget_check</code>: none → runs check_month for the current month</li>
+<li><code>run_first_day_budget_check</code>: none → runs only on day 1 when the month has not run</li>
+<li><code>describe_job_run</code>: none → returns a sentence with the month key and alert count</li>
+</ul>
+</details>
+<details>
+<summary>Tests 4</summary>
+<ul>
+<li><code>BudgetAlertTest</code>: none → unittest case for the alert module</li>
+<li><code>test_no_alert_below_limit</code>: none → checks no alert at 380.00 against a 400.00 limit</li>
+<li><code>test_builds_alert_over_limit</code>: none → checks overrun amount, ratio, and severe flag for 250.00 against 200.00</li>
+<li><code>test_describes_alert</code>: none → checks category and percent text for 120.00 against 100.00</li>
+</ul>
+</details>
+</section>`,
+};
+
+export const expenseCsvImportArtifact = {
+    product: String.raw`<header>
+<h1>Upload a CSV file to import expenses</h1>
+<p>A CSV upload reads transaction rows from a file and stores each valid row as an expense record. The response reports the imported count and the total amount.</p>
+</header>
+<section>
+<h2>What the CSV upload now does</h2>
+<table>
+<thead><tr><th>Item</th><th>Before</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Upload</td><td>None</td><td>Reads the upload file field, decodes the bytes as UTF-8 text, and processes the rows</td></tr>
+<tr><td>Required columns</td><td>None</td><td>date, category, amount, and memo must appear in the header</td></tr>
+<tr><td>Stored expenses</td><td>None</td><td>Each valid row becomes an expense with category, amount, date, and memo</td></tr>
+<tr><td>Import response</td><td>None</td><td>Imported row count and the total amount of stored expenses</td></tr>
+<tr><td>Header error response</td><td>None</td><td>Error text and an imported count of 0</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>What follows from the row rules</h2>
+<ul class="points">
+<li><strong>Required columns</strong> The header must be present and contain every required column; a missing column is named in the error text.</li>
+<li><strong>Row checks</strong> A row is stored only when its date parses, its amount is a positive decimal, and its category is not empty; an empty memo is allowed.</li>
+<li><strong>Amount total</strong> The response total adds every stored expense amount as a decimal value.</li>
+<li><strong>Row handling</strong> A row whose date or amount cannot be parsed, or whose amount or category fails validation, is skipped and does not increase the imported count.</li>
+</ul>
+</section>
+<section>
+<h2>When a row is stored</h2>
+<table>
+<thead><tr><th>Condition</th><th>Behavior</th></tr></thead>
+<tbody>
+<tr><td>Missing header row</td><td>The import stops with the error text CSV file has no header row and an imported count of 0.</td></tr>
+<tr><td>Missing required column</td><td>The import stops with Missing required columns followed by the missing names and an imported count of 0.</td></tr>
+<tr><td>Date value</td><td>The date text is trimmed and parsed with the YYYY-MM-DD format.</td></tr>
+<tr><td>Amount value</td><td>The amount text is trimmed and parsed as a decimal; zero or a negative amount is rejected.</td></tr>
+<tr><td>Category and memo</td><td>Category and memo are trimmed; an empty category is rejected while an empty memo is stored.</td></tr>
+<tr><td>Valid row</td><td>The expense is stored and the imported count increases by 1.</td></tr>
+<tr><td>Response</td><td>The imported count and total amount are returned; a header error returns error text with an imported count of 0.</td></tr>
+</tbody>
+</table>
+</section>`,
+    code: String.raw`<header>
+<h1>CSV upload parses rows into expenses</h1>
+<p>The upload route reads the file field and decodes it as UTF-8 text, the importer validates the header and parses rows into expense records, and the repository stores accepted rows and reports totals.</p>
+<figure>
+<div class="diagram"><svg viewBox="0 0 880 360" role="img" aria-label="CSV upload flow from the route through header validation and row parsing into expense records and the repository">
+<path class="edge" d="M400 40H480"/>
+<path class="edge" d="M600 80V110H200V140"/>
+<path class="edge" d="M680 80V140"/>
+<path class="edge" d="M680 220V250H200V280"/>
+<path class="edge" d="M400 320H480"/>
+<g class="new" transform="translate(0 0)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">import_transaction_csv</text><text class="note" x="200" y="54">reads file and decodes UTF-8</text></g>
+<g class="new" transform="translate(480 0)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">import_expense_csv</text><text class="note" x="200" y="54">validates header and reads rows</text></g>
+<g class="new" transform="translate(0 140)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">validate_header</text><text class="note" x="200" y="54">checks required columns</text></g>
+<g class="new" transform="translate(480 140)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">parse_expense_row</text><text class="note" x="200" y="54">converts a row into an expense</text></g>
+<g transform="translate(0 280)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">Expense</text><text class="note" x="200" y="54">existing record model</text></g>
+<g class="new" transform="translate(480 280)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">ExpenseRepository</text><text class="note" x="200" y="54">stores rows and totals amounts</text></g>
+</svg></div>
+<figcaption>The route reads and decodes the upload, the importer checks columns and converts rows into expenses, and accepted records enter the repository.</figcaption>
+</figure>
+</header>
+<section class="night">
+<h2>The CSV import runs in this order</h2>
+<p>A multipart form post with a file field starts the path.</p>
+<ol class="steps">
+<li><strong>Read the upload</strong> import_transaction_csv awaits request.form, reads the file bytes, decodes UTF-8 text, and creates an ExpenseRepository.</li>
+<li><strong>Validate the header</strong> import_expense_csv opens a DictReader and validate_header checks that date, category, amount, and memo are present.</li>
+<li><strong>Parse each row</strong> parse_expense_row reads the date with DATE_FORMAT, parses the amount as a decimal, trims category and memo, and rejects non-positive amounts or empty categories.</li>
+<li><strong>Store accepted rows</strong> Rows that parse and validate call repository.add_expense and increase imported_count; caught parse or validation errors continue to the next row.</li>
+<li><strong>Return totals</strong> import_expense_csv returns imported_count, and import_transaction_csv returns imported count with repository.total_amount or catches a header error and returns error text with imported 0.</li>
+</ol>
+</section>
+<section>
+<h2>Values and contracts the change adds</h2>
+<table>
+<thead><tr><th>Item</th><th>Before</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Required columns</td><td>None</td><td>date, category, amount, and memo</td></tr>
+<tr><td>Date format</td><td>None</td><td>YYYY-MM-DD from DATE_FORMAT</td></tr>
+<tr><td>Header check</td><td>None</td><td>Missing header or missing columns raise CsvImportError before row processing</td></tr>
+<tr><td>Row record</td><td>None</td><td>Expense with category, amount, spent_on date, and memo</td></tr>
+<tr><td>Row validation</td><td>None</td><td>Amount above zero and non-empty category; parse or value errors skip the row</td></tr>
+<tr><td>Import response</td><td>None</td><td>Imported count and total_amount, or error text and imported 0 on a header error</td></tr>
+<tr><td>Route helpers</td><td>None</td><td>allowed_import_type checks CSV media type prefixes, import_limit_label includes MAX_IMPORT_BYTES, upload_filename returns the part after the last slash</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>1. import_transaction_csv reads the upload and returns the import response</h2>
+<p>A multipart form request enters import_transaction_csv with a form containing a file field.</p>
+<pre><code>async def import_transaction_csv(request) -> dict[str, object]:
+    form = await request.form()
+    upload = form["file"]
+    csv_text = (await upload.read()).decode("utf-8")
+    repository = ExpenseRepository()
+    try:
+        imported_count = import_expense_csv(csv_text, repository)
+    except CsvImportError as error:
+        return {"error": str(error), "imported": 0}
+    return {"imported": imported_count, "total": repository.total_amount()}</code></pre>
+<p>The route reads the file bytes, decodes UTF-8 text, creates a repository, and calls import_expense_csv. A header error returns error text with imported 0; otherwise the response carries the imported count and repository total_amount. The module also adds allowed_import_type for CSV media types, import_limit_label for the size text, and upload_filename for the base name.</p>
+</section>
+<section>
+<h2>2. validate_header checks required columns before row processing</h2>
+<p>The decoded CSV text and repository enter import_expense_csv, which opens a DictReader and passes its field names to validate_header.</p>
+<pre><code>def validate_header(fieldname_list: list[str] | None) -> None:
+    if not fieldname_list:
+        raise CsvImportError("CSV file has no header row")
+    missing_list = [column for column in REQUIRED_COLUMN_LIST if column not in fieldname_list]
+    if missing_list:
+        raise CsvImportError("Missing required columns: " + ", ".join(missing_list))</code></pre>
+<p>validate_header raises CsvImportError when no field names exist or any required column is missing, and names the missing columns in the message. When the header passes, import_expense_csv proceeds to the row loop.</p>
+</section>
+<section>
+<h2>3. parse_expense_row converts a row into an Expense</h2>
+<p>The row loop passes each dictionary row to parse_expense_row.</p>
+<pre><code>def parse_expense_row(row: dict[str, str]) -> Expense:
+    spent_on = datetime.strptime((row.get("date") or "").strip(), DATE_FORMAT).date()
+    amount = Decimal((row.get("amount") or "").strip())
+    category = (row.get("category") or "").strip()
+    if amount &lt;= Decimal("0") or not category:
+        raise ValueError("Row has an invalid amount or category")
+    return Expense(
+        category=category,
+        amount=amount,
+        spent_on=spent_on,
+        memo=(row.get("memo") or "").strip(),
+    )</code></pre>
+<p>The row date is parsed with DATE_FORMAT and the amount with Decimal, while category and memo are trimmed. An amount at or below zero or an empty category raises ValueError, and a valid row leaves as an Expense with category, amount, spent_on, and memo.</p>
+</section>
+<section>
+<h2>4. import_expense_csv adds accepted rows and catches row errors</h2>
+<p>After the header is validated, import_expense_csv loops over the remaining reader rows.</p>
+<pre><code>def import_expense_csv(csv_text: str, repository: ExpenseRepository) -> int:
+    reader = DictReader(StringIO(csv_text))
+    validate_header(reader.fieldnames)
+    imported_count = 0
+    for row in reader:
+        try:
+            expense = parse_expense_row(row)
+        except (InvalidOperation, ValueError):
+            continue
+        repository.add_expense(expense)
+        imported_count += 1
+    return imported_count</code></pre>
+<p>Each row is parsed inside a try block; InvalidOperation and ValueError continue to the next row without storing it. Accepted expenses call repository.add_expense and increase imported_count, and the final count leaves as the return value.</p>
+</section>
+<section>
+<h2>5. ExpenseRepository stores imported expenses and calculates totals</h2>
+<p>The repository created by the route receives each accepted expense from import_expense_csv, and total_amount supplies the response total.</p>
+<pre><code>class ExpenseRepository:
+    def __init__(self) -> None:
+        self.expense_list: list[Expense] = []
+
+    def add_expense(self, expense: Expense) -> None:
+        self.expense_list.append(expense)
+
+    def total_amount(self) -> Decimal:
+        total = Decimal("0")
+        for expense in self.expense_list:
+            total += expense.amount
+        return total</code></pre>
+<p>add_expense appends each expense to the in-memory expense_list, and total_amount accumulates each amount into a Decimal total. The class also adds list_expense to return a copy, find_by_category to filter by category, clear to empty the list, remove_last_expense to pop the last record or return None, and count_expense to return the list length.</p>
+</section>
+<section>
+<h2>Where to start</h2>
+<details open>
+<summary>Upload route and parser</summary>
+<ul>
+<li><code>expense_tracker/import/import_route.py</code> adds import_transaction_csv and the content type, size label, and filename helpers.</li>
+<li><code>expense_tracker/import/csv_importer.py</code> adds validate_header, parse_expense_row, and import_expense_csv.</li>
+</ul>
+</details>
+<details>
+<summary>Repository</summary>
+<ul>
+<li><code>expense_tracker/expense/repository.py</code> adds ExpenseRepository with storage, lookup, total, and clear methods.</li>
+</ul>
+</details>
+<details>
+<summary>Tests</summary>
+<ul>
+<li><code>expense_tracker/import/test_csv_importer.py</code> covers a valid CSV import, row field parsing, missing header columns, and a negative amount.</li>
+</ul>
+</details>
+</section>`,
+    change: String.raw`<header>
+<h1>Changes</h1>
+<p>This pull request adds CSV transaction import with an upload route, a row parser, an in-memory expense repository, and parser tests.</p>
+</header>
+<section>
+<details>
+<summary>Files 4</summary>
+<ul>
+<li><code>expense_tracker/import/csv_importer.py</code>: none → added</li>
+<li><code>expense_tracker/import/import_route.py</code>: none → added</li>
+<li><code>expense_tracker/expense/repository.py</code>: none → added</li>
+<li><code>expense_tracker/import/test_csv_importer.py</code>: none → added</li>
+</ul>
+</details>
+<details>
+<summary>Classes 1</summary>
+<ul>
+<li><code>ExpenseRepository</code>: none → class holding an in-memory expense list and storage helpers</li>
+</ul>
+</details>
+<details>
+<summary>Parser functions 3</summary>
+<ul>
+<li><code>validate_header</code>: none → rejects a missing header or missing required columns</li>
+<li><code>parse_expense_row</code>: none → converts one CSV row into an Expense with parsed date and amount</li>
+<li><code>import_expense_csv</code>: none → validates the header, loops rows, stores accepted rows, and returns the count</li>
+</ul>
+</details>
+<details>
+<summary>Route functions 4</summary>
+<ul>
+<li><code>import_transaction_csv</code>: none → reads the file field, decodes UTF-8, imports rows, and returns imported count and total</li>
+<li><code>allowed_import_type</code>: none → accepts text/csv or application/csv content type prefixes</li>
+<li><code>import_limit_label</code>: none → returns text with the MAX_IMPORT_BYTES value</li>
+<li><code>upload_filename</code>: none → returns the filename after the last slash</li>
+</ul>
+</details>
+<details>
+<summary>Repository methods 8</summary>
+<ul>
+<li><code>ExpenseRepository.__init__</code>: none → creates an empty expense_list</li>
+<li><code>ExpenseRepository.add_expense</code>: none → appends one expense to the list</li>
+<li><code>ExpenseRepository.list_expense</code>: none → returns a copy of the expense list</li>
+<li><code>ExpenseRepository.total_amount</code>: none → sums every stored expense amount as a Decimal</li>
+<li><code>ExpenseRepository.find_by_category</code>: none → returns expenses matching a category</li>
+<li><code>ExpenseRepository.clear</code>: none → clears all stored expenses</li>
+<li><code>ExpenseRepository.remove_last_expense</code>: none → pops and returns the last expense or returns None</li>
+<li><code>ExpenseRepository.count_expense</code>: none → returns the number of stored expenses</li>
+</ul>
+</details>
+<details>
+<summary>Tests 5</summary>
+<ul>
+<li><code>CsvImporterTest</code>: none → unittest case for the CSV importer</li>
+<li><code>test_valid_csv_is_imported</code>: none → checks a one-row CSV import count and total amount</li>
+<li><code>test_parse_expense_row_reads_fields</code>: none → checks parsed category, amount, and memo</li>
+<li><code>test_missing_columns_raise_import_error</code>: none → checks missing header columns raise CsvImportError</li>
+<li><code>test_invalid_amount_is_rejected</code>: none → checks a negative amount raises ValueError</li>
+</ul>
+</details>
+</section>`,
+};

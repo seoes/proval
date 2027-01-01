@@ -1,6 +1,8 @@
 // Fictional content only. Never paste logs, code or names from a real instance.
 
 import {
+    expenseBudgetAlertArtifact,
+    expenseCsvImportArtifact,
     webAppInvoiceExportArtifact,
     webAppNotificationArtifact,
     webAuthPasswordResetArtifact,
@@ -61,7 +63,7 @@ export type Scenario = {
         reply: string;
         relatedList: { number: number; title: string; state: "opened" | "closed" | "merged" }[];
     };
-    artifact?: Record<"product" | "code" | "change", string>;
+    artifact: Record<"product" | "code" | "change", string>;
 };
 
 function addedBody(text: string): string {
@@ -2359,6 +2361,7 @@ export const expenseBudgetAlertScenario: Scenario = {
     title: "Add monthly budget overrun alerts",
     description:
         "Adds a budget alert calculator and service that compares monthly spending with each category budget. A scheduled job runs the check and sends alert messages for categories over their limit.",
+    artifact: expenseBudgetAlertArtifact,
     author: "Tariq Walsh",
     sourceBranch: "feature/budget-overrun-alert",
     fileList: [
@@ -2821,6 +2824,7 @@ export const expenseCsvImportScenario: Scenario = {
     title: "Add transaction CSV import for expense uploads",
     description:
         "Adds a CSV import path for expense transactions. The browser posts a file to the import route, the parser converts rows into expense records, and the repository stores the accepted rows.",
+    artifact: expenseCsvImportArtifact,
     author: "Tariq Walsh",
     sourceBranch: "feature/transaction-csv-import",
     fileList: [

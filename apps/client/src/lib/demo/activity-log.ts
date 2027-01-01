@@ -1079,31 +1079,29 @@ export function buildActivityLog(
         const artifact = scenario.artifact;
         const artifactLabel = `[PR #${iid}] Artifact`;
         const artifactExplorationStepList: LoopStepSpec[] = [];
-        if (artifact) {
-            for (let index = 0; index < changedPathList.length; index += 3) {
-                artifactExplorationStepList.push({
-                    callList: changedPathList.slice(index, index + 3).map((filePath) => ({
-                        name: "get_file_diff",
-                        args: { filePath },
-                    })),
-                });
-            }
-            for (let index = 0; index < contextPathList.length; index += 3) {
-                artifactExplorationStepList.push({
-                    callList: contextPathList.slice(index, index + 3).map((filePath) => ({
-                        name: "get_file_content",
-                        args: { filePath },
-                    })),
-                });
-            }
-            if (scenario.grepList.length > 0) {
-                artifactExplorationStepList.push({
-                    callList: scenario.grepList.slice(0, 3).map((_, offset) => ({
-                        name: "grep",
-                        args: grepArgsAt(offset),
-                    })),
-                });
-            }
+        for (let index = 0; index < changedPathList.length; index += 3) {
+            artifactExplorationStepList.push({
+                callList: changedPathList.slice(index, index + 3).map((filePath) => ({
+                    name: "get_file_diff",
+                    args: { filePath },
+                })),
+            });
+        }
+        for (let index = 0; index < contextPathList.length; index += 3) {
+            artifactExplorationStepList.push({
+                callList: contextPathList.slice(index, index + 3).map((filePath) => ({
+                    name: "get_file_content",
+                    args: { filePath },
+                })),
+            });
+        }
+        if (scenario.grepList.length > 0) {
+            artifactExplorationStepList.push({
+                callList: scenario.grepList.slice(0, 3).map((_, offset) => ({
+                    name: "grep",
+                    args: grepArgsAt(offset),
+                })),
+            });
         }
         const planStepList: LoopStepSpec[] = [
             {
@@ -1295,26 +1293,24 @@ export function buildActivityLog(
                     });
                 }
 
-                if (artifact) {
-                    appendLoop(
-                        artifactLabel,
-                        0.301,
-                        0.94,
-                        [
-                            ...artifactExplorationStepList,
-                            {
-                                callList: [{ name: "submit_product_artifact", args: { body: artifact.product } }],
-                            },
-                            {
-                                callList: [{ name: "submit_code_artifact", args: { body: artifact.code } }],
-                            },
-                            {
-                                callList: [{ name: "submit_change_artifact", args: { body: artifact.change } }],
-                            },
-                        ],
-                        { includeEnding: true, emitSummary: true },
-                    );
-                }
+                appendLoop(
+                    artifactLabel,
+                    0.301,
+                    0.94,
+                    [
+                        ...artifactExplorationStepList,
+                        {
+                            callList: [{ name: "submit_product_artifact", args: { body: artifact.product } }],
+                        },
+                        {
+                            callList: [{ name: "submit_code_artifact", args: { body: artifact.code } }],
+                        },
+                        {
+                            callList: [{ name: "submit_change_artifact", args: { body: artifact.change } }],
+                        },
+                    ],
+                    { includeEnding: true, emitSummary: true },
+                );
 
                 const writingStepList: LoopStepSpec[] = [];
                 const findingIdList = runtime.getFindingIdList();
@@ -1425,24 +1421,22 @@ export function buildActivityLog(
                         );
                     }
                 }
-                if (artifact) {
-                    const partialCount = Math.max(2, Math.ceil(artifactExplorationStepList.length / 2));
-                    const partialStepList = artifactExplorationStepList.slice(0, partialCount);
-                    appendLoop(artifactLabel, 0.301, 0.78, partialStepList, {
-                        includeEnding: false,
-                        emitSummary: false,
-                    });
-                    if (isCanceled) {
-                        pushEntry(
-                            {
-                                type: "common",
-                                level: "info",
-                                label: artifactLabel,
-                                message: "Job canceled by user. Stopping agent loop.",
-                            },
-                            Math.min(0.799, 0.78 + 0.001),
-                        );
-                    }
+                const partialCount = Math.max(2, Math.ceil(artifactExplorationStepList.length / 2));
+                const partialStepList = artifactExplorationStepList.slice(0, partialCount);
+                appendLoop(artifactLabel, 0.301, 0.78, partialStepList, {
+                    includeEnding: false,
+                    emitSummary: false,
+                });
+                if (isCanceled) {
+                    pushEntry(
+                        {
+                            type: "common",
+                            level: "info",
+                            label: artifactLabel,
+                            message: "Job canceled by user. Stopping agent loop.",
+                        },
+                        Math.min(0.799, 0.78 + 0.001),
+                    );
                 }
             }
         }

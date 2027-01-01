@@ -253,7 +253,7 @@ export const repositoryList: RepositoryResponse[] = [
         autoRetry: false,
         maxRetries: 1,
         prTriageEnabled: false,
-        prArtifactEnabled: false,
+        prArtifactEnabled: true,
         prApprovalEnabled: false,
         prAllowedTargetBranchList: [],
         userPrompt: null,
