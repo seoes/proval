@@ -485,3 +485,498 @@ export async function markAllNotificationRead(): Promise&lt;void> {
 </details>
 </section>`,
 };
+
+export const webAuthRefreshRotationArtifact = {
+    product: String.raw`<header>
+<h1>Refresh tokens change on every refresh</h1>
+<p>Signed-in sessions now receive a new refresh token each time a session refresh succeeds. The browser receives updated session and refresh token cookies with the refreshed session details.</p>
+</header>
+<section>
+<h2>What a session refresh now returns</h2>
+<table>
+<thead><tr><th>Item</th><th>Before</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Refresh path</td><td>None</td><td>A refresh request returns session details and a newly issued refresh token</td></tr>
+<tr><td>Refresh token</td><td>None</td><td>A new token is issued on every successful refresh</td></tr>
+<tr><td>Previous token</td><td>None</td><td>The previous token record is marked revoked after the replacement is issued</td></tr>
+<tr><td>Response cookies</td><td>None</td><td>Sets a session cookie and a refresh token cookie</td></tr>
+<tr><td>Error responses</td><td>None</td><td>401 for a missing refresh token or an invalid refresh token</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>What changes for a signed-in session</h2>
+<ul class="points">
+<li><strong>New token each time</strong> Every successful refresh issues a new refresh token with the same session and user.</li>
+<li><strong>Old token revoked</strong> The previous token record receives a revocation time once the replacement has been issued, and later refresh attempts with it are rejected.</li>
+<li><strong>Session checked</strong> The stored session must still exist and belong to the same user before the refreshed payload leaves.</li>
+<li><strong>Cookies refreshed</strong> The response carries the session cookie and a refresh token cookie scoped to the auth path.</li>
+</ul>
+</section>
+<section>
+<h2>When the refresh applies</h2>
+<table>
+<thead><tr><th>Condition</th><th>Behavior</th></tr></thead>
+<tbody>
+<tr><td>Successful refresh</td><td>Returns session id, user id, expiry, and the new refresh token; sets session and refresh token cookies.</td></tr>
+<tr><td>Missing refresh token</td><td>Returns 401 with Missing refresh token and clears the session cookie.</td></tr>
+<tr><td>Missing or revoked token</td><td>Returns 401 with Invalid refresh token.</td></tr>
+<tr><td>Session user mismatch</td><td>Returns 401 with Invalid refresh token when the stored session is missing or belongs to a different user.</td></tr>
+<tr><td>Stored token lifetime</td><td>Each new token record is given an expiry 30 days after issue.</td></tr>
+</tbody>
+</table>
+</section>`,
+    code: String.raw`<header>
+<h1>Refresh requests rotate tokens</h1>
+<p>The refresh route calls a session service, the token store checks the active record, issues a replacement, and revokes the old record, and the route returns the session payload with new cookies.</p>
+<figure>
+<div class="diagram"><svg viewBox="0 0 880 360" role="img" aria-label="Refresh request flow from the route through the session service and token store to session lookup and revocation">
+<path class="edge" d="M200 80V140"/>
+<path class="edge" d="M400 180H440V40H480"/>
+<path class="edge" d="M200 220V280"/>
+<path class="edge" d="M680 80V140"/>
+<path class="edge" d="M480 60H450V320H480"/>
+<g class="new" transform="translate(0 0)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">handleRefreshTokenRequest</text><text class="note" x="200" y="54">validates request and sets cookies</text></g>
+<g class="new" transform="translate(480 0)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">rotateRefreshToken</text><text class="note" x="200" y="54">checks active record and replaces</text></g>
+<g class="new" transform="translate(0 140)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">refreshSessionFromRequest</text><text class="note" x="200" y="54">reads cookie, rotates, loads session</text></g>
+<g class="new" transform="translate(480 140)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">issueRefreshToken</text><text class="note" x="200" y="54">stores a new hashed token record</text></g>
+<g transform="translate(0 280)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">findSessionById</text><text class="note" x="200" y="54">loads the owning session</text></g>
+<g class="new" transform="translate(480 280)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">revokeRefreshToken</text><text class="note" x="200" y="54">marks the old record revoked</text></g>
+</svg></div>
+<figcaption>A refresh request rotates an active token and checks the owning session before the route returns new cookies.</figcaption>
+</figure>
+</header>
+<section class="night">
+<h2>The refresh runs in this order</h2>
+<p>A refresh request carrying a refresh token cookie starts the path.</p>
+<ol class="steps">
+<li><strong>Read the cookie</strong> refreshSessionFromRequest calls readRefreshCookie, hashes the raw token, and passes the hash to rotateRefreshToken.</li>
+<li><strong>Check active token</strong> rotateRefreshToken calls findRefreshToken and throws Refresh token is not active when the record is missing or revoked.</li>
+<li><strong>Issue replacement</strong> issueRefreshToken creates an opaque token, stores a hashed record with a 30-day expiry, and returns the record with the raw token.</li>
+<li><strong>Revoke old record</strong> revokeRefreshToken sets revokedAt on the previous record after the replacement is issued.</li>
+<li><strong>Validate and respond</strong> refreshSessionFromRequest loads the session through findSessionById, then handleRefreshTokenRequest builds the payload and appends the session and refresh token cookies.</li>
+</ol>
+</section>
+<section>
+<h2>Values and contracts the change adds</h2>
+<table>
+<thead><tr><th>Item</th><th>Before</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Refresh handler</td><td>None</td><td>Returns a JSON session payload or a 401 error</td></tr>
+<tr><td>Token record</td><td>None</td><td>id, sessionId, userId, tokenHash, revokedAt, and expiresAt with a 30-day expiry</td></tr>
+<tr><td>Rotated token</td><td>None</td><td>New opaque 32-byte token with the same sessionId and userId; old hash revoked</td></tr>
+<tr><td>Refresh payload</td><td>None</td><td>sessionId, userId, ISO expiresAt, and refreshToken</td></tr>
+<tr><td>Refresh cookie</td><td>None</td><td>refresh_token with Path=/auth; HttpOnly; Secure; SameSite=Lax</td></tr>
+<tr><td>Missing token</td><td>None</td><td>401 JSON error Missing refresh token and clearSessionCookie header</td></tr>
+<tr><td>Invalid token</td><td>None</td><td>401 JSON error Invalid refresh token</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>1. refreshSessionFromRequest reads and hashes the refresh cookie</h2>
+<p>handleRefreshTokenRequest passes the request to refreshSessionFromRequest, which reads the refresh cookie from the request headers and hashes the raw token.</p>
+<pre><code>export async function refreshSessionFromRequest(
+    request: Request,
+): Promise&lt;{ session: Session; refreshToken: string }> {
+    const rawToken = readRefreshCookie(request);
+    if (!rawToken) {
+        throw new MissingRefreshTokenError();
+    }
+    const rotated = await rotateRefreshToken(hashToken(rawToken));</code></pre>
+<p>A missing cookie throws MissingRefreshTokenError; otherwise the hashed token goes to rotateRefreshToken and the returned replacement is used later to build the response.</p>
+</section>
+<section>
+<h2>2. rotateRefreshToken checks the active record before replacement</h2>
+<p>The hashed token from refreshSessionFromRequest enters rotateRefreshToken.</p>
+<pre><code>export async function rotateRefreshToken(tokenHash: string): Promise&lt;RefreshTokenRecord> {
+    const existing = await findRefreshToken(tokenHash);
+    if (!existing || existing.revokedAt !== null) {
+        throw new Error("Refresh token is not active");
+    }
+    const nextToken = await issueRefreshToken(existing.sessionId, existing.userId);
+    await revokeRefreshToken(tokenHash);
+    return nextToken;
+}</code></pre>
+<p>Missing or revoked records throw Refresh token is not active; an active record passes its sessionId and userId to issueRefreshToken, then its old hash is revoked and the new record returns.</p>
+</section>
+<section>
+<h2>3. issueRefreshToken creates a token record and returns the new token</h2>
+<p>rotateRefreshToken passes the existing sessionId and userId to issueRefreshToken.</p>
+<pre><code>export async function issueRefreshToken(sessionId: string, userId: string): Promise&lt;RefreshTokenRecord> {
+    const token = createOpaqueToken(32);
+    const record: RefreshTokenRecord = {
+        id: "rt-" + token.slice(0, 8),
+        sessionId,
+        userId,
+        tokenHash: hashToken(token),
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + RECORD_EXPIRY_MS),
+    };
+    recordMap.set(record.tokenHash, record);
+    return { ...record, token };
+}</code></pre>
+<p>issueRefreshToken generates a 32-byte opaque token, builds a record with its hash and a 30-day expiry, stores it by tokenHash, and returns a copy with the raw token.</p>
+</section>
+<section>
+<h2>4. revokeRefreshToken marks the old record with a revocation time</h2>
+<p>After issueRefreshToken returns, rotateRefreshToken passes the old token hash to revokeRefreshToken.</p>
+<pre><code>export async function revokeRefreshToken(tokenHash: string): Promise&lt;void> {
+    const record = recordMap.get(tokenHash);
+    if (record) {
+        record.revokedAt = new Date();
+    }
+}</code></pre>
+<p>When the record exists its revokedAt becomes the current date; a missing hash leaves the map unchanged. rotateRefreshToken then returns the new record from issueRefreshToken.</p>
+</section>
+<section>
+<h2>5. handleRefreshTokenRequest builds the response and sets cookies</h2>
+<p>The route receives the session and refresh token from refreshSessionFromRequest after session validation passes.</p>
+<pre><code>export async function handleRefreshTokenRequest(request: Request): Promise&lt;Response> {
+    try {
+        const { session, refreshToken } = await refreshSessionFromRequest(request);
+        const payload = buildRefreshResponsePayload(session, refreshToken);
+        const cookieHeader = "session=" + session.id + "; Path=/; HttpOnly; SameSite=Lax";
+        const response = Response.json(payload);
+        response.headers.append("Set-Cookie", cookieHeader);
+        response.headers.append("Set-Cookie", buildRefreshTokenCookie(refreshToken));
+        return response;
+    } catch (error) {
+        if (error instanceof MissingRefreshTokenError) {
+            const response = Response.json({ error: "Missing refresh token" }, { status: 401 });
+            response.headers.append("Set-Cookie", clearSessionCookie());
+            return response;
+        }</code></pre>
+<p>On success the route builds the payload, sets session and refresh token cookies, and returns JSON; a missing token returns 401 with a cleared session cookie, and other errors return 401 Invalid refresh token.</p>
+</section>
+<section>
+<h2>Where to start</h2>
+<details open>
+<summary>Refresh route and service</summary>
+<ul>
+<li><code>src/auth/refresh-session.ts</code> adds MissingRefreshTokenError, refreshSessionFromRequest, and buildRefreshResponsePayload.</li>
+<li><code>src/auth/refresh-token.route.ts</code> adds handleRefreshTokenRequest, buildRefreshTokenCookie, and isRefreshRequestAllowed.</li>
+</ul>
+</details>
+<details>
+<summary>Token store</summary>
+<ul>
+<li><code>src/auth/refresh-token-store.ts</code> adds token issuance, lookup, revocation, rotation, the active count, expiry, and the record map.</li>
+</ul>
+</details>
+<details>
+<summary>Tests</summary>
+<ul>
+<li><code>src/auth/refresh-token.test.ts</code> covers rotation, revoked token rejection, deterministic hashing, and session and user preservation.</li>
+</ul>
+</details>
+</section>`,
+    change: String.raw`<header>
+<h1>Changes</h1>
+<p>This pull request adds refresh token rotation to the auth refresh flow with a route, a session service, a token store, and tests.</p>
+</header>
+<section>
+<details>
+<summary>Files 4</summary>
+<ul>
+<li><code>src/auth/refresh-token-store.ts</code>: none → added</li>
+<li><code>src/auth/refresh-session.ts</code>: none → added</li>
+<li><code>src/auth/refresh-token.route.ts</code>: none → added</li>
+<li><code>src/auth/refresh-token.test.ts</code>: none → added</li>
+</ul>
+</details>
+<details>
+<summary>Variables 2</summary>
+<ul>
+<li><code>RECORD_EXPIRY_MS</code>: none → 30 days in milliseconds</li>
+<li><code>recordMap</code>: none → map keyed by token hash</li>
+</ul>
+</details>
+<details>
+<summary>Token store functions 5</summary>
+<ul>
+<li><code>issueRefreshToken</code>: none → creates an opaque token and stores its hashed record</li>
+<li><code>findRefreshToken</code>: none → returns the record for a token hash</li>
+<li><code>revokeRefreshToken</code>: none → sets revokedAt on an existing record</li>
+<li><code>rotateRefreshToken</code>: none → issues a replacement then revokes the old token hash</li>
+<li><code>countActiveRefreshToken</code>: none → counts records with no revocation time</li>
+</ul>
+</details>
+<details>
+<summary>Errors 1</summary>
+<ul>
+<li><code>MissingRefreshTokenError</code>: none → error with message Missing refresh token</li>
+</ul>
+</details>
+<details>
+<summary>Session functions 2</summary>
+<ul>
+<li><code>refreshSessionFromRequest</code>: none → reads the cookie, rotates the token, and validates the session user</li>
+<li><code>buildRefreshResponsePayload</code>: none → builds the session refresh payload with an ISO expiry</li>
+</ul>
+</details>
+<details>
+<summary>Route functions 3</summary>
+<ul>
+<li><code>handleRefreshTokenRequest</code>: none → refreshes the session, sets cookies, and returns JSON or 401</li>
+<li><code>buildRefreshTokenCookie</code>: none → builds the refresh_token cookie with auth path and flags</li>
+<li><code>isRefreshRequestAllowed</code>: none → returns true only for POST</li>
+</ul>
+</details>
+<details>
+<summary>Tests 4</summary>
+<ul>
+<li><code>issues a new token and revokes the previous record</code>: none → test in refresh-token.test.ts</li>
+<li><code>rejects a revoked token</code>: none → test in refresh-token.test.ts</li>
+<li><code>hashes the same raw token consistently</code>: none → test in refresh-token.test.ts</li>
+<li><code>keeps session and user on the rotated record</code>: none → test in refresh-token.test.ts</li>
+</ul>
+</details>
+</section>`,
+};
+
+export const webAuthPasswordResetArtifact = {
+    product: String.raw`<header>
+<h1>Password reset requests are limited</h1>
+<p>Password reset requests now pass a fixed window limit before a reset email is created. The route returns Too many requests when the check reports the cap has been reached.</p>
+</header>
+<section>
+<h2>What the reset request now returns</h2>
+<table>
+<thead><tr><th>Item</th><th>Before</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Request limit</td><td>None</td><td>Five requests in a 15-minute fixed window</td></tr>
+<tr><td>Over-limit response</td><td>None</td><td>429 with error Too many requests</td></tr>
+<tr><td>Missing email</td><td>None</td><td>400 with error Email required</td></tr>
+<tr><td>Accepted request</td><td>None</td><td>204 No Content after the reset record is saved and the email is sent</td></tr>
+<tr><td>Reset token</td><td>None</td><td>A random token stored as a hash with a 30-minute expiry</td></tr>
+<tr><td>Token use</td><td>None</td><td>An unused unexpired token is marked used and returns the account email</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>What follows from the limiter</h2>
+<ul class="points">
+<li><strong>Fixed window</strong> Each limiter bucket starts at count 1 on its first recorded request and expires 15 minutes later; records inside an active window add 1.</li>
+<li><strong>Request order</strong> Body validation returns 400 before the limit check, and a failed check returns 429 before the reset service runs.</li>
+<li><strong>Email delivery</strong> An accepted request creates a token, saves its hashed record with the lowercased email, and sends the reset email before returning 204.</li>
+<li><strong>Token consumption</strong> A matching token works when it is unused and unexpired, is marked used with the current time, and returns its email; otherwise it returns nothing.</li>
+</ul>
+</section>
+<section>
+<h2>When the reset applies</h2>
+<table>
+<thead><tr><th>Condition</th><th>Behavior</th></tr></thead>
+<tbody>
+<tr><td>Request body</td><td>JSON object with an email string; malformed JSON falls back to an empty body and returns 400 Email required.</td></tr>
+<tr><td>Email shaping</td><td>The email string is trimmed; the limit check uses lowercase and the recorded request receives the trimmed value.</td></tr>
+<tr><td>Window rules</td><td>At or after expiresAt the bucket is treated as expired; a new record starts count 1 with expiresAt 15 minutes later.</td></tr>
+<tr><td>Limit boundary</td><td>The check allows while count is below 5, so five recorded requests pass and the next check returns false.</td></tr>
+<tr><td>Token lifetime</td><td>Reset token records expire 30 minutes after creation and carry a null used time until consumed.</td></tr>
+</tbody>
+</table>
+</section>`,
+    code: String.raw`<header>
+<h1>Reset requests check a fixed window</h1>
+<p>The route validates email input, checks and records a limiter bucket, and delegates reset token creation and email delivery to the service.</p>
+<figure>
+<div class="diagram"><svg viewBox="0 0 880 360" role="img" aria-label="Password reset request flow from the route through limiter checks and recording into reset record storage and email delivery">
+<path class="edge" d="M400 40H480"/>
+<path class="edge" d="M200 80V140"/>
+<path class="edge" d="M400 60H450V180H480"/>
+<path class="edge" d="M600 220V250H200V280"/>
+<path class="edge" d="M760 220V280"/>
+<g class="new" transform="translate(0 0)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">handlePasswordResetRequest</text><text class="note" x="200" y="54">validates email before continuing</text></g>
+<g class="new" transform="translate(480 0)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">checkPasswordResetLimit</text><text class="note" x="200" y="54">checks active window and count</text></g>
+<g class="new" transform="translate(0 140)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">recordPasswordResetRequest</text><text class="note" x="200" y="54">starts or increments the bucket</text></g>
+<g class="new" transform="translate(480 140)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">requestPasswordReset</text><text class="note" x="200" y="54">creates token record and sends mail</text></g>
+<g transform="translate(0 280)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">savePasswordResetToken</text><text class="note" x="200" y="54">stores hashed token in repository</text></g>
+<g transform="translate(480 280)"><rect class="node" width="400" height="80"/><text class="label" x="200" y="29">sendPasswordResetEmail</text><text class="note" x="200" y="54">delivers the reset email</text></g>
+</svg></div>
+<figcaption>A reset request passes the email check, limiter check, and bucket record before a hashed reset token is saved and emailed.</figcaption>
+</figure>
+</header>
+<section class="night">
+<h2>The reset request runs in this order</h2>
+<p>A JSON request to the password reset endpoint starts the path.</p>
+<ol class="steps">
+<li><strong>Read the email</strong> handlePasswordResetRequest parses JSON with an empty object fallback and trims the email string, returning 400 when empty.</li>
+<li><strong>Check the limit</strong> handlePasswordResetRequest calls checkPasswordResetLimit with the lowercased email and current time, returning 429 when it reports false.</li>
+<li><strong>Record the attempt</strong> recordPasswordResetRequest starts a count of 1 with a 15-minute expiry for a new window or adds 1 to an active bucket.</li>
+<li><strong>Create the reset</strong> requestPasswordReset creates a 32-byte hex token, saves its hashed record with an expiry and email, sends email, and returns the record.</li>
+<li><strong>Return no content</strong> handlePasswordResetRequest responds 204 with a null body after the service resolves.</li>
+</ol>
+</section>
+<section>
+<h2>Values and contracts the change adds</h2>
+<table>
+<thead><tr><th>Item</th><th>Before</th><th>After</th></tr></thead>
+<tbody>
+<tr><td>Request body</td><td>None</td><td>Optional email field from JSON with an empty object fallback</td></tr>
+<tr><td>Limiter key</td><td>None</td><td>Route checks the lowercased email and records the trimmed email</td></tr>
+<tr><td>Window and cap</td><td>None</td><td>15-minute window with 5 requests per bucket</td></tr>
+<tr><td>Over-limit response</td><td>None</td><td>429 JSON error Too many requests</td></tr>
+<tr><td>Missing email response</td><td>None</td><td>400 JSON error Email required</td></tr>
+<tr><td>Accepted response</td><td>None</td><td>204 with null body</td></tr>
+<tr><td>Reset token</td><td>None</td><td>32 random bytes as hex, SHA-256 hash stored, 30-minute expiry</td></tr>
+<tr><td>Consumed token</td><td>None</td><td>Returns the lowercased record email and marks usedAt when unused and unexpired; otherwise null</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>1. handlePasswordResetRequest validates email and rejects missing input</h2>
+<p>An incoming request enters handlePasswordResetRequest from the password reset endpoint.</p>
+<pre><code>export async function handlePasswordResetRequest(request: Request): Promise&lt;Response> {
+    const body = (await request.json().catch(() => ({}))) as PasswordResetBody;
+    const email = typeof body.email === "string" ? body.email.trim() : "";
+    if (!email) {
+        return Response.json({ error: "Email required" }, { status: 400 });
+    }</code></pre>
+<p>Malformed JSON becomes an empty object, a string email is trimmed, and an empty result returns 400 Email required; a valid email continues to the limit check.</p>
+</section>
+<section>
+<h2>2. checkPasswordResetLimit checks the active bucket against the cap</h2>
+<p>The valid trimmed email is lowercased before this call, and the current time comes from Date.now.</p>
+<pre><code>export function checkPasswordResetLimit(identifier: string, now: number): boolean {
+    const bucket = bucketMap.get(identifier);
+    if (!bucket || bucket.expiresAt &lt;= now) {
+        return true;
+    }
+    return bucket.count &lt; MAX_REQUEST;
+}</code></pre>
+<p>A missing or expired bucket passes; an active bucket passes only while count stays below MAX_REQUEST. The returned boolean decides whether the route returns 429.</p>
+</section>
+<section>
+<h2>3. recordPasswordResetRequest starts or increments the limiter bucket</h2>
+<p>The route calls recordPasswordResetRequest with the trimmed email and the same timestamp after checkPasswordResetLimit returns true.</p>
+<pre><code>const WINDOW_MS = 15 * 60 * 1000;
+const MAX_REQUEST = 5;
+...
+export function recordPasswordResetRequest(identifier: string, now: number): void {
+    const bucket = bucketMap.get(identifier);
+    if (!bucket || bucket.expiresAt &lt;= now) {
+        bucketMap.set(identifier, { count: 1, expiresAt: now + WINDOW_MS });
+        return;
+    }
+    bucket.count += 1;
+}</code></pre>
+<p>A missing or expired bucket is replaced with count 1 and expiresAt now plus WINDOW_MS; an active bucket increments count by 1, and the route next calls requestPasswordReset.</p>
+</section>
+<section>
+<h2>4. requestPasswordReset creates the reset record and sends the email</h2>
+<p>The route passes the trimmed email to requestPasswordReset.</p>
+<pre><code>export async function requestPasswordReset(email: string): Promise&lt;PasswordResetRecord> {
+    const token = randomBytes(32).toString("hex");
+    const record: PasswordResetRecord = {
+        email: email.toLowerCase(),
+        tokenHash: hashToken(token),
+        expiresAt: new Date(Date.now() + TOKEN_TTL_MS),
+        usedAt: null,
+    };
+    await savePasswordResetToken(record);
+    await sendPasswordResetEmail(record.email, token);
+    return record;
+}</code></pre>
+<p>The service makes a 32-byte hex token, builds a record with the lowercased email, hashed token, 30-minute expiry, and null usedAt, saves it, sends email with the raw token, and returns the record. The service also adds consumePasswordResetToken, which returns null for missing, used, or expired records and otherwise marks the token used and returns its email.</p>
+</section>
+<section>
+<h2>5. handlePasswordResetRequest records the request and returns 204</h2>
+<p>The valid trimmed email from the first step continues after the validation branch.</p>
+<pre><code>    const now = Date.now();
+    if (!checkPasswordResetLimit(email.toLowerCase(), now)) {
+        return Response.json({ error: "Too many requests" }, { status: 429 });
+    }
+    recordPasswordResetRequest(email, now);
+    await requestPasswordReset(email);
+    return new Response(null, { status: 204 });</code></pre>
+<p>When the check returns false the route returns 429 Too many requests; otherwise it records the trimmed email, awaits requestPasswordReset, and returns 204 No Content.</p>
+</section>
+<section>
+<h2>Where to start</h2>
+<details open>
+<summary>Route and limiter</summary>
+<ul>
+<li><code>src/auth/password-reset.route.ts</code> adds handlePasswordResetRequest, isPasswordResetPath, and passwordResetEmailFrom.</li>
+<li><code>src/auth/password-reset-limiter.ts</code> adds WINDOW_MS, MAX_REQUEST, bucketMap, checkPasswordResetLimit, recordPasswordResetRequest, clearPasswordResetLimit, and getPasswordResetLimitRemaining.</li>
+</ul>
+</details>
+<details>
+<summary>Reset service</summary>
+<ul>
+<li><code>src/auth/password-reset.service.ts</code> adds TOKEN_TTL_MS, requestPasswordReset, and consumePasswordResetToken.</li>
+</ul>
+</details>
+<details>
+<summary>Tests</summary>
+<ul>
+<li><code>src/auth/password-reset.test.ts</code> covers the cap, window expiry, and clear quota behavior of the limiter.</li>
+</ul>
+</details>
+</section>`,
+    change: String.raw`<header>
+<h1>Changes</h1>
+<p>This pull request adds password reset request throttling with a fixed window limiter, an HTTP route, a reset token service, and limiter tests.</p>
+</header>
+<section>
+<details>
+<summary>Files 4</summary>
+<ul>
+<li><code>src/auth/password-reset-limiter.ts</code>: none → added</li>
+<li><code>src/auth/password-reset.route.ts</code>: none → added</li>
+<li><code>src/auth/password-reset.service.ts</code>: none → added</li>
+<li><code>src/auth/password-reset.test.ts</code>: none → added</li>
+</ul>
+</details>
+<details>
+<summary>Constants 3</summary>
+<ul>
+<li><code>WINDOW_MS</code>: none → 15 minutes in milliseconds</li>
+<li><code>MAX_REQUEST</code>: none → 5</li>
+<li><code>TOKEN_TTL_MS</code>: none → 30 minutes in milliseconds</li>
+</ul>
+</details>
+<details>
+<summary>State 1</summary>
+<ul>
+<li><code>bucketMap</code>: none → map from identifier to count and expiry</li>
+</ul>
+</details>
+<details>
+<summary>Types 1</summary>
+<ul>
+<li><code>PasswordResetBody</code>: none → optional email field for a route request body</li>
+</ul>
+</details>
+<details>
+<summary>Limiter functions 4</summary>
+<ul>
+<li><code>checkPasswordResetLimit</code>: none → returns true for a missing or expired bucket or a count below 5</li>
+<li><code>recordPasswordResetRequest</code>: none → creates a count 1 bucket with an expiry or increments the count</li>
+<li><code>clearPasswordResetLimit</code>: none → deletes the bucket for an identifier</li>
+<li><code>getPasswordResetLimitRemaining</code>: none → returns 5 for a missing or expired bucket or clamps 5 minus count at 0</li>
+</ul>
+</details>
+<details>
+<summary>Route functions 3</summary>
+<ul>
+<li><code>handlePasswordResetRequest</code>: none → validates email, checks and records the limit, calls the reset service, and returns 400, 429, or 204</li>
+<li><code>isPasswordResetPath</code>: none → checks the exact /auth/password-reset path</li>
+<li><code>passwordResetEmailFrom</code>: none → trims a string value or returns an empty string</li>
+</ul>
+</details>
+<details>
+<summary>Service functions 2</summary>
+<ul>
+<li><code>requestPasswordReset</code>: none → creates a hashed 32-byte hex token record, saves it, and sends the reset email</li>
+<li><code>consumePasswordResetToken</code>: none → returns null for a missing, used, or expired token and marks it used with email otherwise</li>
+</ul>
+</details>
+<details>
+<summary>Tests 3</summary>
+<ul>
+<li><code>allows requests until the window limit is reached</code>: none → test in password-reset.test.ts</li>
+<li><code>resets the count after the window expires</code>: none → test in password-reset.test.ts</li>
+<li><code>clear restores the full quota</code>: none → test in password-reset.test.ts</li>
+</ul>
+</details>
+</section>`,
+};

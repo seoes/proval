@@ -1,6 +1,11 @@
 // Fictional content only. Never paste logs, code or names from a real instance.
 
-import { webAppInvoiceExportArtifact, webAppNotificationArtifact } from "./scenario-artifact.js";
+import {
+    webAppInvoiceExportArtifact,
+    webAppNotificationArtifact,
+    webAuthPasswordResetArtifact,
+    webAuthRefreshRotationArtifact,
+} from "./scenario-artifact.js";
 
 export type ScenarioFile = {
     path: string;
@@ -1386,6 +1391,7 @@ export const webAuthRefreshRotationScenario: Scenario = {
     title: "Rotate refresh tokens on every session refresh",
     description:
         "Adds single use refresh token rotation to the session refresh path. A successful refresh issues a new token, revokes the old record, and returns updated cookies to the browser.",
+    artifact: webAuthRefreshRotationArtifact,
     author: "Nora Ellis",
     sourceBranch: "feature/refresh-token-rotation",
     fileList: [
@@ -1871,6 +1877,7 @@ export const webAuthPasswordResetScenario: Scenario = {
     title: "Throttle password reset requests per account",
     description:
         "Adds a fixed window limiter and service path for password reset requests. The route rejects repeated requests before any reset email is sent.",
+    artifact: webAuthPasswordResetArtifact,
     author: "Nora Ellis",
     sourceBranch: "feature/password-reset-throttle",
     fileList: [
