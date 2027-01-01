@@ -327,6 +327,12 @@ jobs:
               shell: pwsh
               run: |
                   $ErrorActionPreference = "Stop"
+                  # This harness intentionally runs installer commands that must fail.
+                  # Disable PowerShell 7.3+ native-command error promotion here so expected
+                  # nonzero exits are asserted via $LASTEXITCODE instead of ending the step.
+                  if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) {
+                      $PSNativeCommandUseErrorActionPreference = $false
+                  }
                   $version = $env:CLI_VERSION
                   $httpRoot = Join-Path $PWD "http-root"
                   $port = 18766
@@ -368,8 +374,11 @@ jobs:
 
                       $assetPath = Join-Path $httpRoot "cli-$version/proval-cli-$version-${{ matrix.asset_suffix }}"
                       [System.IO.File]::AppendAllText($assetPath, "tampered")
-                      & pwsh -NoProfile -Command "Get-Content -LiteralPath '$installScript' -Raw | Invoke-Expression" 2>$null
-                      if ($LASTEXITCODE -eq 0) { throw "install should have failed after tampering the asset" }
+                      $tamperOutput = & pwsh -NoProfile -Command "Get-Content -LiteralPath '$installScript' -Raw | Invoke-Expression" 2>&1
+                      $tamperExitCode = $LASTEXITCODE
+                      $tamperText = ($tamperOutput | Out-String)
+                      if ($null -eq $tamperExitCode -or $tamperExitCode -eq 0) { throw "install should have failed after tampering the asset (exit code $tamperExitCode): $tamperText" }
+                      if ($tamperText -notmatch "Checksum mismatch") { throw "tampered install did not report a checksum mismatch: $tamperText" }
                       $installedVersion = (& $installPath --version | Out-String).Trim()
                       if ($installedVersion -ne "proval $version") { throw "existing binary changed after failed install" }
 
@@ -378,11 +387,90 @@ jobs:
                       $gitBashOutput = & $bashPath "apps/web/static/cli/install.sh" --dry-run 2>&1
                       $gitBashExitCode = $LASTEXITCODE
                       $gitBashText = ($gitBashOutput | Out-String)
-                      if ($gitBashExitCode -eq 0) { throw "install.sh should reject Git Bash" }
+                      if ($null -eq $gitBashExitCode -or $gitBashExitCode -eq 0) { throw "install.sh should reject Git Bash (exit code $gitBashExitCode): $gitBashText" }
                       if ($gitBashText -notmatch "install\.ps1") { throw "install.sh did not print PowerShell guidance: $gitBashText" }
                   } finally {
                       if ($server) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
                   }
+                  # Clear the expected child failure exit code so the runner pwsh wrapper exits 0.
+                  $global:LASTEXITCODE = 0
+
+            - name: Run PowerShell redirect-refusal test (Windows)
+              if: runner.os == 'Windows'
+              shell: pwsh
+              run: |
+                  $ErrorActionPreference = "Stop"
+                  # Expected-failure child installs must be checked via $LASTEXITCODE.
+                  # Disable PowerShell 7.3+ native-command error promotion only in this test harness.
+                  if (Test-Path Variable:PSNativeCommandUseErrorActionPreference) {
+                      $PSNativeCommandUseErrorActionPreference = $false
+                  }
+                  $redirectPort = 18767
+                  $fixtureScript = Join-Path $PWD "apps/cli/scripts/pwsh_redirect_fixture.py"
+                  $installScript = Join-Path $PWD "apps/web/static/cli/install.ps1"
+                  $fixtureDir = Join-Path $env:RUNNER_TEMP ("proval-redirect-" + [Guid]::NewGuid().ToString("N"))
+                  $targetLog = Join-Path $fixtureDir "target-requests.log"
+                  $installDir = Join-Path $fixtureDir "install"
+                  New-Item -ItemType Directory -Path $fixtureDir -Force | Out-Null
+                  $savedEnvironment = @{}
+                  foreach ($name in @("PROVAL_CLI_VERSION", "PROVAL_CLI_BASE_URL", "PROVAL_INSTALL_DIR", "PROVAL_CLI_DRY_RUN")) {
+                      $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
+                  }
+                  $fixture = $null
+                  try {
+                      $fixtureArgs = @("`"$fixtureScript`"", "--port", "$redirectPort", "--log", "`"$targetLog`"")
+                      $fixture = Start-Process -FilePath "${{ matrix.python }}" -ArgumentList $fixtureArgs -WorkingDirectory $fixtureDir -PassThru -WindowStyle Hidden
+                      $ready = $false
+                      for ($attempt = 0; $attempt -lt 30; $attempt++) {
+                          try {
+                              $response = Invoke-WebRequest -Uri "http://127.0.0.1:$redirectPort/health" -UseBasicParsing -TimeoutSec 2
+                              if ($response.StatusCode -eq 200) {
+                                  $ready = $true
+                                  break
+                              }
+                          } catch {
+                              Start-Sleep -Milliseconds 500
+                          }
+                      }
+                      if (-not $ready) { throw "Redirect fixture server did not become ready" }
+
+                      $env:PROVAL_CLI_VERSION = "0.1.0"
+                      $env:PROVAL_CLI_BASE_URL = "http://127.0.0.1:$redirectPort/redirect"
+                      $env:PROVAL_INSTALL_DIR = $installDir
+                      Remove-Item Env:PROVAL_CLI_DRY_RUN -ErrorAction SilentlyContinue
+                      $shellList = @(
+                          @{ Name = "Windows PowerShell"; File = "powershell"; Args = @("-NoProfile", "-ExecutionPolicy", "Bypass") },
+                          @{ Name = "PowerShell 7"; File = "pwsh"; Args = @("-NoProfile") }
+                      )
+                      foreach ($shell in $shellList) {
+                          $shellFile = $shell.File
+                          $shellArgs = $shell.Args + @("-Command", "Get-Content -LiteralPath '$installScript' -Raw | Invoke-Expression")
+                          $output = & $shellFile @shellArgs 2>&1
+                          $exitCode = $LASTEXITCODE
+                          $text = ($output | Out-String)
+                          if ($null -eq $exitCode -or $exitCode -eq 0) { throw "$($shell.Name) did not refuse the redirect (exit code $exitCode): $text" }
+                          if ($text -notmatch "Refusing a redirect") { throw "$($shell.Name) did not report the redirect refusal: $text" }
+                      }
+                      if (Test-Path -LiteralPath $targetLog) {
+                          $targetRequests = Get-Content -Raw -LiteralPath $targetLog
+                          if (-not [string]::IsNullOrWhiteSpace($targetRequests)) {
+                              throw "installer followed a redirect to the target: $targetRequests"
+                          }
+                      }
+                  } finally {
+                      if ($fixture) { Stop-Process -Id $fixture.Id -Force -ErrorAction SilentlyContinue }
+                      foreach ($name in $savedEnvironment.Keys) {
+                          $value = $savedEnvironment[$name]
+                          if ($null -eq $value) {
+                              Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+                          } else {
+                              Set-Item "Env:$name" $value
+                          }
+                      }
+                      Remove-Item -LiteralPath $fixtureDir -Recurse -Force -ErrorAction SilentlyContinue
+                  }
+                  # Clear the expected child failure exit code so the runner pwsh wrapper exits 0.
+                  $global:LASTEXITCODE = 0
 
             - name: Shellcheck install script
               if: runner.os == 'Linux'
