@@ -1293,6 +1293,7 @@ export function buildActivityLog(
                     });
                 }
 
+                // 0.301-0.94 intentionally overlaps Sub and Writing because the real artifact agent runs alongside them.
                 appendLoop(
                     artifactLabel,
                     0.301,

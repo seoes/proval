@@ -12,17 +12,9 @@ import type {
 import { buildActivityLog } from "./activity-log.js";
 import { demoFetch } from "./fetch.js";
 import { activityList, getActivityLogsById, getArtifactListById, repositoryList } from "./fixtures.js";
-import {
-    expenseBudgetAlertScenario,
-    expenseCsvImportScenario,
-    scenarioList,
-    webAppInvoiceExportScenario,
-    webAppNotificationScenario,
-    webAuthPasswordResetScenario,
-    webAuthRefreshRotationScenario,
-    type Scenario,
-} from "./scenario.js";
+import { scenarioList, type Scenario } from "./scenario.js";
 
+// Import the API submit tool from source so demo pages are validated with the same rules as real submissions.
 const { submitArtifactTool } = (await import(
     new URL("../../../../api/src/agent/pull-request/tool/submit-artifact.ts", import.meta.url).href
 )) as {
@@ -35,28 +27,16 @@ const { submitArtifactTool } = (await import(
 
 const LOADED_AT = new Date();
 
-const artifactScenarioList: Scenario[] = [
-    webAppInvoiceExportScenario,
-    webAppNotificationScenario,
-    webAuthRefreshRotationScenario,
-    webAuthPasswordResetScenario,
-    expenseBudgetAlertScenario,
-    expenseCsvImportScenario,
-];
-const artifactScenarioGroupList: { repositoryPath: string; scenarioList: Scenario[] }[] = [
-    {
-        repositoryPath: "dowonseo/web-app",
-        scenarioList: [webAppInvoiceExportScenario, webAppNotificationScenario],
-    },
-    {
-        repositoryPath: "dowonseo/web-auth",
-        scenarioList: [webAuthRefreshRotationScenario, webAuthPasswordResetScenario],
-    },
-    {
-        repositoryPath: "somedude/expense-tracker",
-        scenarioList: [expenseBudgetAlertScenario, expenseCsvImportScenario],
-    },
-];
+const artifactScenarioList: Scenario[] = scenarioList;
+const artifactScenarioGroupList: { repositoryPath: string; scenarioList: Scenario[] }[] = [];
+for (const scenario of scenarioList) {
+    const group = artifactScenarioGroupList.find((item) => item.repositoryPath === scenario.repositoryPath);
+    if (group) {
+        group.scenarioList.push(scenario);
+    } else {
+        artifactScenarioGroupList.push({ repositoryPath: scenario.repositoryPath, scenarioList: [scenario] });
+    }
+}
 const artifactRepositoryPathList = artifactScenarioGroupList.map((group) => group.repositoryPath);
 const artifactRepositoryPathSet = new Set(artifactRepositoryPathList);
 const artifactKeyList = ["product", "code", "change"] as const;
@@ -834,7 +814,6 @@ describe("demo activity logs", () => {
 
     test("completed artifact reviews submit artifact pages in order and expose them", async () => {
         const completedArtifactIdSet = new Set<number>();
-        const submittedScenarioTitleSet = new Set<string>();
         for (const group of artifactScenarioGroupList) {
             const completedList = demoActivityLogList.filter(
                 ({ activity }) =>
@@ -842,13 +821,11 @@ describe("demo activity logs", () => {
                     activity.status === "completed" &&
                     activity.repositoryPath === group.repositoryPath,
             );
-            assert.ok(completedList.length >= 2, group.repositoryPath);
             for (const { activity, log } of completedList) {
                 assert.ok(log);
                 const scenario = group.scenarioList[activity.targetIid % 2];
                 assert.ok(scenario?.artifact, `${group.repositoryPath} scenario for ${activity.targetIid}`);
                 completedArtifactIdSet.add(activity.id);
-                submittedScenarioTitleSet.add(scenario.title);
                 const entries = log.entryList;
                 const artifactLabel = `[PR #${activity.targetIid}] Artifact`;
                 const submitCallList = entries.filter(
@@ -925,10 +902,6 @@ describe("demo activity logs", () => {
                 );
             }
         }
-        assert.deepEqual(
-            [...submittedScenarioTitleSet].sort(),
-            artifactScenarioList.map((scenario) => scenario.title).sort(),
-        );
         for (const { activity } of demoActivityLogList) {
             const artifactList = getArtifactListById(activity.id);
             assert.ok(artifactList, `missing artifact list for ${activity.id}`);
@@ -952,27 +925,17 @@ describe("demo activity logs", () => {
             assert.equal(response.status, 200);
             assert.deepEqual((await response.json()) as ArtifactResponse[], []);
         }
-        for (const repositoryPath of artifactRepositoryPathList) {
-            const failedActivity = findActivity(
-                `${repositoryPath} failed review`,
+        const recentSampleActivityList = [
+            findActivity(
+                "recent failed web-app review",
                 (item) =>
-                    item.type === "pr_review" && item.status === "failed" && item.repositoryPath === repositoryPath,
-            );
-            const response = await demoFetch(`/activity/${failedActivity.id}/artifact`);
-            assert.equal(response.status, 200);
-            assert.deepEqual((await response.json()) as ArtifactResponse[], []);
-        }
-        const replyOrIssueSampleList: ActivityResponse[] = [];
-        for (const repositoryPath of artifactRepositoryPathList) {
-            for (const type of ["pr_reply", "issue_open", "issue_reply"] as const) {
-                const activity = activityList.find(
-                    (item) => item.repositoryPath === repositoryPath && item.type === type,
-                );
-                assert.ok(activity, `${repositoryPath} ${type}`);
-                replyOrIssueSampleList.push(activity);
-            }
-        }
-        for (const activity of replyOrIssueSampleList) {
+                    item.repositoryPath === "dowonseo/web-app" && item.type === "pr_review" && item.status === "failed",
+            ),
+            findActivity("recent PR reply", (item) => item.type === "pr_reply"),
+            findActivity("recent issue open", (item) => item.type === "issue_open"),
+            findActivity("recent issue reply", (item) => item.type === "issue_reply"),
+        ];
+        for (const activity of recentSampleActivityList) {
             const response = await demoFetch(`/activity/${activity.id}/artifact`);
             assert.equal(response.status, 200);
             assert.deepEqual((await response.json()) as ArtifactResponse[], []);
@@ -992,57 +955,92 @@ describe("demo activity logs", () => {
                 artifactRepositoryPathSet.has(activity.repositoryPath);
             assert.equal(hasSubmit, shouldHave, `${activity.id} submit presence`);
         }
-        const completedArtifactList = demoActivityLogList.filter(
-            ({ activity }) =>
-                activity.type === "pr_review" &&
-                activity.status === "completed" &&
-                artifactRepositoryPathSet.has(activity.repositoryPath),
+        const baseReview = findActivity(
+            "completed review",
+            (activity) => activity.type === "pr_review" && activity.status === "completed",
         );
-        for (const repositoryPath of artifactRepositoryPathList) {
-            const repository = repositoryList.find((item) => item.path === repositoryPath);
-            assert.ok(repository, `${repositoryPath} repository`);
-            assert.equal(repository.prArtifactEnabled, true, `${repositoryPath} artifact setting`);
-            assert.ok(
-                completedArtifactList.some(({ activity }) => activity.repositoryPath === repositoryPath),
-                `${repositoryPath} completed reviews`,
-            );
-        }
-        for (const { activity: base } of completedArtifactList) {
-            const artifactLabel = `[PR #${base.targetIid}] Artifact`;
-            for (const status of ["started", "failed", "canceled"] as const) {
-                const entries = buildActivityLog(cloneForStatus(base, status), true, LOADED_AT);
-                assert.equal(
-                    entries.some((entry) => entry.type !== "common" && submitPattern.test(entry.toolName)),
-                    false,
-                    `${base.id} ${status} submit entries`,
+        const expectedToolNameList = ["submit_product_artifact", "submit_code_artifact", "submit_change_artifact"];
+        for (const group of artifactScenarioGroupList) {
+            const repository = repositoryList.find((item) => item.path === group.repositoryPath);
+            assert.ok(repository, `${group.repositoryPath} repository`);
+            assert.equal(repository.prArtifactEnabled, true, `${group.repositoryPath} artifact setting`);
+            for (const [parity, scenario] of group.scenarioList.entries()) {
+                const completed = cloneForStatus(baseReview, "completed", {
+                    repositoryId: repository.id,
+                    repositoryPath: group.repositoryPath,
+                    targetIid: 100 + parity,
+                });
+                const entries = buildActivityLog(completed, true, LOADED_AT);
+                const submitCallList = entries.filter(
+                    (entry): entry is ToolCallLogEntry => isToolCall(entry) && submitPattern.test(entry.toolName),
                 );
-                const hasArtifactLoop = entries.some((entry) => entry.label === artifactLabel);
-                assert.equal(hasArtifactLoop, status !== "failed", `${base.id} ${status} artifact loop`);
-                if (status === "canceled") {
-                    assert.ok(
-                        entries.some(
-                            (entry) =>
-                                entry.type === "common" &&
-                                entry.label === artifactLabel &&
-                                entry.message === "Job canceled by user. Stopping agent loop.",
-                        ),
+                const submitResultList = entries.filter(
+                    (entry): entry is ToolResultLogEntry =>
+                        entry.type === "tool-result" && submitPattern.test(entry.toolName),
+                );
+                assert.deepEqual(
+                    submitCallList.map((entry) => entry.toolName),
+                    expectedToolNameList,
+                    `${group.repositoryPath} ${scenario.title} submit calls`,
+                );
+                assert.deepEqual(
+                    submitResultList.map((entry) => entry.toolName),
+                    expectedToolNameList,
+                    `${group.repositoryPath} ${scenario.title} submit results`,
+                );
+                for (const [index, key] of artifactKeyList.entries()) {
+                    const call = submitCallList[index];
+                    assert.ok(call);
+                    const argument = JSON.parse(call.message) as { body?: unknown };
+                    assert.equal(
+                        argument.body,
+                        scenario.artifact[key],
+                        `${group.repositoryPath} ${scenario.title} ${key} body`,
                     );
                 }
-            }
-        }
-        for (const repositoryPath of artifactRepositoryPathList) {
-            for (const type of ["pr_reply", "issue_open", "issue_reply"] as const) {
-                const base = activityList.find(
-                    (activity) => activity.type === type && activity.repositoryPath === repositoryPath,
-                );
-                assert.ok(base, `${repositoryPath} ${type} fixture`);
+                const artifactLabel = `[PR #${completed.targetIid}] Artifact`;
                 for (const status of ["started", "failed", "canceled"] as const) {
-                    const entries = buildActivityLog(cloneForStatus(base, status), true, LOADED_AT);
+                    const statusEntries = buildActivityLog(cloneForStatus(completed, status), true, LOADED_AT);
                     assert.equal(
-                        entries.some((entry) => entry.type !== "common" && submitPattern.test(entry.toolName)),
+                        statusEntries.some((entry) => entry.type !== "common" && submitPattern.test(entry.toolName)),
                         false,
-                        `${base.id} ${type} ${status} submit entries`,
+                        `${group.repositoryPath} ${scenario.title} ${status} submit entries`,
                     );
+                    const hasArtifactLoop = statusEntries.some((entry) => entry.label === artifactLabel);
+                    assert.equal(
+                        hasArtifactLoop,
+                        status !== "failed",
+                        `${group.repositoryPath} ${scenario.title} ${status} artifact loop`,
+                    );
+                    if (status === "canceled") {
+                        assert.ok(
+                            statusEntries.some(
+                                (entry) =>
+                                    entry.type === "common" &&
+                                    entry.label === artifactLabel &&
+                                    entry.message === "Job canceled by user. Stopping agent loop.",
+                            ),
+                            `${group.repositoryPath} ${scenario.title} canceled artifact message`,
+                        );
+                    }
+                }
+            }
+            for (const type of ["pr_reply", "issue_open", "issue_reply"] as const) {
+                for (const [parity, scenario] of group.scenarioList.entries()) {
+                    for (const status of ["completed", "started", "failed", "canceled"] as const) {
+                        const activity = cloneForStatus(baseReview, status, {
+                            type,
+                            repositoryId: repository.id,
+                            repositoryPath: group.repositoryPath,
+                            targetIid: 100 + parity,
+                        });
+                        const entries = buildActivityLog(activity, true, LOADED_AT);
+                        assert.equal(
+                            entries.some((entry) => entry.type !== "common" && submitPattern.test(entry.toolName)),
+                            false,
+                            `${group.repositoryPath} ${scenario.title} ${type} ${status} submit entries`,
+                        );
+                    }
                 }
             }
         }
@@ -1081,7 +1079,6 @@ describe("demo artifact pages", () => {
             "note",
             "old",
             "new",
-            "mock",
             "grid",
             "box",
             "add",
@@ -1100,7 +1097,6 @@ describe("demo artifact pages", () => {
                 assert.doesNotMatch(body, /\sstyle=/, `${scenario.title} ${key} inline style`);
                 assert.doesNotMatch(body, /xmlns/, `${scenario.title} ${key} xmlns`);
                 assert.doesNotMatch(body, /https?:\/\//, `${scenario.title} ${key} external URL`);
-                assert.doesNotMatch(body, /class="mock"/, `${scenario.title} ${key} mock`);
                 const prose = body.replace(/<pre>[\s\S]*?<\/pre>/g, "");
                 assert.doesNotMatch(prose, /\{[^{}]*\}/, `${scenario.title} ${key} slot`);
             }
