@@ -1,5 +1,7 @@
 // Fictional content only. Never paste logs, code or names from a real instance.
 
+import { webAppInvoiceExportArtifact, webAppNotificationArtifact } from "./scenario-artifact.js";
+
 export type ScenarioFile = {
     path: string;
     /** null means an unchanged context file */
@@ -54,6 +56,7 @@ export type Scenario = {
         reply: string;
         relatedList: { number: number; title: string; state: "opened" | "closed" | "merged" }[];
     };
+    artifact?: Record<"product" | "code" | "change", string>;
 };
 
 function addedBody(text: string): string {
@@ -75,6 +78,7 @@ export const webAppInvoiceExportScenario: Scenario = {
     title: "Add CSV export to the invoice history page",
     description:
         "Adds an invoice CSV export path for workspace members. The server route filters by invoice status and date, records an audit event, and returns a downloadable file. The client helper builds a dated file name and triggers the browser download.",
+    artifact: webAppInvoiceExportArtifact,
     author: "Mina Park",
     sourceBranch: "feature/invoice-csv-export",
     fileList: [
@@ -856,6 +860,7 @@ export const webAppNotificationScenario: Scenario = {
     title: "Move unread notification count into a shared store",
     description:
         "Moves the unread notification count from local bell state into a shared store. Adds a small API client and a socket gateway that refresh the count when notification events arrive.",
+    artifact: webAppNotificationArtifact,
     author: "Jonas Reed",
     sourceBranch: "feature/shared-notification-count",
     fileList: [

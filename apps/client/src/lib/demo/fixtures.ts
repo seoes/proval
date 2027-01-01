@@ -3,6 +3,7 @@ import type {
     ActivityLogResponse,
     ActivityResponse,
     ActivitySummaryResponse,
+    ArtifactResponse,
     DashboardRange,
     GitHubAppResponse,
     GitHubInstallationResponse,
@@ -1065,6 +1066,31 @@ export function getActivityLogsById(id: number): ActivityLogResponse | undefined
         logVersion: "1",
         entryList: buildActivityLog(activity, isInlineReview, activityLogLoadedAt),
     };
+}
+
+export function getArtifactListById(id: number): ArtifactResponse[] | undefined {
+    const activity = getActivityById(id);
+    if (!activity) return undefined;
+
+    const log = getActivityLogsById(id);
+    if (!log) return undefined;
+
+    const artifactList: ArtifactResponse[] = [];
+    for (const entry of log.entryList) {
+        if (entry.type !== "tool-call") continue;
+        const name = entry.toolName.match(/^submit_(product|code|change)_artifact$/)?.[1];
+        if (!name) continue;
+        const argument = JSON.parse(entry.message) as { body?: unknown };
+        if (typeof argument.body !== "string") continue;
+        artifactList.push({
+            id: activity.id * 10 + artifactList.length + 1,
+            name,
+            body: argument.body,
+            createdAt: new Date(entry.timestamp),
+        });
+    }
+    const nameOrder = ["product", "code", "change"];
+    return artifactList.sort((a, b) => nameOrder.indexOf(a.name) - nameOrder.indexOf(b.name));
 }
 
 export function getGitHubInstallationById(id: number): GitHubInstallationResponse | undefined {

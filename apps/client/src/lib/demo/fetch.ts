@@ -5,6 +5,7 @@ import {
     getAccessRepositoryList,
     getActivityById,
     getActivityLogsById,
+    getArtifactListById,
     getGitHubInstallationById,
     getGitHubRepositoryList,
     getModelListByProviderId,
@@ -213,6 +214,12 @@ function routeGet(pathname: string, searchParams: URLSearchParams): Response {
         }
         const from = Number(fromQuery);
         return jsonResponse({ ...log, from, entryList: log.entryList.slice(from) });
+    }
+
+    const activityArtifactMatch = pathname.match(/^\/activity\/(\d+)\/artifact$/);
+    if (activityArtifactMatch) {
+        const artifactList = getArtifactListById(Number(activityArtifactMatch[1]));
+        return artifactList ? jsonResponse(artifactList) : notFoundResponse();
     }
 
     const activityMatch = pathname.match(/^\/activity\/(\d+)$/);

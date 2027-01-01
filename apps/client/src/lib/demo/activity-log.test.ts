@@ -4,14 +4,25 @@ import type {
     ActivityLogEntry,
     ActivityLogResponse,
     ActivityResponse,
+    ArtifactResponse,
     ToolCallLogEntry,
     ToolErrorLogEntry,
     ToolResultLogEntry,
 } from "@proval/types";
 import { buildActivityLog } from "./activity-log.js";
 import { demoFetch } from "./fetch.js";
-import { activityList, getActivityLogsById } from "./fixtures.js";
-import { scenarioList, type Scenario } from "./scenario.js";
+import { activityList, getActivityLogsById, getArtifactListById } from "./fixtures.js";
+import { scenarioList, webAppInvoiceExportScenario, webAppNotificationScenario, type Scenario } from "./scenario.js";
+
+const { submitArtifactTool } = (await import(
+    new URL("../../../../api/src/agent/pull-request/tool/submit-artifact.ts", import.meta.url).href
+)) as {
+    submitArtifactTool: (
+        name: "product" | "code" | "change",
+        language: string,
+        save: (body: string) => Promise<void>,
+    ) => { execute: (args: Record<string, unknown>) => Promise<unknown> };
+};
 
 const LOADED_AT = new Date();
 
@@ -783,6 +794,302 @@ describe("demo activity logs", () => {
         for (const invalidFrom of ["abc", "-1", "1.5", "NaN"]) {
             const response = await demoFetch(`/activity/${activity.id}/log?from=${invalidFrom}`);
             assert.equal(response.status, 400, `invalid from ${invalidFrom}`);
+        }
+    });
+
+    test("completed web-app reviews submit artifact pages in order and expose them", async () => {
+        const completedList = demoActivityLogList.filter(
+            ({ activity }) =>
+                activity.type === "pr_review" &&
+                activity.status === "completed" &&
+                activity.repositoryPath === "dowonseo/web-app",
+        );
+        assert.ok(completedList.length >= 2);
+        const expectedScenarioByParity = new Map<number, Scenario>([
+            [0, webAppInvoiceExportScenario],
+            [1, webAppNotificationScenario],
+        ]);
+        for (const { activity, log } of completedList) {
+            assert.ok(log);
+            const scenario = expectedScenarioByParity.get(activity.targetIid % 2);
+            assert.ok(scenario?.artifact);
+            const entries = log.entryList;
+            const artifactLabel = `[PR #${activity.targetIid}] Artifact`;
+            const submitCallList = entries.filter(
+                (entry): entry is ToolCallLogEntry =>
+                    isToolCall(entry) && /^submit_(product|code|change)_artifact$/.test(entry.toolName),
+            );
+            assert.deepEqual(
+                submitCallList.map((entry) => entry.toolName),
+                ["submit_product_artifact", "submit_code_artifact", "submit_change_artifact"],
+            );
+            assert.ok(submitCallList.every((entry) => entry.label === artifactLabel));
+            const submitResultList = entries.filter(
+                (entry): entry is ToolResultLogEntry =>
+                    entry.type === "tool-result" && /^submit_(product|code|change)_artifact$/.test(entry.toolName),
+            );
+            assert.deepEqual(
+                submitResultList.map((entry) => entry.toolName),
+                ["submit_product_artifact", "submit_code_artifact", "submit_change_artifact"],
+            );
+            assert.ok(submitResultList.every((entry) => entry.message === '{"ok":true}'));
+            for (const call of submitCallList) {
+                const result = submitResultList.find((entry) => entry.toolCallId === call.toolCallId);
+                assert.ok(result);
+            }
+            const resultLabel = `[PR #${activity.targetIid}] Result`;
+            const firstResult = entries.find((entry) => entry.label === resultLabel);
+            assert.ok(firstResult);
+            const lastSubmit = submitResultList.at(-1);
+            assert.ok(lastSubmit);
+            assert.ok(Date.parse(lastSubmit.timestamp) < Date.parse(firstResult.timestamp));
+            const toolsLine = entries.find(
+                (entry) => entry.label === resultLabel && entry.message.startsWith("tools: "),
+            );
+            assert.ok(toolsLine);
+            for (const name of ["submit_product_artifact", "submit_code_artifact", "submit_change_artifact"]) {
+                assert.ok(toolsLine.message.includes(`${name}×1`));
+            }
+            const artifactSummary = entries.find(
+                (entry) =>
+                    entry.type === "common" &&
+                    entry.label === artifactLabel &&
+                    entry.message.startsWith("completed in "),
+            );
+            assert.ok(artifactSummary);
+            assert.ok(artifactSummary.message.includes("submit_product_artifact×1"));
+
+            const artifactList = getArtifactListById(activity.id);
+            assert.ok(artifactList);
+            assert.deepEqual(
+                artifactList.map((artifact) => artifact.name),
+                ["product", "code", "change"],
+            );
+            assert.deepEqual(
+                artifactList.map((artifact) => artifact.id),
+                [activity.id * 10 + 1, activity.id * 10 + 2, activity.id * 10 + 3],
+            );
+            const keyList = ["product", "code", "change"] as const;
+            for (const [index, key] of keyList.entries()) {
+                const artifact: ArtifactResponse | undefined = artifactList[index];
+                const call = submitCallList[index];
+                assert.ok(artifact);
+                assert.ok(call);
+                assert.equal(artifact.body, scenario.artifact[key]);
+                assert.equal(new Date(artifact.createdAt).toISOString(), call.timestamp);
+            }
+            const response = await demoFetch(`/activity/${activity.id}/artifact`);
+            assert.equal(response.status, 200);
+            const fetchedList = (await response.json()) as { id: number; createdAt: string }[];
+            assert.deepEqual(
+                fetchedList,
+                artifactList.map((artifact) => ({
+                    ...artifact,
+                    createdAt: new Date(artifact.createdAt).toISOString(),
+                })),
+            );
+        }
+
+        assert.equal(getArtifactListById(999999), undefined);
+        const unknownResponse = await demoFetch("/activity/999999/artifact");
+        assert.equal(unknownResponse.status, 404);
+        for (const status of ["started", "failed"] as const) {
+            const activity = findActivity(
+                `${status} web-app review`,
+                (item) =>
+                    item.type === "pr_review" && item.status === status && item.repositoryPath === "dowonseo/web-app",
+            );
+            const response = await demoFetch(`/activity/${activity.id}/artifact`);
+            assert.equal(response.status, 200);
+            assert.deepEqual((await response.json()) as ArtifactResponse[], []);
+        }
+        for (const type of ["pr_reply", "issue_open", "issue_reply"] as const) {
+            const activity = findBaseActivity(type);
+            const response = await demoFetch(`/activity/${activity.id}/artifact`);
+            assert.equal(response.status, 200);
+            assert.deepEqual((await response.json()) as ArtifactResponse[], []);
+        }
+    });
+
+    test("only completed artifact reviews have submit calls and results", () => {
+        const submitPattern = /^submit_(product|code|change)_artifact$/;
+        for (const { activity, log } of demoActivityLogList) {
+            assert.ok(log);
+            const hasSubmit = log.entryList.some(
+                (entry) => entry.type !== "common" && submitPattern.test(entry.toolName),
+            );
+            const shouldHave =
+                activity.type === "pr_review" &&
+                activity.status === "completed" &&
+                activity.repositoryPath === "dowonseo/web-app";
+            assert.equal(hasSubmit, shouldHave, `${activity.id} submit presence`);
+        }
+        const webAppCompletedList = demoActivityLogList
+            .filter(
+                ({ activity }) =>
+                    activity.type === "pr_review" &&
+                    activity.status === "completed" &&
+                    activity.repositoryPath === "dowonseo/web-app",
+            )
+            .map(({ activity }) => activity);
+        for (const base of webAppCompletedList) {
+            const artifactLabel = `[PR #${base.targetIid}] Artifact`;
+            for (const status of ["started", "failed", "canceled"] as const) {
+                const entries = buildActivityLog(cloneForStatus(base, status), true, LOADED_AT);
+                assert.equal(
+                    entries.some((entry) => entry.type !== "common" && submitPattern.test(entry.toolName)),
+                    false,
+                    `${base.id} ${status} submit entries`,
+                );
+                const hasArtifactLoop = entries.some((entry) => entry.label === artifactLabel);
+                assert.equal(hasArtifactLoop, status !== "failed", `${base.id} ${status} artifact loop`);
+                if (status === "canceled") {
+                    assert.ok(
+                        entries.some(
+                            (entry) =>
+                                entry.type === "common" &&
+                                entry.label === artifactLabel &&
+                                entry.message === "Job canceled by user. Stopping agent loop.",
+                        ),
+                    );
+                }
+            }
+        }
+        for (const type of ["pr_reply", "issue_open", "issue_reply"] as const) {
+            const base = findBaseActivity(type);
+            for (const status of ["started", "failed", "canceled"] as const) {
+                const entries = buildActivityLog(cloneForStatus(base, status), true, LOADED_AT);
+                assert.equal(
+                    entries.some((entry) => entry.type !== "common" && submitPattern.test(entry.toolName)),
+                    false,
+                );
+            }
+        }
+    });
+});
+
+const artifactScenarioList = [webAppInvoiceExportScenario, webAppNotificationScenario];
+const artifactKeyList = ["product", "code", "change"] as const;
+
+describe("demo web-app artifact pages", () => {
+    test("all six pages pass submitArtifactTool validation", async () => {
+        for (const scenario of artifactScenarioList) {
+            const artifact = scenario.artifact;
+            assert.ok(artifact, scenario.title);
+            for (const key of artifactKeyList) {
+                const body: string = artifact[key];
+                const savedList: string[] = [];
+                const tool = submitArtifactTool(key, "English", async (saved) => {
+                    savedList.push(saved);
+                });
+                const result = await tool.execute({ body });
+                assert.deepEqual(result, { ok: true });
+                assert.deepEqual(savedList, [body]);
+            }
+        }
+    });
+
+    test("pages use allowed classes, no inline styles, no slots, and no xmlns", () => {
+        const allowedClassSet = new Set([
+            "statement",
+            "points",
+            "night",
+            "steps",
+            "diagram",
+            "node",
+            "edge",
+            "zone",
+            "label",
+            "note",
+            "old",
+            "new",
+            "mock",
+            "grid",
+            "box",
+            "add",
+            "remove",
+            "muted",
+        ]);
+        for (const scenario of artifactScenarioList) {
+            assert.ok(scenario.artifact, scenario.title);
+            for (const key of artifactKeyList) {
+                const body = scenario.artifact[key];
+                for (const match of body.matchAll(/class="([^"]*)"/g)) {
+                    for (const className of (match[1] ?? "").split(/\s+/)) {
+                        assert.ok(allowedClassSet.has(className), `${scenario.title} ${key} class ${className}`);
+                    }
+                }
+                assert.doesNotMatch(body, /\sstyle=/, `${scenario.title} ${key} inline style`);
+                assert.doesNotMatch(body, /xmlns/, `${scenario.title} ${key} xmlns`);
+                const prose = body.replace(/<pre>[\s\S]*?<\/pre>/g, "");
+                assert.doesNotMatch(prose, /\{[^{}]*\}/, `${scenario.title} ${key} slot`);
+            }
+        }
+    });
+
+    test("code excerpts use head lines and stay within fifteen lines", () => {
+        for (const scenario of artifactScenarioList) {
+            const code = scenario.artifact?.code;
+            assert.ok(code, scenario.title);
+            const headLineSet = new Set<string>();
+            for (const file of scenario.fileList) {
+                for (const rawLine of file.body.split("\n")) {
+                    if (rawLine.startsWith("-")) continue;
+                    headLineSet.add(rawLine.slice(1));
+                }
+            }
+            const blockList = [...code.matchAll(/<pre><code>([\s\S]*?)<\/code><\/pre>/g)];
+            assert.ok(blockList.length > 0, scenario.title);
+            for (const match of blockList) {
+                const decoded = (match[1] ?? "")
+                    .replaceAll("&lt;", "<")
+                    .replaceAll("&gt;", ">")
+                    .replaceAll("&amp;", "&")
+                    .replaceAll("&quot;", '"')
+                    .replaceAll("&#39;", "'");
+                const lineList = decoded.split("\n");
+                assert.ok(lineList.length <= 15, `${scenario.title} excerpt length ${lineList.length}`);
+                for (const line of lineList) {
+                    if (line.trim() === "...") continue;
+                    assert.ok(
+                        headLineSet.has(line),
+                        `${scenario.title} excerpt line not in head: ${JSON.stringify(line)}`,
+                    );
+                }
+            }
+        }
+    });
+
+    test("changed file paths appear on code and change pages but not product", () => {
+        for (const scenario of artifactScenarioList) {
+            assert.ok(scenario.artifact, scenario.title);
+            const changedPathList = scenario.fileList.filter((file) => file.status !== null).map((file) => file.path);
+            assert.ok(changedPathList.length > 0);
+            for (const path of changedPathList) {
+                assert.ok(scenario.artifact.code.includes(path), `${scenario.title} code path ${path}`);
+                assert.ok(scenario.artifact.change.includes(path), `${scenario.title} change path ${path}`);
+                assert.equal(scenario.artifact.product.includes(path), false, `${scenario.title} product path ${path}`);
+            }
+            assert.doesNotMatch(scenario.artifact.product, /src\/[\w./-]+/);
+        }
+    });
+
+    test("change page summary counts match list item counts", () => {
+        for (const scenario of artifactScenarioList) {
+            const change = scenario.artifact?.change;
+            assert.ok(change, scenario.title);
+            assert.equal([...change.matchAll(/<section>/g)].length, 1);
+            const detailList = [...change.matchAll(/<details>([\s\S]*?)<\/details>/g)];
+            assert.ok(detailList.length > 0, scenario.title);
+            for (const match of detailList) {
+                const detail = match[1] ?? "";
+                const summary = detail.match(/<summary>([^<]+)<\/summary>/)?.[1];
+                assert.ok(summary);
+                const count = summary.match(/(\d+)$/)?.[1];
+                assert.ok(count, `${scenario.title} summary ${summary}`);
+                const liCount = [...detail.matchAll(/<li>/g)].length;
+                assert.equal(liCount, Number(count), `${scenario.title} ${summary}`);
+            }
         }
     });
 });
